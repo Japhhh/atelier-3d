@@ -1,0 +1,25 @@
+{
+  "locked": {
+    "seat_height": 300,
+    "seat.diameter": 300,
+    "seat.thickness": 25,
+    "leg_1.diameter": 28,
+    "leg_1.length": 275,
+    "leg_1.inset_from_edge": 35,
+    "leg_1.inset_to": "outer_face",
+    "pivot": "base",
+    "chord_tolerance": 0.2
+  },
+  "history": [
+    {
+      "round": 2,
+      "edits": [
+        "seat_height 450 -> 300",
+        "contacts: inset_to outer_face",
+        "all parts: origin world 0,0,0 -> pivot base (bottom centre)",
+        "segs: fixed 32/96 -> chord_tolerance 0.2 mm (legs 20, seat 64)"
+      ],
+      "accepted": true
+    }
+  ]
+}

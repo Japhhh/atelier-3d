@@ -1,0 +1,112 @@
+# Atelier 3D
+
+Atelier is a Claude skill plus a browser viewer ("Atelier Studio") for making 3D models that are
+built from named parts, measured and checked before a person sees them, and changed through
+precise, part-addressed feedback instead of screenshots and guesswork.
+
+Personal project. Owner: Japh.
+
+## The problem this solves
+
+The old way: Claude wrote STL/OBJ/GLB files as raw vertex numbers, nothing checked them, and the
+person was the only renderer and inspector. That caused:
+
+- Wrong proportions: no real dimensions were agreed or recorded.
+- Floating or overlapping parts: each part placed by absolute coordinates, not by what it touches.
+- Many rounds of feedback: Claude can't see its output, screenshots have no scale or part names,
+  and every fix rewrites raw numbers and can break something already accepted.
+- Uneditable output: STL has no concept of parts, so the whole model opens in Blender/AutoCAD as
+  one merged mesh.
+
+## Core principles (apply to everything in this repo)
+
+1. **The script is the model.** Every model lives as a parametric script with named parameters.
+   Exported files are build output and are never edited by hand.
+2. **Named parts, never one merged mesh.** Each spec part is its own named object, all the way
+   through to export.
+3. **Place by relationship.** A part's position is derived from the parts it touches
+   ("leg top on seat bottom"), never typed in as free absolute coordinates.
+4. **Check before showing.** Every build is measured against the spec and checked for gaps,
+   overlaps and broken geometry before the person sees it.
+5. **Feedback is addressed.** Changes are expressed as `part.parameter old -> new` edits and are
+   confirmed before rebuilding.
+6. **Accepted decisions are locked.** A fix may not change a locked size or contact.
+7. **STL is for printing only.** Working formats are GLB (Blender), STEP (CAD), 3MF (slicers).
+
+## Engine
+
+Geometry is built with **Sculta** (https://github.com/wrong-nebula/sculta), a small headless 3D
+engine for agents with its own script language (Sculta-Pipe), run via npm:
+
+```bash
+npx -y -p sculta-3d sculta spec                 # language reference — read before writing scripts
+npx -y -p sculta-3d sculta eval --strict --critique --scene \
+    --out exports/<model>/<model>.glb --render exports/<model>/<model>.png models/<model>/<model>.sculta
+python3 skill/scripts/check_spec.py models/<model>/spec.yaml   # build check (SKILL.md step 3)
+```
+
+The commands and output formats in `skill/SKILL.md` were checked against sculta 0.4.7 on
+2026-12-18. Re-check if the version changes, and update the skill when they differ.
+
+Known Sculta facts that matter here:
+- `units("mm")` at the top of every script.
+- Always pass `--scene` (CLI) / `scene: true` (MCP) or only the last-modified part exports.
+- `_`-prefixed variables are helpers and are excluded from export.
+- Multi-part export works for `.glb`, `.obj`, `.3mf`, `.step`, `.blend`. `.stl` scene export is
+  merged into one mesh.
+- `.step` gives true analytic surfaces for primitives (opens as solids in CAD), with no history.
+- Contact checks: `clearance(a, b)`, `section(part, z)`, and lint's contact graph
+  (`CONTACT`, `NEAR_GAP` ≤ ~0.1 mm, `INTERSECTING`). Larger gaps and isolated parts are simply
+  absent from the graph (`DISJOINT` is never reported), so check for missing pairs.
+- Default unit is metres; `units("mm")` is required.
+- Origins: without `pivot("base")` (or `| pivot(...)` per part) every exported part's origin is
+  at the world origin. Only `.glb` and `.blend` carry origins; `.obj` and `.3mf` don't.
+- `.glb`/`.blend` are always triangles; `.obj` keeps quads and n-gon caps. Pick `segs` from a
+  chord tolerance (see SKILL.md step 2), not a fixed 32.
+
+## Repo layout
+
+```
+skill/            the installable skill (folder name = skill name "atelier")
+  SKILL.md        the workflow Claude follows
+  reference/      sculta language notes, export-format guide
+  scripts/        check_spec.py (spec checker), decisions.py (to be written)
+studio/           Atelier Studio, the 3D feedback viewer (later stages)
+  viewer/         three.js page
+  server/         local server relaying feedback to Claude
+models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/
+exports/          generated files, git-ignored
+tests/            checker tests: python3 -m unittest discover tests
+```
+
+To use the skill in Claude Code while developing, symlink it once:
+`ln -s "$PWD/skill" ~/.claude/skills/atelier`
+
+## Roadmap
+
+1. **Skill only** (current). SKILL.md enforcing spec → script → check → render → export with
+   Sculta. Test on 2–3 real objects (start with a low stool, a mug, a small enclosure).
+2. **Spec checker + decision log.** `skill/scripts/check_spec.py` compares Sculta's measured
+   bounding boxes and contacts against `spec.yaml`; `decisions.py` manages locked values and
+   shows before/after diffs.
+3. **Studio, read-only.** three.js viewer that loads the multi-part GLB: click a part to see its
+   name and spec values, measure between two points, pin comments to a part/face/point. Exports a
+   structured feedback JSON plus an annotated image.
+4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
+   rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous
+   version, section plane, reference objects for scale.
+5. **Closed loop.** Local server (Lavish-style) so "Send" delivers feedback straight to Claude and
+   the viewer reloads after the rebuild.
+
+Success measures per model: rounds to accept (target 2–3), floating/overlapping parts that reach
+the person (0), regressions of accepted decisions (0), key-dimension error (within 1 mm).
+
+## Conventions
+
+- Units are millimetres everywhere unless a spec says otherwise.
+- Part names: lowercase snake_case, numbered from 1 (`leg_1`, `leg_2`). Parameter names:
+  `<part>_<property>` in scripts (`seat_thickness`), `part.property` in conversation and feedback.
+- Give each part its own material name so renders and Blender show parts distinctly.
+- Commit after each accepted round with a message that lists the edits,
+  e.g. `stool: seat.edge_fillet 0 -> 8 mm`.
+- Never commit files in `exports/`.

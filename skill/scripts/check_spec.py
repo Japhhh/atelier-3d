@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Check a Sculta build against its spec.yaml (SKILL.md step 3).
+
+Usage: check_spec.py models/<name>/spec.yaml [--script path/to/model.sculta]
+
+Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) and checks:
+  - every part is watertight and manifold,
+  - every exported part's origin is inside or on its own bounding box (use `pivot`),
+  - spec parts and built parts match one to one,
+  - each part's measured size and the overall size are within `tolerance`,
+  - every spec contact is a flush contact (missing from lint's contact list = a gap),
+    touching on the named faces, at the spec inset,
+  - floor contacts sit at z = 0,
+  - no parts intersect unless a contact says `overlap: true`,
+  - every part touches something unless it is marked `free_standing: true`.
+
+An unknown shape, contact part or inset target is a failure, never a silent pass.
+Not checked: edge fillets and other details that don't change the bounding box.
+Exit codes: 0 pass, 1 check failed, 2 bad spec or Sculta error.
+"""
+import argparse
+import json
+import math
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
+FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
+UNIT_PER_M = {"m": 1, "cm": 100, "mm": 1000, "um": 1e6, "in": 1 / 0.0254, "ft": 1 / 0.3048}
+
+
+# --- spec.yaml -------------------------------------------------------------
+# Specs use a small YAML subset: top-level `key: value`, one level of nested
+# `key: value` or `- value` lines, scalars and single-line flow maps `{a: 1, b: x}`.
+# PyYAML is not assumed to be installed.
+
+def _scalar(text):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        return text[1:-1]
+    if text in ("true", "false"):
+        return text == "true"
+    try:
+        return int(text)
+    except ValueError:
+        pass
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+def _value(text):
+    text = text.strip()
+    if text.startswith("{"):
+        if not text.endswith("}"):
+            raise ValueError(f"unclosed flow map: {text}")
+        out = {}
+        for item in filter(None, (s.strip() for s in text[1:-1].split(","))):
+            key, sep, val = item.partition(":")
+            if not sep:
+                raise ValueError(f"expected key: value in {text}")
+            out[key.strip()] = _scalar(val)
+        return out
+    return _scalar(text)
+
+
+def _strip_comment(line):
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            quote = None if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            return line[:i]
+    return line
+
+
+def load_spec(path):
+    spec, block_key = {}, None
+    for n, raw in enumerate(Path(path).read_text().splitlines(), 1):
+        line = _strip_comment(raw).rstrip()
+        if not line.strip():
+            continue
+        try:
+            if not line[0].isspace():
+                key, _, val = line.partition(":")
+                key = key.strip()
+                spec[key] = _value(val) if val.strip() else None
+                block_key = None if val.strip() else key
+            elif block_key is None:
+                raise ValueError("indented line outside a block")
+            elif line.strip().startswith("- "):
+                if spec[block_key] is None:
+                    spec[block_key] = []
+                spec[block_key].append(_value(line.strip()[2:]))
+            else:
+                if spec[block_key] is None:
+                    spec[block_key] = {}
+                key, _, val = line.strip().partition(":")
+                spec[block_key][key.strip()] = _value(val)
+        except (ValueError, TypeError, AttributeError) as e:
+            raise ValueError(f"{path}:{n}: {e}") from None
+    return spec
+
+
+# --- checks ----------------------------------------------------------------
+
+def expected_size(name, part, parts):
+    """Spec dimensions for a part, as an unordered triple, or an error string."""
+    seen = {name}
+    while "same_as" in part:
+        ref = part["same_as"]
+        if ref in seen or ref not in parts:
+            return f"same_as {ref!r} is not a usable spec part"
+        seen.add(ref)
+        part = parts[ref]
+    shape = part.get("shape")
+    keys = {"disc": ("diameter", "diameter", "thickness"),
+            "rod": ("diameter", "diameter", "length"),
+            "box": ("width", "depth", "height")}.get(shape)
+    if keys is None:
+        return f"can't check size of shape {shape!r} (known: disc, rod, box)"
+    missing = [k for k in keys if k not in part]
+    if missing:
+        return f"shape {shape} needs {', '.join(sorted(set(missing)))}"
+    return [float(part[k]) for k in keys]
+
+
+def resolved_shape(part, parts):
+    while "same_as" in part and part["same_as"] in parts:
+        part = parts[part["same_as"]]
+    return part.get("shape")
+
+
+def face_z(built, part, face):
+    return {"top": built[part]["bbox_max"][2], "bottom": built[part]["bbox_min"][2]}.get(face)
+
+
+def glb_origins(path, unit_per_m):
+    """World origin of each named mesh node in a GLB, in model units and Sculta's Z-up axes.
+
+    Returns {name: (x, y, z) or error string}. glTF is metres and Y-up: Sculta (x, y, z) is
+    written as (x, z, -y). Only translations are followed; a rotation, scale or matrix on the
+    way down is reported as uncheckable rather than guessed at.
+    """
+    data = Path(path).read_bytes()
+    gltf = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+    nodes = gltf.get("nodes", [])
+    origins = {}
+
+    def walk(i, offset, problem):
+        node = nodes[i]
+        if "matrix" in node or node.get("rotation", [0, 0, 0, 1]) != [0, 0, 0, 1] \
+                or node.get("scale", [1, 1, 1]) != [1, 1, 1]:
+            problem = problem or f"node {node.get('name', i)!r} has a rotation, scale or matrix"
+        t = node.get("translation", [0, 0, 0])
+        offset = [offset[k] + t[k] for k in range(3)]
+        if "mesh" in node:
+            x, y, z = offset
+            origins[node.get("name", f"node_{i}")] = problem or tuple(
+                v * unit_per_m for v in (x, -z, y))
+        for child in node.get("children", []):
+            walk(child, offset, problem)
+
+    for scene in gltf.get("scenes", []):
+        for i in scene.get("nodes", []):
+            walk(i, [0, 0, 0], None)
+    return origins
+
+
+def check_origins(built, origins):
+    fails = []
+    for name, p in sorted(built.items()):
+        o = origins.get(name)
+        if o is None:
+            fails.append(f"{name}: not found in the GLB export")
+        elif isinstance(o, str):
+            fails.append(f"{name}: can't check origin ({o})")
+        elif any(not (p["bbox_min"][k] - FLUSH <= o[k] <= p["bbox_max"][k] + FLUSH) for k in range(3)):
+            fails.append(f"{name}: origin ({o[0]:.4g}, {o[1]:.4g}, {o[2]:.4g}) is outside the part; "
+                         f"add pivot(\"base\") or | pivot(...)")
+    return fails
+
+
+def check(spec, result, origins=None):
+    fails = []
+    tol = float(spec.get("tolerance", 1.0))
+    spec_parts = spec.get("parts") or {}
+    built = result["parts"]
+    lint = result.get("lint") or {}
+
+    for name, p in sorted(built.items()):
+        if not p["watertight"] or p["non_manifold_edges"] or p["non_manifold_verts"]:
+            fails.append(f"{name}: not watertight (watertight={p['watertight']}, "
+                         f"non-manifold edges={p['non_manifold_edges']}, verts={p['non_manifold_verts']})")
+    if origins is not None:
+        fails += check_origins(built, origins)
+    for name in sorted(set(built) - set(spec_parts)):
+        fails.append(f"{name}: built but not in spec")
+    for name in sorted(set(spec_parts) - set(built)):
+        fails.append(f"{name}: in spec but not built")
+
+    for name in sorted(set(spec_parts) & set(built)):
+        want = expected_size(name, spec_parts[name], spec_parts)
+        if isinstance(want, str):
+            fails.append(f"{name}: {want}")
+            continue
+        got = built[name]["size"]
+        for w, g in zip(sorted(want), sorted(got)):
+            if abs(w - g) > tol:
+                fails.append(f"{name}: size {g:g} vs spec {w:g} (off {g - w:+g} mm)")
+
+    overall = spec.get("overall") or {}
+    if built and overall:
+        lo = [min(p["bbox_min"][i] for p in built.values()) for i in range(3)]
+        hi = [max(p["bbox_max"][i] for p in built.values()) for i in range(3)]
+        for key, axis in (("width", 0), ("depth", 1), ("height", 2)):
+            if key in overall:
+                got = hi[axis] - lo[axis]
+                if abs(got - overall[key]) > tol:
+                    fails.append(f"overall {key}: {got:g} vs spec {overall[key]:g} "
+                                 f"(off {got - overall[key]:+g} mm)")
+
+    kinds = {frozenset((c["a"], c["b"])): c for c in lint.get("contacts", [])}
+    declared, touched = set(), set()
+    for c in spec.get("contacts") or []:
+        a, _, a_face = str(c.get("a", "")).partition(".")
+        b, _, b_face = str(c.get("b", "")).partition(".")
+        label = f"{c.get('a')} on {c.get('b')}"
+        if a not in built or (b != "floor" and b not in built):
+            fails.append(f"{label}: unknown part")
+            continue
+        if b == "floor":
+            z = face_z(built, a, a_face or "bottom")
+            if z is None:
+                fails.append(f"{label}: can't check floor contact on face {a_face!r}")
+            elif abs(z) > FLUSH:
+                fails.append(f"{label}: not on floor ({a}.{a_face or 'bottom'} at z {z:g})")
+            else:
+                touched.add(a)
+            continue
+        pair = frozenset((a, b))
+        declared.add(pair)
+        found = kinds.get(pair)
+        want_kind = "Intersecting" if c.get("overlap") else "FlushContact"
+        if found is None:
+            fails.append(f"{label}: no contact ({a} and {b} are at least ~0.3 mm apart)")
+        elif found["kind"] != want_kind:
+            fails.append(f"{label}: {found['kind']} (min distance {found['min_distance']:.3f} mm), "
+                         f"spec wants {want_kind}")
+        else:
+            touched |= {a, b}
+        za, zb = face_z(built, a, a_face), face_z(built, b, b_face)
+        if not c.get("overlap") and za is not None and zb is not None and abs(za - zb) > FLUSH:
+            fails.append(f"{label}: {a}.{a_face} at z {za:g} but {b}.{b_face} at z {zb:g}")
+        if "inset_from_edge" in c:
+            fails += check_inset(c, label, a, b, built, spec_parts, tol)
+
+    for pair, found in kinds.items():
+        touched |= pair
+        if found["kind"] == "Intersecting" and pair not in declared:
+            fails.append(f"{' and '.join(sorted(pair))}: intersect, and the spec doesn't say they overlap")
+    for name in sorted(set(built) - touched):
+        if not (spec_parts.get(name) or {}).get("free_standing"):
+            fails.append(f"{name}: touches nothing")
+    return fails
+
+
+def check_inset(c, label, a, b, built, spec_parts, tol):
+    if resolved_shape(spec_parts.get(b, {}), spec_parts) != "disc":
+        return [f"{label}: can't check inset_from_edge unless {b} is a disc"]
+    to = c.get("inset_to")
+    if to not in ("outer_face", "center"):
+        return [f"{label}: inset_to must be outer_face or center, not {to!r}"]
+    centre = lambda p: [(built[p]["bbox_min"][i] + built[p]["bbox_max"][i]) / 2 for i in (0, 1)]
+    (ax, ay), (bx, by) = centre(a), centre(b)
+    rim = (built[b]["size"][0] + built[b]["size"][1]) / 4
+    got = rim - math.hypot(ax - bx, ay - by)
+    if to == "outer_face":
+        got -= (built[a]["size"][0] + built[a]["size"][1]) / 4
+    want = float(c["inset_from_edge"])
+    if abs(got - want) > tol:
+        return [f"{label}: inset_from_edge ({to}) {got:.2f} vs spec {want:g} (off {got - want:+.2f} mm)"]
+    return []
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("spec", type=Path)
+    ap.add_argument("--script", type=Path, help="default: <spec dir>/<name>.sculta")
+    args = ap.parse_args(argv)
+    try:
+        spec = load_spec(args.spec)
+    except (OSError, ValueError) as e:
+        print(f"ERROR spec: {e}")
+        return 2
+    script = args.script or args.spec.parent / f"{spec.get('name')}.sculta"
+    unit = spec.get("units", "mm")
+    if unit not in UNIT_PER_M:
+        print(f"ERROR spec: units must be one of {', '.join(UNIT_PER_M)}, not {unit!r}")
+        return 2
+    with tempfile.TemporaryDirectory() as tmp:
+        glb = Path(tmp) / "check.glb"
+        proc = subprocess.run([*SCULTA, "eval", "--json", "--critique", "--scene", "--out", str(glb),
+                               str(script)], capture_output=True, text=True)
+        try:
+            result = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            result = {}
+        if not result.get("parts") or not glb.exists():
+            print(f"ERROR sculta exit {proc.returncode}: "
+                  f"{result.get('error') or proc.stderr.strip() or proc.stdout.strip() or 'no GLB written'}")
+            return 2
+        origins = glb_origins(glb, UNIT_PER_M[unit])
+    fails = check(spec, result, origins)
+    if proc.returncode:
+        fails.insert(0, f"sculta eval exit {proc.returncode} (3 = strict manifold check failed)")
+    print(f"{'PASS' if not fails else 'FAIL'} {spec.get('name')}: {len(result['parts'])} parts")
+    for f in fails:
+        print(f"  - {f}")
+    for line in (result.get("lint") or {}).get("text", "").splitlines():
+        if line.startswith("contacts:"):
+            print(f"  {line}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
