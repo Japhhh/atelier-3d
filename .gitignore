@@ -1,0 +1,18 @@
+# Generated exports: always rebuildable from the scripts
+exports/
+*.glb
+*.stl
+*.step
+*.stp
+*.3mf
+*.obj
+*.blend
+*.blend1
+renders/
+
+# Tooling
+node_modules/
+__pycache__/
+.venv/
+.DS_Store
+.env
