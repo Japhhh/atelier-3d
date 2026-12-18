@@ -31,7 +31,8 @@ person was the only renderer and inspector. That caused:
 5. **Feedback is addressed.** Changes are expressed as `part.parameter old -> new` edits and are
    confirmed before rebuilding.
 6. **Accepted decisions are locked.** A fix may not change a locked size or contact.
-7. **STL is for printing only.** Working formats are GLB (Blender), STEP (CAD), 3MF (slicers).
+7. **STL is for printing only.** Working formats are `.blend` (Blender, built by
+   `make_blend.py`; GLB when Blender isn't available), STEP (CAD), 3MF (slicers).
 
 ## Engine
 
@@ -40,6 +41,7 @@ engine for agents with its own script language (Sculta-Pipe), run via npm:
 
 ```bash
 npx -y -p sculta-3d sculta spec                 # language reference — read before writing scripts
+mkdir -p exports/<model>                         # Sculta doesn't create output folders
 npx -y -p sculta-3d sculta eval --strict --critique --scene \
     --out exports/<model>/<model>.glb --render exports/<model>/<model>.png models/<model>/<model>.sculta
 python3 skill/scripts/check_spec.py models/<model>/spec.yaml   # build check (SKILL.md step 3)
@@ -56,27 +58,37 @@ Known Sculta facts that matter here:
   merged into one mesh.
 - `.step` gives true analytic surfaces for primitives (opens as solids in CAD), with no history.
 - Contact checks: `clearance(a, b)`, `section(part, z)`, and lint's contact graph
-  (`CONTACT`, `NEAR_GAP` ≤ ~0.1 mm, `INTERSECTING`). Larger gaps and isolated parts are simply
-  absent from the graph (`DISJOINT` is never reported), so check for missing pairs.
+  (`CONTACT`, `NEAR_GAP`, `INTERSECTING`). `NEAR_GAP` covers hairline gaps only, up to a
+  threshold that grows with the pair's size (about 0.01 mm for two 20 mm parts, 0.2 mm when
+  one is 300 mm). Larger gaps and isolated parts are simply absent from the graph (`DISJOINT`
+  is never reported), so check for missing pairs.
 - Default unit is metres; `units("mm")` is required.
-- Origins: without `pivot("base")` (or `| pivot(...)` per part) every exported part's origin is
-  at the world origin. Only `.glb` and `.blend` carry origins; `.obj` and `.3mf` don't.
-- `.glb`/`.blend` are always triangles; `.obj` keeps quads and n-gon caps. Pick `segs` from a
-  chord tolerance (see SKILL.md step 2), not a fixed 32.
+- Origins: without `pivot("base")` (or `| pivot(...)` per part) exported origins aren't on the
+  parts (usually at the world origin). Only Sculta's `.glb` and `.blend` carry origins; `.obj`
+  and `.3mf` don't.
+- Sculta's `.glb`/`.blend` are always triangles; `.obj` keeps quads and n-gon caps (except
+  booleans with curved solids, which come out triangulated) but is Z-up with no materials.
+  For Blender, `skill/scripts/make_blend.py` turns the OBJ (+ GLB origins and materials) into
+  a `.blend` with quads, `pivot` origins and mm units. Pick `segs` from a chord tolerance (see
+  SKILL.md step 2), not a fixed 32.
+- `inst()` instances are left out of `eval --json`'s `parts`; check_spec fails any it finds in
+  the export, so build every part as a named part.
 
 ## Repo layout
 
 ```
 skill/            the installable skill (folder name = skill name "atelier")
   SKILL.md        the workflow Claude follows
-  reference/      sculta language notes, export-format guide
-  scripts/        check_spec.py (spec checker), decisions.py (to be written)
+  reference/      sculta language notes (to be written)
+  scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
+                  decisions.py (to be written)
 studio/           Atelier Studio, the 3D feedback viewer (later stages)
   viewer/         three.js page
   server/         local server relaying feedback to Claude
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/
 exports/          generated files, git-ignored
-tests/            checker tests: python3 -m unittest discover tests
+tests/            checker and make_blend tests: python3 -m unittest discover tests
+                  (Blender tests skip when Blender is not installed)
 ```
 
 To use the skill in Claude Code while developing, symlink it once:

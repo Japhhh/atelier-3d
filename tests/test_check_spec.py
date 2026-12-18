@@ -81,6 +81,13 @@ class CheckSpecTest(unittest.TestCase):
         for part in ("seat", "leg_1", "leg_2", "leg_3"):
             self.assertRegex(out, rf"{part}: origin \(0, 0, 0\) is outside the part")
 
+    def test_inst_instance_fails(self):
+        # Sculta's eval --json leaves instances out of its parts, so without this they'd pass unchecked.
+        code, out = run_check(self.source + '\n_peg = cyl(5, 10, z0=seat_height) | mat("peg")\n'
+                                            'inst(_peg, at=[(0, 0, 0)], name="peg")\n')
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"peg: in the export but not a part")
+
 
 if __name__ == "__main__":
     unittest.main()

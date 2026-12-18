@@ -5,7 +5,8 @@ Usage: check_spec.py models/<name>/spec.yaml [--script path/to/model.sculta]
 
 Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) and checks:
   - every part is watertight and manifold,
-  - every exported part's origin is inside or on its own bounding box (use `pivot`),
+  - every exported part's origin is inside or on its own bounding box (use `pivot`), and the
+    export holds nothing but parts (inst() instances can't be checked),
   - spec parts and built parts match one to one,
   - each part's measured size and the overall size are within `tolerance`,
   - every spec contact is a flush contact (missing from lint's contact list = a gap),
@@ -183,7 +184,7 @@ def check_origins(built, origins):
             fails.append(f"{name}: can't check origin ({o})")
         elif any(not (p["bbox_min"][k] - FLUSH <= o[k] <= p["bbox_max"][k] + FLUSH) for k in range(3)):
             fails.append(f"{name}: origin ({o[0]:.4g}, {o[1]:.4g}, {o[2]:.4g}) is outside the part; "
-                         f"add pivot(\"base\") or | pivot(...)")
+                         f"use pivot(\"base\"), or put its pivot((x, y, z)) on or inside the part")
     return fails
 
 
@@ -200,6 +201,10 @@ def check(spec, result, origins=None):
                          f"non-manifold edges={p['non_manifold_edges']}, verts={p['non_manifold_verts']})")
     if origins is not None:
         fails += check_origins(built, origins)
+        # Sculta's eval --json lists only real parts; inst() instances show up only in the export.
+        for name in sorted(set(origins) - set(built)):
+            fails.append(f"{name}: in the export but not a part (an inst() instance?), so it can't "
+                         "be checked; build it as a named part")
     for name in sorted(set(built) - set(spec_parts)):
         fails.append(f"{name}: built but not in spec")
     for name in sorted(set(spec_parts) - set(built)):
@@ -249,7 +254,7 @@ def check(spec, result, origins=None):
         found = kinds.get(pair)
         want_kind = "Intersecting" if c.get("overlap") else "FlushContact"
         if found is None:
-            fails.append(f"{label}: no contact ({a} and {b} are at least ~0.3 mm apart)")
+            fails.append(f"{label}: no contact (lint lists no contact between {a} and {b}: there's a gap)")
         elif found["kind"] != want_kind:
             fails.append(f"{label}: {found['kind']} (min distance {found['min_distance']:.3f} mm), "
                          f"spec wants {want_kind}")

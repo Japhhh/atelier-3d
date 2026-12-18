@@ -71,12 +71,15 @@ Show the spec as a short table (part, sizes, touches) and get a yes before build
 
 Write `models/<name>/<name>.sculta`:
 - First line `units("mm")`, second line `pivot("base")` so each part's origin sits at its own
-  bottom centre and its real position goes in the object's Location. Without it every origin
-  is at the world origin. Override per part with `| pivot("center")` or `| pivot((x,y,z))`,
-  set last in the pipe (e.g. a hinge point).
+  bottom centre and its real position goes in the object's Location. Without it, origins
+  aren't on the parts (usually they're at the world origin). Override per part with
+  `| pivot("center")`, or with `| pivot((x, y, z))` for a world point in mm such as a hinge,
+  set last in the pipe. The point must be on or inside the part (a hinge on its back edge, not
+  behind it), because step 3 fails an origin outside the part.
 - All sizes as named parameters at the top, named `<part>_<property>` to match the spec.
 - One named part per spec part, with the same names. Never `add()` separate parts together,
-  because merging destroys editability.
+  because merging destroys editability. Don't use `inst()` either: instances aren't parts, so
+  step 3 can't check them and fails the build.
 - **Place by relationship.** Derive each position from the parameters of the part it touches
   (`z0=seat_height - seat_thickness`, `| on(base)`, `| align(...)`). Never type a contact
   position in as a free number.
@@ -95,6 +98,7 @@ Write `models/<name>/<name>.sculta`:
 ### 3. Build and check (before the user sees anything)
 
 ```bash
+mkdir -p exports/<name>
 npx -y -p sculta-3d sculta eval --strict --critique --scene \
   --out exports/<name>/<name>.glb --render exports/<name>/<name>.png models/<name>/<name>.sculta
 python3 <skill dir>/scripts/check_spec.py models/<name>/spec.yaml
@@ -104,11 +108,14 @@ python3 <skill dir>/scripts/check_spec.py models/<name>/spec.yaml
 `PASS` (exit 0) or `FAIL` (exit 1) with one line per problem. Exit 2 means the spec couldn't be
 read or the script didn't build. The build passes only on `PASS`. The checker requires:
 - Every part watertight and manifold, and built parts matching spec parts one to one.
-- Every part's exported origin inside or on its own bounding box (read from a GLB export).
+- Every part's exported origin inside or on its own bounding box (read from a GLB export),
+  and nothing in the export that isn't a part (`inst()` instances).
 - Every part's size, and the overall size, within `tolerance`.
-- Every spec contact flush. Watch for `no contact`: Sculta's lint stays silent on gaps of
-  0.3 mm or more, so a floating part only shows up as a missing contact. Top/bottom faces
-  must meet at the same height, insets must match, floor contacts must sit at z = 0.
+- Every spec contact flush. Watch for `no contact`: Sculta's lint lists only touching pairs
+  and hairline gaps (`NEAR_GAP`, up to a threshold that grows with the size of the pair: about
+  0.01 mm for two 20 mm parts, 0.2 mm when one is 300 mm), so a floating part only shows up as
+  a missing contact. Top/bottom faces must meet at the same height, insets must match, floor
+  contacts must sit at z = 0.
 - No intersecting parts unless the contact says `overlap: true`.
 - No part touching nothing, unless it's `free_standing: true`.
 
@@ -165,15 +172,61 @@ One run can write several formats: `--out a.glb,a.step,a.3mf`.
 
 | Destination | Format | Why |
 |---|---|---|
-| Blender | `.glb` or `.blend` | Named objects per part, origins from `pivot`, metres. All triangles |
-| Blender, for editing the mesh | `.obj` too | Quads on the sides and one n-gon per cap, but **no origins** (all at 0,0,0) and raw mm numbers (scale 0.001 on import) |
+| Blender | `.blend` made by `make_blend.py` (below) | Quads and n-gon caps (except booleans with curved solids), each part's `pivot` origin, materials, units in mm |
+| Blender, when Blender isn't installed here | `.glb` | Named objects, `pivot` origins and materials, but all triangles |
 | AutoCAD, Fusion, FreeCAD, SolidWorks | `.step` | Real solids per part, push/pull editable |
 | 3D printer / slicer | `.3mf` | Keeps parts and units. No per-part origins |
 | STL-only tools | `.stl` | Last resort. Merges all parts into one mesh, so say so |
 
-Checked in Blender 5.1 with sculta 0.4.7: GLB and `.blend` are always triangulated (glTF only
-stores triangles), and only those two keep the `pivot` origins. No format gives both quads and
-origins, so for Blender send the GLB, and add the OBJ when the person wants to edit topology.
+**For Blender**, build the `.blend` from the OBJ (geometry) and the GLB (origins and
+materials). Always run this whole block as one command, so both files come from one `eval`
+run: it deletes the old pair first and stops at the first failure. Never run `make_blend.py` on
+its own after a step 3 build, which rewrites only the GLB. If the block fails, fix the cause;
+nothing in `exports/<name>/` is from this build.
+
+```bash
+mkdir -p exports/<name> && \
+rm -f exports/<name>/<name>.obj exports/<name>/<name>.glb && \
+npx -y -p sculta-3d sculta eval --scene \
+  --out exports/<name>/<name>.obj,exports/<name>/<name>.glb models/<name>/<name>.sculta && \
+<blender> -b --factory-startup --python-exit-code 1 \
+  --python <skill dir>/scripts/make_blend.py -- exports/<name>/<name>.obj
+```
+
+`<blender>` is `blender` on PATH, or `/Applications/Blender.app/Contents/MacOS/Blender` on macOS.
+Keep `--python-exit-code 1`, or a failed script still exits 0. It writes
+`exports/<name>/<name>.blend` and prints one line per part: location and size in mm, face
+counts, material, and where the origin came from. Before handing it over, check that there
+are no `WARNING` lines, every line says `origin=GLB`, each location is the part's pivot, and
+faces are mostly 4-sided. Booleans with curved solids (a box minus a cylinder, say) are the
+exception: Sculta's OBJ already has those parts as triangles, while box-only booleans keep
+quads. Go by the printed face counts; for a triangulated part, say so, and offer the `.step`
+(which keeps it as real faces) if the person wants to edit it.
+
+Why not Sculta's own exports: its `.glb` and `.blend` are always triangles (glTF only stores
+triangles), and its `.obj` has quads but no origins, materials or smoothing. It also uses
+Sculta's Z-up axes, which Blender's default OBJ import (Y-up) gets wrong. `make_blend.py`
+imports the OBJ with the right axes, scales it 0.001, takes each part's origin and material
+from the GLB, smooths faces that meet at 35° or less, and sets the scene to display
+millimetres.
+
+What it checks, and what it can't carry over:
+- Origins follow the script: `pivot("base")` gives bottom centres, and a per-part
+  `| pivot((x, y, z))` such as a hinge carries through, inside `group(...)`s too. Objects come
+  in flat (no group parents) and unrotated.
+- It stops with exit 1 when the GLB's parts or vertices differ from the OBJ's (the files are
+  from different builds), the GLB is corrupt, or the GLB says the model isn't in mm. It then
+  leaves no `.blend`: any previous one is moved to `<name>.blend1` at the start of every run.
+  Re-run the block above.
+- A pivot- or colour-only change leaves the OBJ identical, so for that it can only warn when
+  the two files were written more than a minute apart.
+- It warns when an origin from the GLB is outside its part (an `inst()` instance, or no pivot).
+- Without the GLB it warns, puts each origin at the part's bottom centre
+  (`origin=bottom centre`), uses plain materials and assumes the OBJ is in mm: re-export rather
+  than hand that over.
+- Shading is redone with the fixed 35° rule (`flat()` and `smooth(angle=...)` aren't carried
+  over), and each part keeps one material. Vertex colours (`vcolor()`) and UVs (`unwrap()`)
+  aren't carried over either. It warns about both; give the GLB for those parts.
 
 Always tell the user that the `.sculta` script is the editable master copy, and that changes
 should go through it, not through the exported file.
