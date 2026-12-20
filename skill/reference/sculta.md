@@ -77,7 +77,9 @@ _f = features(p)       # planes, bores, symmetry, wall_min / wall_med (thin-wall
 
 ## Build output (`--json`)
 
-`{ok, error?, boolean_approximate, parts, warnings, text, lint, diff}`.
+`{ok, error?, boolean_approximate, parts, warnings, text, lint, diff}`. `lint` is there only with
+`--critique`, and the plain-text output (no `--json`) doesn't print contacts at all: read contacts
+from `check_spec.py`.
 - `parts[name]`: `size`, `bbox_min`, `bbox_max`, `watertight`, `non_manifold_edges`,
   `components`, `genus`, `volume`, `verts`, `tags`. A mug and a hollow box are `genus 0`,
   a ring/pipe `genus 1`. `components > 1` means one part has separate pieces.
@@ -121,6 +123,8 @@ _f = features(p)       # planes, bores, symmetry, wall_min / wall_med (thin-wall
 | `add` of parts that only touch (tangent cylinders) gives 2 components | overlap joins within a part slightly |
 | Through-cut cutter exactly as tall as the solid | make cutters longer than the solid (e.g. `wall * 3`) |
 | Handles/bosses joined to a body as separate parts lint as `INTERSECTING` | intended: mark the contact `overlap: true` in spec.yaml |
+| `revolve` always closes the profile to the axis: `revolve([(5,0),(10,0),(10,10),(5,10)])` is a solid disc (volume 3121), not a ring (2356); a pot profile starting at the drain radius silently has no drain | revolve from r = 0, then `cut` a cylinder for a ring or a hole on the axis; check genus |
+| Which way `rot` turns an axis isn't obvious; `rot(0, 90, 0)` maps (x, y, z) to (z, y, −x) | to lay an `extrude2d` profile into the y–z plane (a wall plate): `extrude2d([(-z, y), ...], x0, x1) \| rot(0, 90, 0)`; since `\| rot` turns about the world origin, write the profile in final coordinates and check the bbox |
 
 ## Recipe 1: mug body with a bottom (verified: watertight, genus 0, 1 component)
 

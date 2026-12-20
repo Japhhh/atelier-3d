@@ -195,7 +195,17 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
 - Capacity: `checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }`
   (add `capacity_part: <cup or open_box>` if there's more than one). Kept out of `parts`,
   since Studio shows part numbers as mm.
-- `free_standing: true` on a part allows it to touch nothing.
+- `free_standing: true` on a part allows it to touch nothing. A floor contact is optional: a
+  wall-mounted object (a shelf bracket) needs no `b: floor`; its parts only need to touch each other.
+- Any other shape (a triangular gusset, a curved handle) is `shape: box` with its bounding-box
+  sizes, and a comment saying so: only its bounding box is checked, so look at the render.
+- A tapered cup (a plant pot) is a `cup` with `diameter` = its largest (rim) diameter; its wall is
+  measured horizontally. Its capacity can't be checked yet (straight walls are assumed).
+- One physical piece (a bracket printed in one go) is still split into its features (plate,
+  arm, gusset) as touching parts, so contacts are checked. Say that the 3MF has one body per part;
+  slicers merge touching bodies.
+- A derived value is written as its number, with a comment saying how it follows
+  (`depth: 115   # 120 overall - 5 plate`), and source `derived`.
 - `groups` (optional) fold parts together for people: Studio shows them as a folder, and a
   comment can address the whole group. List the parts space-separated (`parts: leg_1 leg_2`); a
   group needs two or more parts, each part may be in one group only, and a group can't share a
@@ -463,6 +473,13 @@ line (`seat_height`, `chord_tolerance`), or `pivot`.
 - When the person accepts the round, run `accept` (it refuses while an agreement is broken), then
   suggest a git commit with `diff --message` as the message, e.g.
   `stool: leg_1.diameter 28 -> 32 mm`.
+
+What to lock when a round is accepted: the spec values the person agreed, plus the script
+settings the checker can't measure (hole positions, roundings). A spec size and the script setting
+named after it (`back_plate.lower_hole_height`, `back_plate_lower_hole_height`) must agree, so a lock
+on either holds both. A new model has no `decisions.json` until the first `lock`; close its first
+round with `accept --edit "spec agreed"` (there's no earlier commit to diff against). `accept`
+runs the build check and won't accept a build twice. `lock` takes several keys at once.
 
 When the user confirms an `image` or `assumed` value (or measures it), set its source to
 `given` in `spec.yaml` and drop its `uncertainty` line. Lock `image` and `assumed` values only
