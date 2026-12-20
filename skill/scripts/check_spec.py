@@ -22,7 +22,9 @@ Runs `sculta eval --json --critique --scene` (exporting a temporary GLB) and che
     past their end) and, if given, have `diameter` (from the section areas); with `axis` on a
     box part, through holes must be open end to end (no other part within 1 mm of their ends),
   - openings: (a cut-out through one wall of a cup or open_box, sizes named from the part's own
-    properties): through at its centre height, open just inside its top and bottom edges and
+    properties; a same_as part inherits them unless it lists its own; one reaching the top is a
+    notch in the rim, which adds no genus and is checked only below; several on one wall are
+    each measured in their own stretch of it; mm constants follow the spec's units): through at its centre height, open just inside its top and bottom edges and
     closed just past them (chord_tolerance + 0.1 mm), width and offset along the wall within
     `tolerance` (from the area the cut takes out of a slice of that wall),
   - overlap contacts: `max_depth` limits the overlap's depth (its height for a top/bottom
@@ -70,6 +72,8 @@ from pathlib import Path
 
 SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
+CHORD_DEFAULT = 0.2   # mm: chord_tolerance when the script sets none
+TOLERANCE = 1.0       # mm: size tolerance when the spec sets none
 SOURCES = ("given", "derived", "image", "assumed")
 IMAGE_KINDS = ("dimensioned_sketch", "straight_photos", "angled_photo", "technical_drawing",
                "inspiration")
@@ -159,7 +163,8 @@ def spec_values(spec):
     """Every number in the spec that a source can describe, keyed like decisions.json.
 
     overall.<key>, <part>.<property> (parts that use same_as have only what they add),
-    <a part>.inset_from_edge / max_depth / inset_x / inset_y for contacts, and checks.<key>.
+    <a part>.inset_from_edge / max_depth / inset_x / inset_y for contacts (<a part>.<face>.<key>
+    when that part has the same setting in two contacts, as in decisions.py), and checks.<key>.
     Returns {key: value}.
     """
     out = {}
@@ -169,10 +174,13 @@ def spec_values(spec):
         for key, val in (part.items() if isinstance(part, dict) else ()):
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 out[f"{name}.{key}"] = val
-    for c in spec.get("contacts") or []:
-        for key in CONTACT_NUMBERS:
-            if isinstance(c, dict) and key in c:
-                out[f"{str(c.get('a', '')).partition('.')[0]}.{key}"] = c[key]
+    contacts = [c for c in spec.get("contacts") or [] if isinstance(c, dict)]
+    for key in CONTACT_NUMBERS:
+        having = [c for c in contacts if key in c]
+        for c in having:
+            part, _, face = str(c.get("a", "")).partition(".")
+            twice = sum(1 for d in having if str(d.get("a", "")).partition(".")[0] == part) > 1
+            out[f"{part}.{face}.{key}" if twice else f"{part}.{key}"] = c[key]
     for key, val in (spec.get("checks") or {}).items() if isinstance(spec.get("checks"), dict) else ():
         if _is_num(val):
             out[f"checks.{key}"] = val
@@ -453,11 +461,12 @@ FLOOR_DROP = 0.1      # the floor's top: a section 10% smaller than the one unde
 WALL_AT = (0.15, 0.3, 0.45, 0.6, 0.75, 0.9)   # wall sections, as fractions of the height above the floor
 WALL_STRIP = 2.0      # mm: width of the strip through the middle of each side that measures that side's wall
 WALL_MARGIN = 0.1     # mm added to the script's chord_tolerance for wall and floor checks
+FLOOR_SEARCH = 2.0    # mm above twice the bottom_thickness that the floor's top is looked for
 
 
 def chord_tolerance(script_text):
     m = re.search(r"^chord_tolerance\s*=\s*([\d.]+)", script_text, re.M)
-    return float(m.group(1)) if m else 0.2
+    return float(m.group(1)) if m else CHORD_DEFAULT
 
 
 def hollow_queries(spec, built):
@@ -473,7 +482,7 @@ def hollow_queries(spec, built):
         except (KeyError, TypeError, ValueError):
             continue                        # expected_size reports the missing size
         lo, hi = built[name]["bbox_min"][2], built[name]["bbox_max"][2]
-        top = min(hi - lo - FLOOR_STEP, 2 * bt + 2)
+        top = min(hi - lo - FLOOR_STEP, 2 * bt + FLOOR_SEARCH)
         floor = [lo + (k + 0.5) * FLOOR_STEP for k in range(max(1, int(top / FLOOR_STEP)))]
         wall = [lo + bt + (hi - lo - bt) * f for f in WALL_AT]
         plan[name] = {"floor": floor, "wall": wall, "rim": hi - FLOOR_STEP / 2,
@@ -603,7 +612,12 @@ def measure_hollow(spec, built, plan, sections, tol, sizes=None):
                 f"{name}: can't measure the wall on its {', '.join(unmeasured)} side"
                 f"{'' if len(unmeasured) == 1 else 's'} on its own (no single wall piece through the "
                 "middle of that side at any wall height: an opening there?)")
-        if sec(q["rim"])[0] < 2:
+        notched = any(o.get("part") == name and is_notch(o, part, built[name]) for o in opening_list(spec))
+        rim_loops, rim_area, _ = sec(q["rim"])
+        # a notch leaves the rim a C (one loop): open if no more area than the plain-ring walls
+        open_c = notched and rim_loops == 1 and walls and \
+            rim_area <= max(sec(z)[1] for z, _ in walls) * 1.05
+        if rim_loops < 2 and not open_c:
             fails.append(f"{name}: not open at the top (the section just under its top has no hole)")
         if walls and name in hollow:
             hollow[name]["wall"] = sum(w for _, w in walls) / len(walls)
@@ -669,6 +683,34 @@ def holes_entry(spec, name):
             return {"through": e} if _is_num(e) else dict(e)
         name = (parts.get(name) or {}).get("same_as")
     return None
+
+
+def opening_list(spec):
+    """The openings block with same_as followed: a part that copies another and has no openings
+    of its own gets a copy of each of its source's (as holes: does). A list of opening dicts."""
+    openings = [o for o in (spec.get("openings") if isinstance(spec.get("openings"), list) else [])
+                if isinstance(o, dict)]
+    parts = spec.get("parts") or {}
+    own = {o.get("part") for o in openings}
+    out = list(openings)
+    for name in parts:
+        src, seen = name, set()
+        while src not in own and src not in seen and isinstance(parts.get(src), dict):
+            seen.add(src)
+            src = parts[src].get("same_as")
+        if src != name and src in own:
+            out += [{**o, "part": name} for o in openings if o.get("part") == src]
+    return out
+
+
+def is_notch(o, part, p):
+    """True when an opening reaches the part's top (a notch in the rim, not a hole through the
+    wall: it adds no genus and leaves the rim a C rather than a ring)."""
+    try:
+        top = float(part[o["centre_height"]]) + float(part[o["height"]]) / 2
+    except (KeyError, TypeError, ValueError):
+        return False
+    return top >= p["size"][2] - WALL_MARGIN
 
 
 def capacity_part(spec):
@@ -841,7 +883,8 @@ def feature_queries(spec, built, ct):
                                "diameter": part.get(e.get("diameter")), "from": e.get("from", "top")}
         lines += [f"_atelier_h_{name}_in = section({name}, {zc})", f"_atelier_h_{name}_out = section({name}, {zb})"]
 
-    for i, o in enumerate(spec.get("openings") or []):
+    openings = opening_list(spec)
+    for i, o in enumerate(openings):
         name = o.get("part")
         if name not in built:
             continue
@@ -856,6 +899,24 @@ def feature_queries(spec, built, ct):
         c = lo[2] + float(part[o["centre_height"]])
         a0, a1 = (hi[axis] - 1.5 * w, hi[axis] + 1) if sign > 0 else (lo[axis] - 1, lo[axis] + 1.5 * w)
         mid = (lo[other] + hi[other]) / 2 + off
+        # other openings on this wall at overlapping heights: stop the slice halfway to them,
+        # so their cut-outs aren't counted in this one's width
+        left, right = lo[other] - 1, hi[other] + 1
+        for j, n in enumerate(openings):
+            if j == i or n.get("part") != name or n.get("on") != o["on"]:
+                continue
+            try:
+                nw, nh = float(part[n["width"]]), float(part[n["height"]])
+                nc = lo[2] + float(part[n["centre_height"]])
+                nmid = (lo[other] + hi[other]) / 2 + (float(part[n["centre_offset"]]) if n.get("centre_offset") else 0.0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if abs(nc - c) >= (nh + height) / 2 + m:
+                continue                               # above or below this one: no overlap
+            if nmid > mid:
+                right = min(right, (mid + width / 2 + nmid - nw / 2) / 2)
+            else:
+                left = max(left, (mid - width / 2 + nmid + nw / 2) / 2)
 
         def clip(o0, o1):
             size, at = [0, 0, 0], [0, 0, (lo[2] + hi[2]) / 2]
@@ -866,12 +927,13 @@ def feature_queries(spec, built, ct):
                     f"at=({at[0]:.4f}, {at[1]:.4f}, {at[2]:.4f})))")
         inner = max(height / 2 - m, 0)
         zs = [r3(c), r3(c - inner), r3(c + inner), r3(c - height / 2 - m), r3(c + height / 2 + m)]
-        lines += [f"_atelier_o{i} = {clip(lo[other] - 1, hi[other] + 1)}",
-                  f"_atelier_oh{i} = {clip(mid, hi[other] + 1)}"]
+        lines += [f"_atelier_o{i} = {clip(left, right)}",
+                  f"_atelier_oh{i} = {clip(mid, right)}"]
         lines += [f"_atelier_q_o{i}_{k} = section(_atelier_o{i}, {z})" for k, z in enumerate(zs)]
         lines += [f"_atelier_q_oh{i}_{k} = section(_atelier_oh{i}, {z})" for k, z in enumerate(zs)]
         plan["openings"].append({"i": i, "part": name, "on": o["on"], "zs": zs, "wall": w, "width": width,
-                                 "height": height, "offset": off, "centre_height": float(part[o["centre_height"]])})
+                                 "height": height, "offset": off, "centre_height": float(part[o["centre_height"]]),
+                                 "notch": is_notch(o, part, p)})
 
     def cavity(name, top, tag):
         part = resolve(name, parts[name] or {}, parts)
@@ -1112,9 +1174,12 @@ def check_genus(spec, built, notes=None):
     parts = spec.get("parts") or {}
     fails, notes = [], [] if notes is None else notes
     openings = {}
-    for o in spec.get("openings") or []:
-        if isinstance(o, dict):
-            openings[o.get("part")] = openings.get(o.get("part"), 0) + 1
+    for o in opening_list(spec):
+        name = o.get("part")
+        part = resolve(name, parts.get(name) or {}, parts) if name in parts else None
+        if isinstance(part, dict) and name in built and is_notch(o, part, built[name]):
+            continue                                   # a notch in the rim adds no hole
+        openings[name] = openings.get(name, 0) + 1
     for name in sorted(set(parts) & set(built)):
         e = holes_entry(spec, name)
         if e is None and name not in openings:
@@ -1173,7 +1238,10 @@ def measure_features(spec, built, plan, sections, clearances, qparts, tol, unit_
             fails.append(f"{label}: can't check: {unknown}")
             continue
         (c_loops, c_area), lo_in, hi_in, lo_out, hi_out = full
-        refs = [k for k in (3, 4) if full[k][0] == 1]
+        notch = o.get("notch")
+        if notch:
+            label = f"{name}: notch in the rim on {o['on']} from height {o['centre_height'] - o['height'] / 2:g}"
+        refs = [k for k in ((3,) if notch else (3, 4)) if full[k][0] == 1]
         ref = min(refs, key=lambda k: full[k][1]) if refs else None
         problems = []
         if c_loops < 2:
@@ -1185,7 +1253,7 @@ def measure_features(spec, built, plan, sections, clearances, qparts, tol, unit_
                 if full[k][0] < 2:
                     problems.append(f"closed at z {zs[k]:g}, inside its {where} edge: shorter than spec "
                                     f"height {o['height']:g}, or off centre")
-            for k, where in ((3, "below"), (4, "above")):
+            for k, where in ((3, "below"),) + (() if notch else ((4, "above"),)):
                 if full[k][0] >= 2:
                     problems.append(f"still open at z {zs[k]:g}, {where} its edge: taller than spec height "
                                     f"{o['height']:g}, or off centre")
@@ -1199,15 +1267,18 @@ def measure_features(spec, built, plan, sections, clearances, qparts, tol, unit_
             continue
         width = (full[ref][1] - c_area) / w
         half_w = (half[ref][1] - half[0][1]) / w
-        offset = half_w - width / 2
+        # the half slice starts at the spec centre, so this is how far the cut sits from it
+        offset = o["offset"] + half_w - width / 2
         if abs(width - o["width"]) > tol:
             fails.append(f"{label}: width {width:.2f} vs spec {o['width']:g} (off {width - o['width']:+.2f} mm)")
         elif abs(offset - o["offset"]) > tol:
-            fails.append(f"{label}: its centre is {offset:+.2f} mm along the wall from "
-                         f"{'its middle' if not o['offset'] else 'spec'} vs spec {o['offset']:+g}")
+            fails.append(f"{label}: its centre is {offset:+.2f} mm along the wall from its middle "
+                         f"vs spec {o['offset']:+g}")
         else:
             notes.append(f"{label}: through the wall, width {width:.2f}, height {o['height']:g} "
-                         f"(open inside its edges, closed just past them), centre {offset:+.2f} along the wall")
+                         + ("(open up to the rim, closed just below it)" if notch
+                            else "(open inside its edges, closed just past them)")
+                         + f", centre {offset:+.2f} along the wall")
 
     for item in plan["overlaps"]:
         label = item["label"]
@@ -1259,7 +1330,7 @@ def run_queries(spec, built, script, unit_per_m=1000, flush_pairs=None):
     """Measure hollow parts, blind holes, openings, overlaps and capacity with one query-only
     eval of a temporary copy of the script. Returns (fails, notes, hollow)."""
     plan = hollow_queries(spec, built)
-    ct = chord_tolerance(Path(script).read_text()) if script is not None else 0.2
+    ct = chord_tolerance(Path(script).read_text()) if script is not None else CHORD_DEFAULT
     flines, fplan = feature_queries(spec, built, ct)
     clines, cplan = contact_area_queries(spec, built, flush_pairs)
     plines, pplan = hole_probe_queries(spec, built)
@@ -1294,7 +1365,7 @@ def run_queries(spec, built, script, unit_per_m=1000, flush_pairs=None):
     fails, notes, hollow = measure_hollow(spec, built, plan, sections, tol, parse_section_sizes(out)) \
         if plan else ([], [], {})
     f2, n2 = measure_features(spec, built, fplan, sections, parse_clearances(out), qparts,
-                              float(spec.get("tolerance", 1.0)), unit_per_m)
+                              float(spec.get("tolerance", TOLERANCE)), unit_per_m)
     if out:
         f3, n3 = measure_contact_areas(cplan, qparts)
         f4, n4 = measure_hole_probes(pplan, qparts, parse_clearances(out))
@@ -1355,7 +1426,8 @@ def check(spec, result, origins=None, script=None, notes=None):
     cups and open boxes, blind holes, openings, overlap depth and capacity; notes, if given, collects lines worth showing on a pass too."""
     fails = []
     notes = [] if notes is None else notes
-    tol = float(spec.get("tolerance", 1.0))
+    set_units(spec.get("units", "mm"))
+    tol = float(spec.get("tolerance", TOLERANCE))
     spec_parts = spec.get("parts") or {}
     built = result["parts"]
     lint = result.get("lint") or {}
@@ -1517,6 +1589,20 @@ def check_inset_box(c, label, a, b, built, spec_parts, tol, hollow):
             fails.append(f"{label}: {key} {got:.2f} (gap to the nearest inner wall along {'xy'[k]}) vs spec "
                          f"{want:g} (off {got - want:+.2f} mm)")
     return fails
+
+
+# Every constant above marked "mm" is in millimetres; set_units puts them in the spec's units
+# (Sculta's numbers are in the script's units, which match the spec's). A spec's own
+# `tolerance` is already in its units.
+MM_CONSTANTS = {k: globals()[k] for k in ("FLUSH", "CHORD_DEFAULT", "TOLERANCE", "FLOOR_STEP", "FLOOR_SEARCH",
+                                          "WALL_STRIP", "WALL_MARGIN", "PROBE_PAST", "CONTACT_PUSH", "FACE_DEPTH")}
+
+
+def set_units(unit):
+    """Set the mm constants for a spec in `unit` (mm when it isn't known). Returns model units per mm."""
+    per_mm = UNIT_PER_M.get(unit, 1000) / 1000
+    globals().update({k: v * per_mm for k, v in MM_CONSTANTS.items()})
+    return per_mm
 
 
 def main(argv=None):

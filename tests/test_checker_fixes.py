@@ -154,5 +154,73 @@ class BrokenPartsTest(unittest.TestCase):
         self.assertTrue(any("wall must be a number" in e for e in self.errors({"c": {**cup, "wall": "2"}})))
 
 
+def _fake(lo, hi, **kw):
+    return {"bbox_min": lo, "bbox_max": hi, "size": [h - l for l, h in zip(lo, hi)], "genus": 0,
+            "watertight": True, "non_manifold_edges": 0, "non_manifold_verts": 0, **kw}
+
+
+class ReviewFixesTest(unittest.TestCase):
+    """Openings through same_as, contact keys per face, units, and openings side by side or in the rim."""
+    TWO_SPEC = 'name: tray\nunits: mm\noverall: { height: 30, width: 100, depth: 60 }\nparts:\n  tray: { shape: open_box, width: 100, depth: 60, height: 30, wall: 3, bottom_thickness: 3, slot_w: 10, slot_h: 8, slot_z: 15, left_off: -20, right_off: 20 }\nopenings:\n  - { part: tray, on: +y, width: slot_w, height: slot_h, centre_height: slot_z, centre_offset: left_off }\n  - { part: tray, on: +y, width: slot_w, height: slot_h, centre_height: slot_z, centre_offset: right_off }\ncontacts:\n  - { a: tray.bottom, b: floor }\n'
+    TWO_SCRIPT = 'units("mm")\npivot("base")\nchord_tolerance = 0.2\ntray = box(100, 60, 30, z0=0) | cut(box(94, 54, 30, z0=3)) | cut(box(10, 10, 8, at=(-20, 28.5, 15))) | cut(box(10, 10, 8, at=(20, 28.5, 15))) | mat("tray")\n'
+    NOTCH_SPEC = 'name: tray\nunits: mm\noverall: { height: 30, width: 100, depth: 60 }\nparts:\n  tray: { shape: open_box, width: 100, depth: 60, height: 30, wall: 3, bottom_thickness: 3, slot_w: 10, slot_h: 8, slot_z: 26 }\nopenings:\n  - { part: tray, on: +y, width: slot_w, height: slot_h, centre_height: slot_z }\ncontacts:\n  - { a: tray.bottom, b: floor }\n'
+    NOTCH_SCRIPT = 'units("mm")\npivot("base")\nchord_tolerance = 0.2\ntray = box(100, 60, 30, z0=0) | cut(box(94, 54, 30, z0=3)) | cut(box(10, 10, 8, at=(0, 28.5, 26))) | mat("tray")\n'
+
+    def test_same_as_copy_inherits_openings(self):
+        parts = {"cup_1": {"shape": "cup", "diameter": 50, "height": 60, "wall": 3, "bottom_thickness": 3,
+                           "slot_w": 10, "slot_h": 10, "slot_z": 30}, "cup_2": {"same_as": "cup_1"}}
+        spec = {"parts": parts, "openings": [{"part": "cup_1", "on": "+x", "width": "slot_w", "height": "slot_h",
+                                              "centre_height": "slot_z"}]}
+        built = {"cup_1": {**_fake([-25, -25, 0], [25, 25, 60]), "genus": 1}, "cup_2": _fake([60, -25, 0], [110, 25, 60])}
+        self.assertTrue(any(f.startswith("cup_2: 0 hole(s)") for f in cs.check_genus(spec, built)))
+        self.assertEqual([o["part"] for o in cs.feature_queries(spec, built, 0.2)[1]["openings"]], ["cup_1", "cup_2"])
+        spec["openings"].append({**spec["openings"][0], "part": "cup_2", "on": "-x"})   # its own: no copy
+        self.assertEqual([o["on"] for o in cs.opening_list(spec) if o["part"] == "cup_2"], ["-x"])
+
+    def test_two_contact_settings_on_one_part_keep_both(self):
+        disc = lambda d: {"shape": "disc", "diameter": d, "height": 2}
+        spec = {"parts": {"a": disc(10), "b": disc(50), "c": disc(50)},
+                "contacts": [{"a": "a.bottom", "b": "b.top", "inset_from_edge": 3, "inset_to": "center"},
+                             {"a": "a.top", "b": "c.bottom", "inset_from_edge": 7, "inset_to": "center"}]}
+        values = cs.spec_values(spec)
+        self.assertEqual((values.get("a.bottom.inset_from_edge"), values.get("a.top.inset_from_edge")), (3, 7))
+        self.assertNotIn("a.inset_from_edge", values)
+        spec["contacts"].pop()                                   # once: still <part>.<key>
+        self.assertEqual(cs.spec_values(spec).get("a.inset_from_edge"), 3)
+
+    def test_mm_tolerances_follow_the_spec_units(self):
+        spec = {"units": "cm", "parts": {"blk": {"shape": "box", "width": 4, "depth": 4, "height": 2}},
+                "contacts": [{"a": "blk.bottom", "b": "floor"}]}
+        res = {"parts": {"blk": _fake([0, 0, 0.008], [4, 4, 2.008])}, "lint": {}}     # 0.08 mm up
+        try:
+            self.assertTrue(any("not on floor" in f for f in cs.check(spec, res)))
+            res["parts"]["blk"] = _fake([0, 0, 0.0005], [4.05, 4, 2.0005])   # 0.005 mm up, 0.5 mm wide
+            self.assertEqual(cs.check(spec, res), [])            # default tolerance 1 mm = 0.1 cm
+            res["parts"]["blk"] = _fake([0, 0, 0], [4.2, 4, 2])
+            self.assertTrue(any("width (x) 4.2" in f for f in cs.check(spec, res)))
+        finally:
+            cs.set_units("mm")
+
+    def test_two_openings_at_one_height(self):
+        code, out = run_files({"spec.yaml": self.TWO_SPEC, "tray.sculta": self.TWO_SCRIPT})
+        self.assertEqual(code, 0, out)
+        self.assertIn("width 10.00, height 8 (open inside its edges, closed just past them), centre -20.00", out)
+        self.assertIn("centre +20.00", out)
+        code, out = run_files({"spec.yaml": self.TWO_SPEC,
+                               "tray.sculta": self.TWO_SCRIPT.replace("(20, 28.5, 15)", "(23, 28.5, 15)")})
+        self.assertEqual(code, 1, out)
+        self.assertIn("its centre is +23.00 mm along the wall from its middle vs spec +20", out)
+
+    def test_notch_in_the_rim(self):
+        code, out = run_files({"spec.yaml": self.NOTCH_SPEC, "tray.sculta": self.NOTCH_SCRIPT})
+        self.assertEqual(code, 0, out)
+        self.assertIn("notch in the rim on +y from height 22: through the wall, width 10.00", out)
+        self.assertNotIn("not open at the top", out)
+        code, out = run_files({"spec.yaml": self.NOTCH_SPEC,
+                               "tray.sculta": self.NOTCH_SCRIPT.replace("box(10, 10, 8,", "box(14, 10, 8,")})
+        self.assertEqual(code, 1, out)
+        self.assertIn("width 14.00 vs spec 10", out)
+
+
 if __name__ == "__main__":
     unittest.main()
