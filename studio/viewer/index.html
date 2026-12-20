@@ -45,17 +45,38 @@
           <div class="cmp-label" id="cmp-label">Your photo</div>
         </div>
         <img class="cmp-over" id="cmp-over" alt="" draggable="false">
-        <div class="cmp-bar" id="cmp-bar" role="toolbar" aria-label="Compare with your photo">
-          <div class="seg" role="radiogroup">
-            <input type="radio" name="cmp" value="side" id="cm1" checked><label for="cm1">Side by side</label>
-            <input type="radio" name="cmp" value="over" id="cm2"><label for="cm2">Over the model</label>
+        <div class="floatbars" id="floatbars">
+          <div class="cmp-bar" id="cmp-bar" role="toolbar" aria-label="Compare with your photo">
+            <div class="seg" role="radiogroup">
+              <input type="radio" name="cmp" value="side" id="cm1" checked><label for="cm1">Side by side</label>
+              <input type="radio" name="cmp" value="over" id="cm2"><label for="cm2">Over the model</label>
+            </div>
+            <span class="cmp-over-only">
+              <label class="cmp-fade" title="How strongly the photo shows over the model">Fade <input type="range" id="cmp-fade" min="10" max="90" value="50"></label>
+              <button class="tb" type="button" id="cmp-move" title="Drag to move the photo, scroll to make it bigger or smaller">Move photo</button>
+              <button class="tb" type="button" id="cmp-fit" title="Fit the photo to the model again">Line up</button>
+            </span>
+            <button class="tb" type="button" id="cmp-view" title="Turn the model to the photo's view">Photo's view</button>
           </div>
-          <span class="cmp-over-only">
-            <label class="cmp-fade" title="How strongly the photo shows over the model">Fade <input type="range" id="cmp-fade" min="10" max="90" value="50"></label>
-            <button class="tb" type="button" id="cmp-move" title="Drag to move the photo, scroll to make it bigger or smaller">Move photo</button>
-            <button class="tb" type="button" id="cmp-fit" title="Fit the photo to the model again">Line up</button>
-          </span>
-          <button class="tb" type="button" id="cmp-view" title="Turn the model to the photo's view">Photo's view</button>
+          <div class="cut-bar" id="cut-bar" role="toolbar" aria-label="Cut through the model">
+            <div class="seg" role="radiogroup" aria-label="Which way to cut">
+              <input type="radio" name="cut" value="z" id="cu1" checked><label for="cu1" title="Cut straight across, like slicing off the top">Across</label>
+              <input type="radio" name="cut" value="x" id="cu2"><label for="cu2" title="Cut from front to back, to look in from the side">Front to back</label>
+              <input type="radio" name="cut" value="y" id="cu3"><label for="cu3" title="Cut from side to side, to look in from the front">Side to side</label>
+            </div>
+            <input type="range" id="cut-at" min="0" max="100" value="50" step="1" aria-label="Where to cut">
+            <span class="cut-label" id="cut-label">Cut at 150 mm up</span>
+            <button class="tb" type="button" id="cut-flip" title="Hide the other side of the cut instead">Other side</button>
+          </div>
+          <div class="ref-bar" id="ref-bar" role="toolbar" aria-label="Something familiar, for size">
+            <div class="seg" role="radiogroup" aria-label="What to show beside the model">
+              <input type="radio" name="ref" value="coin" id="rf1"><label for="rf1">Coin</label>
+              <input type="radio" name="ref" value="phone" id="rf2"><label for="rf2">Phone</label>
+              <input type="radio" name="ref" value="hand" id="rf3"><label for="rf3">Hand</label>
+              <input type="radio" name="ref" value="paper" id="rf4"><label for="rf4">A4 paper</label>
+              <input type="radio" name="ref" value="person" id="rf5"><label for="rf5">Person</label>
+            </div>
+          </div>
         </div>
         <div class="toolbar" role="toolbar">
           <button class="tb on" data-tool="point" title="Point at a part"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5l12.5 7.2-5.6 1.6-2.2 5.4z"/></svg><span class="lbl">Point</span></button>
@@ -63,6 +84,9 @@
           <div class="tb-sep"></div>
           <button class="tb" data-tool="ghost" id="ghost-btn" disabled title="Show the previous version"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="11" height="11" rx="2.5" stroke-dasharray="2.4 2"/><rect x="10" y="4" width="11" height="11" rx="2.5"/></svg><span class="lbl">Before</span></button>
           <button class="tb" data-tool="photo" id="photo-btn" disabled title="Only for models made from a photo or drawing"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="M21 16l-5-4.5-7.5 7"/></svg><span class="lbl">Photo</span></button>
+          <div class="tb-sep"></div>
+          <button class="tb" data-tool="cut" id="cut-btn" title="Cut through the model to see inside"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10.5V5.5A1.5 1.5 0 0 1 7.5 4h9A1.5 1.5 0 0 1 18 5.5v5" stroke-dasharray="2 2.2"/><path d="M6 16.5v2A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5v-2"/><path d="M2.5 13.5h19"/></svg><span class="lbl">Cut</span></button>
+          <button class="tb" data-tool="ref" id="ref-btn" title="Show something familiar beside the model, for size"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="11" width="9" height="9" rx="1.5"/><circle cx="17.5" cy="5.2" r="2"/><path d="M17.5 8.6v6.2M17.5 14.8L15.3 20M17.5 14.8l2.2 5.2M14.6 11h5.8"/></svg><span class="lbl">Size</span></button>
           <div class="tb-sep"></div>
           <button class="tb on" data-tool="grid" title="Show or hide the floor grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></svg></button>
           <button class="tb" data-tool="reset" title="Back to the starting view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5v4h4"/></svg></button>

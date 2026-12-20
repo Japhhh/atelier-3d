@@ -170,8 +170,11 @@
              box-shadow: 0 0 0 3px rgba(255,255,255,.9), 0 2px 6px rgba(0,0,0,.3); pointer-events: none; }
   .cmp-over { position: absolute; display: none; pointer-events: none; user-select: none; transform-origin: 0 0; border-radius: 4px; z-index: 1; }
   .cmp-over.moving { pointer-events: auto; cursor: move; outline: 2px dashed var(--accent); outline-offset: 2px; }
-  .cmp-bar { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 5px;
-             background: var(--glass); backdrop-filter: saturate(180%) blur(24px); border-radius: 14px; z-index: 2;
+  /* floating bars above the toolbar (photo compare, cut, size), stacked upwards */
+  .floatbars { position: absolute; left: 16px; right: 16px; bottom: 70px; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px;
+               z-index: 2; pointer-events: none; }
+  .cmp-bar, .cut-bar, .ref-bar { display: none; align-items: center; gap: 6px; padding: 5px; max-width: 100%; pointer-events: auto;
+             background: var(--glass); backdrop-filter: saturate(180%) blur(24px); border-radius: 14px;
              box-shadow: 0 6px 24px rgba(0,0,0,.14), inset 0 0 0 .5px var(--sep); white-space: nowrap; }
   .cmp-bar .seg { min-width: 230px; }
   .cmp-bar .tb { height: 28px; font-size: 12px; }
@@ -183,3 +186,17 @@
   .status-bad { color: var(--orange); }
   .notice { align-self: center; text-align: center; font-size: 11px; color: var(--text2); margin: 6px 12px 2px; max-width: 90%; }
   .ov-top, .toolbar, .tip { z-index: 2; }
+  /* cut through the model (section plane) */
+  .cut-bar .seg { min-width: 290px; }
+  .cut-bar .tb, .ref-bar .tb { height: 28px; font-size: 12px; }
+  .cut-bar input[type=range] { width: 150px; accent-color: var(--accent); margin: 0 4px; }
+  .cut-label { font-size: 12px; color: var(--text2); min-width: 158px; font-variant-numeric: tabular-nums; }
+  .ref-bar .seg { min-width: 340px; }
+  .reflabel { transform: translate(-50%, -100%); margin-top: -8px; font-size: 11px; font-weight: 500; color: var(--text2); white-space: nowrap;
+              background: var(--glass); backdrop-filter: blur(20px); padding: 3px 9px; border-radius: 20px; box-shadow: inset 0 0 0 .5px var(--sep), 0 2px 8px rgba(0,0,0,.06); }
+  @container (max-width: 760px) {        /* narrow: the cut bar takes two rows */
+    .cut-bar { flex-wrap: wrap; justify-content: center; width: 420px; }
+    .cut-bar .seg { flex: 1 0 100%; min-width: 0; }
+    .cut-bar input[type=range] { flex: 1 1 auto; width: auto; min-width: 80px; }
+    .cut-label { min-width: 0; }
+    .ref-bar .seg { min-width: 0; } }

@@ -4,9 +4,13 @@
 // With the Studio server (studio/server/studio.py, M3) records go to POST api/feedback and the
 // conversation with Claude comes back from GET api/session; without it records wait in this
 // browser's storage and are sent as soon as it connects.
+// Live viewing tools (roadmap stage 4): Cut slices the model with a section plane, Size puts a
+// familiar object beside it. Neither changes the feedback records.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const $ = (s) => document.querySelector(s);
 const ICON_CHEV = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
@@ -26,6 +30,9 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 let M = null;                       // model.json
 const meshes = {}, ghosts = [];
 let cmp = null;                     // compare-with-photo state, null when off
+let cut = null;                     // cut-through (section plane) state, null when off
+let ref = null;                     // the familiar object shown for size, null when off
+let lift = 0;                       // pixels the view is raised so the floating bars don't cover the model
 let picked = null, pickedGroup = null, hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
 const open = new Set();
 
@@ -38,7 +45,8 @@ const groupOf = (n) => Object.keys(M.groups).find((g) => M.groups[g].parts.inclu
 
 // ---------- scene ----------
 const stage = $("#stage");
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true });
+renderer.localClippingEnabled = true;            // the Cut tool clips the model's materials
 renderer.setPixelRatio(window.devicePixelRatio); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 stage.prepend(renderer.domElement);
@@ -69,10 +77,11 @@ function gridLines(size, step, opacity) {
   return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8e8e93, transparent: true, opacity, depthWrite: false }));
 }
 const AX = [["X", 0xff3b30, new THREE.Vector3(1, 0, 0)], ["Y", 0x34c759, new THREE.Vector3(0, 0, -1)], ["Z", 0x0a84ff, new THREE.Vector3(0, 1, 0)]];
-function buildGrid(span) {
+// `cover`: how far from the middle the floor must reach (for a size reference beside the model)
+function buildGrid(span, cover = 0) {
   gridGroup.clear();
   const big = span > 1.5, major = big ? 1 : 0.1, minor = big ? 0.1 : 0.01;
-  const size = Math.max(2 * major, Math.ceil((span * 3) / major) * major);
+  const size = Math.max(2 * major, Math.ceil(Math.max(span * 3, cover * 2.3) / major) * major);
   const a = gridLines(size, minor, 0.06), b = gridLines(size, major, 0.2);
   a.position.y = 0.0002; b.position.y = 0.0004; gridGroup.add(a, b);
   for (const [, col, dir] of AX) {
@@ -93,12 +102,14 @@ function drawGizmo() {
 }
 
 // Frame the whole model from a direction, for a view `aspect` wide (half the stage when side by side).
-function frame(dir, aspect) {
-  const v = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v) * aspect);
-  const dist = home.radius * 1.15 / Math.sin(Math.min(v, hz));
-  controls.target.copy(home.target); camera.position.copy(home.target).addScaledVector(dir, dist); controls.update();
+// `fit` is what to frame: the model (home), or the model and the size reference beside it.
+function frame(dir, aspect, fit = home) {
+  const h = stage.clientHeight || 1, v0 = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v0) * aspect);
+  const v = Math.atan(Math.tan(v0) * Math.max(0.5, (h - 2 * lift) / h));      // the floating bars take some height
+  const dist = fit.radius * 1.15 / Math.sin(Math.min(v, hz));
+  controls.target.copy(fit.target); camera.position.copy(fit.target).addScaledVector(dir, dist); controls.update();
 }
-function goHome() { if (cmp) return photoView(); frame(home.dir, camera.aspect); }
+function goHome() { if (cmp) return photoView(); frame(home.dir, camera.aspect, ref ? ref.fit : home); }
 
 // ---------- overlays ----------
 const overlays = $("#overlays"), tracked = [];
@@ -137,7 +148,8 @@ function buildVersions() {
 }
 
 // ---------- selection ----------
-function highlight(names) { for (const [n, m] of Object.entries(meshes)) m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); }
+function highlight(names) { lit = names; for (const [n, m] of Object.entries(meshes)) {
+  m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); cut?.caps[n]?.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); } }
 function pickGroup(id) {
   const g = M.groups[id];
   pick(g.parts[0], null);
@@ -152,7 +164,7 @@ function pick(name, h) {
   markSidebar();
   $("#p-title").textContent = partName(name);
   const via = M.parts[name]?.same_as;
-  $("#p-where").textContent = (h ? `You clicked ${sideName[h.face]}, ${Math.round(h.point_mm[2])} mm up.` : "Selected from the sidebar.")
+  $("#p-where").textContent = (h ? `You clicked ${h.cutFace ? "the cut face" : sideName[h.face]}, ${Math.round(h.point_mm[2])} mm up.` : "Selected from the sidebar.")
     + (grp ? ` Part of ${M.groups[grp].title}.` : "") + (via ? ` Same sizes as ${partName(via)}.` : "");
   $("#p-sizes").innerHTML = sizes(name).map(([k, v]) => {
     const src = M.sources[`${name}.${k}`] ?? M.sources[`${owner(name, k)}.${k}`];
@@ -189,9 +201,11 @@ document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("clic
   if (t === "grid") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); gridGroup.visible = on; $("#scale").style.display = on ? "" : "none"; return; }
   if (t === "ghost") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); ghosts.forEach((g) => g.visible = on); $("#key").style.display = on ? "flex" : "none"; return; }
   if (t === "photo") return compare(!b.classList.contains("on"));
+  if (t === "cut") return setCut(!cut);
+  if (t === "ref") return setRef(ref ? null : defaultRef());
   tool = t; measureA = null;
   document.querySelectorAll("[data-tool=point],[data-tool=measure]").forEach((x) => x.classList.toggle("on", x === b));
-  $("#hint").textContent = t === "measure" ? "Click two points to measure between them." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+  $("#hint").textContent = t === "measure" ? "Click two points to measure between them." : cut ? "Slide to move the cut. Click a cut face to point at it." : HINT;
 }));
 
 // ---------- compare with the photo (M4) ----------
@@ -204,9 +218,13 @@ document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("clic
 const VIEW_DIR = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0.002], iso: [1, 1, 1] };
 const VIEW_NAME = { front: "the front", back: "the back", right: "the right", left: "the left", top: "above", iso: "the front-right corner" };
 function photoDir() { return new THREE.Vector3(...(VIEW_DIR[M.image?.view] || VIEW_DIR.iso)).normalize(); }
+// Side by side shifts the view into the right half; the floating bars above the toolbar lift it
+// so the model isn't hidden behind them.
 function applyOffset() {
   const w = stage.clientWidth, h = stage.clientHeight;
-  if (cmp?.mode === "side") camera.setViewOffset(w, h, -w / 4, 0, w, h); else camera.clearViewOffset();
+  const bars = [...document.querySelectorAll("#floatbars > *")].filter((b) => b.style.display && b.style.display !== "none").length;
+  lift = bars ? Math.round(($("#floatbars").offsetHeight + 8) / 2) : 0;
+  if (cmp?.mode === "side" || lift) camera.setViewOffset(w, h, cmp?.mode === "side" ? -w / 4 : 0, lift, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 function photoView() {
@@ -261,7 +279,7 @@ function setMoving(on) {
 }
 function compare(on) {
   $("#photo-btn").classList.toggle("on", on); stage.classList.toggle("cmp-on", on);
-  $("#cmp-bar").style.display = on ? "flex" : "none";
+  $("#cmp-bar").style.display = on ? "flex" : "none"; applyOffset();
   if (on) {
     cmp = { mode: "side", opacity: Number($("#cmp-fade").value) / 100, point: null, moving: false, rect: null };
     $("[name=cmp][value=side]").checked = true;
@@ -316,11 +334,199 @@ $("#cmp-over").addEventListener("wheel", (e) => {
 }, { passive: false });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && cmp?.moving) setMoving(false); });
 
+// ---------- cut through the model (section plane) ----------
+// A clipping plane hides one side of the model so a person can see inside. The cut faces are
+// filled in with the stencil method, one part at a time: where the plane would show, the part's
+// back faces add one and its front faces take one away, so the count is non-zero exactly where
+// the plane passes through the solid, and a plane in the part's colour is drawn only there.
+// Positions are in the model's terms (mm, Z up); the plane itself lives in the GLB frame.
+//   Across:        height above the floor (model z); hides what's above.
+//   Front to back: from the model's left side (model x); hides the right, nearest the camera.
+//   Side to side:  from the model's front (model -y); hides the front.
+const CUT_AXIS = {
+  z: { normal: [0, -1, 0], words: (v) => `Cut at ${v} mm up` },
+  x: { normal: [-1, 0, 0], words: (v) => `Cut ${v} mm from the left` },
+  y: { normal: [0, 0, -1], words: (v) => `Cut ${v} mm from the front` },
+};
+const HINT = "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+const cutGroup = new THREE.Group(); scene.add(cutGroup);
+let modelBox = null, modelSpan = 0, lit = [];
+function cutRange(axis) {
+  const b = modelBox;
+  return axis === "z" ? [b.min.y * 1000, b.max.y * 1000] : axis === "x" ? [0, (b.max.x - b.min.x) * 1000] : [0, (b.max.z - b.min.z) * 1000];
+}
+function cutPoint(axis, mm) {
+  const p = modelBox.getCenter(new THREE.Vector3());
+  if (axis === "z") p.y = mm / 1000; else if (axis === "x") p.x = modelBox.min.x + mm / 1000; else p.z = modelBox.max.z - mm / 1000;
+  return p;
+}
+function placeCut() {
+  const n = new THREE.Vector3(...CUT_AXIS[cut.axis].normal); if (cut.flip) n.negate();
+  const p = cutPoint(cut.axis, cut.mm);
+  cut.plane.setFromNormalAndCoplanarPoint(n, p);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n.clone().negate());
+  for (const c of Object.values(cut.caps)) { c.position.copy(p); c.quaternion.copy(q); }
+  $("#cut-label").textContent = CUT_AXIS[cut.axis].words(Math.round(cut.mm));
+}
+function buildCaps() {
+  const size = modelSpan * 4;
+  let order = 1;
+  const counter = (side, op) => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side, clippingPlanes: [cut.plane],
+    stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op });
+  for (const [name, m] of Object.entries(meshes)) {
+    m.updateMatrixWorld();
+    for (const [side, op] of [[THREE.BackSide, THREE.IncrementWrapStencilOp], [THREE.FrontSide, THREE.DecrementWrapStencilOp]]) {
+      const s = new THREE.Mesh(m.geometry, counter(side, op));
+      s.matrixAutoUpdate = false; s.matrix.copy(m.matrixWorld); s.matrixWorldNeedsUpdate = true;
+      s.renderOrder = order++; s.raycast = () => {}; cutGroup.add(s);
+    }
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({
+      color: m.material.color.clone().multiplyScalar(0.8), roughness: 0.85, metalness: 0, side: THREE.DoubleSide,
+      stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
+      stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp }));
+    cap.renderOrder = order++; cap.raycast = () => {}; cap.userData.capOf = name;
+    cutGroup.add(cap); cut.caps[name] = cap;
+  }
+}
+function setCutAxis(axis) {
+  cut.axis = axis;
+  const [lo, hi] = cutRange(axis), s = $("#cut-at");
+  s.min = Math.ceil(lo + 1); s.max = Math.floor(hi - 1); s.value = Math.round((lo + hi) / 2);
+  cut.mm = Number(s.value); placeCut();
+}
+function setCut(on) {
+  $("#cut-btn").classList.toggle("on", on); $("#cut-bar").style.display = on ? "flex" : "none"; applyOffset();
+  const mats = [...Object.values(meshes), ...ghosts].map((o) => o.material);
+  if (on) {
+    cut = { axis: "z", mm: 0, flip: false, plane: new THREE.Plane(), caps: {} };
+    $("#cu1").checked = true; $("#cut-flip").classList.remove("on");
+    for (const m of mats) { m.clippingPlanes = [cut.plane]; m.clipShadows = true; m.needsUpdate = true; }
+    buildCaps(); setCutAxis("z"); highlight(lit);
+    $("#hint").textContent = "Slide to move the cut. Click a cut face to point at it.";
+  } else {
+    for (const m of mats) { m.clippingPlanes = null; m.needsUpdate = true; }
+    for (const o of cutGroup.children) { o.material.dispose(); if (o.userData.capOf) o.geometry.dispose(); }
+    cutGroup.clear(); cut = null;
+    $("#hint").textContent = tool === "measure" ? "Click two points to measure between them." : HINT;
+  }
+}
+document.querySelectorAll("[name=cut]").forEach((r) => r.addEventListener("change", () => cut && setCutAxis(r.value)));
+$("#cut-at").addEventListener("input", (e) => { if (!cut) return; cut.mm = Number(e.target.value); placeCut(); });
+$("#cut-flip").addEventListener("click", () => { if (!cut) return; cut.flip = !cut.flip; $("#cut-flip").classList.toggle("on", cut.flip); placeCut(); });
+// Raycaster ignores clipping: look at both sides of every face, skip hits on the hidden side,
+// and when the first hit left is a face seen from inside, the ray met the part's cut face.
+function castCut() {
+  const list = Object.values(meshes);
+  for (const m of list) { m.userData.side ??= m.material.side; m.material.side = THREE.DoubleSide; }
+  let hits;
+  try { hits = ray.intersectObjects(list, false); } finally { for (const m of list) m.material.side = m.userData.side; }
+  const h = hits.find((x) => cut.plane.distanceToPoint(x.point) >= -1e-6);
+  if (!h) return undefined;
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  if (n.dot(ray.ray.direction) <= 0) return h;
+  const p = ray.ray.intersectPlane(cut.plane, new THREE.Vector3());
+  return p ? { ...h, point: p, distance: ray.ray.origin.distanceTo(p), capNormal: cut.plane.normal.clone().negate() } : undefined;
+}
+
+// ---------- something familiar beside the model, for size ----------
+// Simple shapes in real sizes (mm, built Y up resting on the floor), in a see-through grey that
+// is drawn once per pixel (a depth-only pass first) so overlapping pieces don't darken. They are
+// never parts: not picked, not measured, not in the screen box, not clipped by Cut.
+const REFS = {
+  coin: { words: "A coin, 2.4 cm across", upTo: 40 },
+  phone: { words: "A phone, 15 cm", upTo: 130 },
+  hand: { words: "A hand, 19 cm", upTo: 450 },
+  paper: { words: "A4 paper, 21 × 30 cm" },
+  person: { words: "A person, 1.75 m tall" },
+};
+function defaultRef() {
+  const mm = modelSpan * 1000;
+  return Object.keys(REFS).find((k) => REFS[k].upTo && mm < REFS[k].upTo) || "person";
+}
+const turn = (g, x = 0, y = 0, z = 0) => g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z, "YXZ")));
+const at = (g, x, y, z) => g.translate(x, y, z);
+const capsule = (r, len, segs = 16) => new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 6, segs);
+function refPieces(kind) {
+  if (kind === "coin") return { body: [at(new THREE.CylinderGeometry(12, 12, 2, 64), 0, 1, 0)] };
+  if (kind === "phone") return { body: [at(new RoundedBoxGeometry(72, 8, 150, 4, 3.5), 0, 4, 0)],
+    detail: [at(turn(new THREE.PlaneGeometry(65, 140), -Math.PI / 2), 0, 8.05, 0)] };
+  if (kind === "paper") return { body: [at(new THREE.BoxGeometry(210, 0.6, 297), 0, 0.3, 0)] };
+  if (kind === "hand") {          // lying flat, palm down, fingers pointing back; 190 mm wrist to fingertip
+    const finger = (x, len, r, fan) => at(turn(capsule(r, len), Math.PI / 2, fan), x - Math.sin(fan) * len / 2, r, -44 - Math.cos(fan) * len / 2);
+    return { body: [at(new RoundedBoxGeometry(84, 24, 108, 4, 10), 0, 12, 0),
+      finger(-29, 78, 8.5, 0.05), finger(-9.5, 90, 9, 0.015), finger(10, 82, 8.5, -0.02), finger(29, 64, 7.5, -0.07),
+      at(turn(capsule(11, 64), Math.PI / 2, THREE.MathUtils.degToRad(35)), -54, 11, -4)] };
+  }
+  // a person 1.75 m tall, standing
+  const arm = (s) => at(turn(capsule(46, 700), 0, 0, s * 0.08), s * 236, 1124, 0);
+  return { body: [at(capsule(62, 900), -92, 450, 0), at(capsule(62, 900), 92, 450, 0),
+    at(new RoundedBoxGeometry(360, 600, 210, 4, 70), 0, 1160, 0), at(new THREE.CylinderGeometry(48, 48, 100, 24), 0, 1490, 0),
+    at(new THREE.SphereGeometry(108, 32, 20), 0, 1642, 0), arm(-1), arm(1)] };
+}
+function refObject(kind) {
+  const pieces = refPieces(kind), obj = new THREE.Group();
+  const merge = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+  const color = kind === "paper" ? 0xf7f7f4 : 0xaab2bc, opacity = kind === "paper" ? 0.88 : 0.5;
+  const body = merge(pieces.body);
+  const depth = new THREE.Mesh(body, new THREE.MeshBasicMaterial({ colorWrite: false }));
+  depth.renderOrder = 1e6; depth.castShadow = true;
+  const skin = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0, transparent: true, opacity,
+    depthWrite: false, depthFunc: THREE.LessEqualDepth }));
+  skin.renderOrder = 1e6 + 1; obj.add(depth, skin);
+  if (pieces.detail) {
+    const d = new THREE.Mesh(merge(pieces.detail), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.3, transparent: true, opacity: 0.55, depthWrite: false }));
+    d.renderOrder = 1e6 + 2; obj.add(d);
+  }
+  if (kind === "paper" || kind === "coin") {      // flat things need an edge to read against the floor
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(body, 40), new THREE.LineBasicMaterial({ color: 0x8e959e, transparent: true, opacity: 0.9 }));
+    e.renderOrder = 1e6 + 3; obj.add(e);
+  }
+  obj.scale.setScalar(0.001);
+  obj.traverse((o) => { o.raycast = () => {}; });
+  return obj;
+}
+function setRef(kind) {
+  if (ref) {
+    scene.remove(ref.obj); ref.obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    ref.label.remove(); const i = tracked.findIndex((t) => t.tag === "ref"); if (i >= 0) tracked.splice(i, 1);
+  }
+  ref = null;
+  $("#ref-btn").classList.toggle("on", !!kind); $("#ref-bar").style.display = kind ? "flex" : "none"; applyOffset();
+  let fitBox = modelBox;
+  if (kind) {
+    const obj = refObject(kind); obj.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(obj), c = modelBox.getCenter(new THREE.Vector3());
+    const gap = Math.max(0.02, 0.15 * Math.max(modelBox.max.x - modelBox.min.x, modelBox.max.z - modelBox.min.z));
+    obj.position.set(modelBox.max.x + gap - b.min.x, -b.min.y, c.z - (b.min.z + b.max.z) / 2);
+    scene.add(obj); obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const label = document.createElement("div"); label.className = "overlay reflabel"; label.textContent = REFS[kind].words;
+    addOverlay(label, new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2), "ref");
+    fitBox = modelBox.clone().union(box);
+    const fs = fitBox.getSize(new THREE.Vector3());
+    ref = { kind, obj, box, label, fit: { target: fitBox.getCenter(new THREE.Vector3()), radius: fs.length() / 2 } };
+    $(`[name=ref][value=${kind}]`).checked = true;
+  }
+  // floor and shadows reach the reference too
+  const cover = Math.max(...[fitBox.min.x, fitBox.max.x, fitBox.min.z, fitBox.max.z].map(Math.abs));
+  buildGrid(modelSpan, cover); fitShadow(fitBox);
+  if (!cmp) frame(camera.position.clone().sub(controls.target).normalize(), camera.aspect, ref ? ref.fit : home);
+}
+function fitShadow(box) {
+  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), span = Math.max(s.x, s.y, s.z);
+  sun.position.set(c.x + span * 1.2, span * 3, c.z + span * 1.8); sun.target.position.copy(c);
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.01, far: span * 8 }); sun.shadow.camera.updateProjectionMatrix();
+}
+document.querySelectorAll("[name=ref]").forEach((r) => r.addEventListener("change", () => setRef(r.value)));
+const mmBox = (b) => { const a = toMM(b.min), c = toMM(b.max);
+  return { min: a.map((v, i) => Math.min(v, c[i])), max: a.map((v, i) => Math.max(v, c[i])) }; };
+
 // ---------- picking ----------
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function cast(e) { const r = renderer.domElement.getBoundingClientRect();
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
-  return ray.intersectObjects(Object.values(meshes), false)[0]; }
+  if (!cut) return ray.intersectObjects(Object.values(meshes), false)[0];
+  return castCut(); }
 const tip = $("#tip");
 renderer.domElement.addEventListener("pointermove", (e) => { if (!M) return; const h = cast(e), r = stage.getBoundingClientRect();
   stage.style.cursor = h ? "pointer" : "default";
@@ -332,8 +538,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   if (!M || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
   const h = cast(e); if (!h) return;
   if (tool === "measure") return measure(h.point);
-  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
-  pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n) });
+  const n = h.capNormal || h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n), ...(h.capNormal ? { cutFace: true } : {}) });
 });
 let lastMeasure = null;
 function measure(p) {
@@ -586,9 +792,9 @@ async function main() {
     o.userData.part = o.name || o.parent.name; meshes[o.userData.part] = o; } });
   const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const span = Math.max(size.x, size.z, size.y);
+  modelBox = box; modelSpan = span;
   home = { target: c.clone(), radius: size.length() / 2, dir: new THREE.Vector3(0.85, 0.55, 1.15).normalize() };
-  sun.position.set(c.x + span * 1.2, span * 3, c.z + span * 1.8); sun.target.position.copy(c);
-  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.01, far: span * 8 }); sun.shadow.camera.updateProjectionMatrix();
+  fitShadow(box);
   buildGrid(span); goHome(); buildParts(); showConnection();
   await loadPrevious().catch(() => {});
   const before = `atelier.showBefore.${M.name}`;
@@ -602,6 +808,19 @@ async function main() {
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
     screenBox: () => screenBox(), overRect: () => cmp?.rect && { ...cmp.rect },
+    // studio/tests/live.e2e.mjs: the cut, the size reference, and what's under a screen point
+    cut: () => cut && { axis: cut.axis, at_mm: cut.mm, flip: cut.flip, label: $("#cut-label").textContent, caps: Object.keys(cut.caps).length,
+      clipped: Object.values(meshes).every((m) => m.material.clippingPlanes?.length === 1) },
+    clippedAny: () => Object.values(meshes).some((m) => m.material.clippingPlanes?.length) || cutGroup.children.length > 0,
+    setCut: (mm) => { const s = $("#cut-at"); s.value = mm; s.dispatchEvent(new Event("input")); return Number(s.value); },
+    modelBox: () => mmBox(modelBox), partBox: (n) => mmBox(new THREE.Box3().setFromObject(meshes[n])),
+    reference: () => ref && { kind: ref.kind, label: ref.label.textContent, box: mmBox(ref.box), defaultKind: defaultRef() },
+    under: (x, y) => { const h = cast({ clientX: x, clientY: y });
+      let onRef = false;
+      if (ref) { const r = new THREE.Raycaster(); r.setFromCamera(mouse, camera);
+        ref.obj.updateMatrixWorld(true); ref.obj.traverse((o) => { if (o.isMesh) { const b = o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
+          if (r.ray.intersectsBox(b.clone().applyMatrix4(o.matrixWorld))) onRef = true; } }); }
+      return { part: h ? h.object.userData.part : null, cutFace: !!h?.capNormal, onRef }; },
   };
 }
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });

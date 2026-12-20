@@ -124,7 +124,10 @@ To use the skill in Claude Code while developing, symlink it once:
    Users are non-technical: plain words on screen, Apple-like design, laptop/desktop only.
 4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
    rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous
-   version, section plane, reference objects for scale.
+   version, section plane, reference objects for scale. Built so far: the section plane ("Cut":
+   across / front to back / side to side, filled cut faces that can be picked and measured) and
+   reference objects ("Size": coin, phone, hand, A4 paper, person), tested by
+   `studio/tests/live.e2e.mjs` via `tests/test_live.py`.
 5. **Closed loop** (server built: `studio/server/`). "Send" delivers feedback straight to Claude
    (`wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
    reloads after the rebuild with the previous version shown (`rebuild`).
