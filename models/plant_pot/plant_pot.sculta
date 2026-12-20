@@ -1,0 +1,21 @@
+units("mm")
+pivot("base")
+pot_diameter = 120              # across the rim (outside)
+pot_bottom_diameter = 95        # across the foot (outside)
+pot_height = 100
+pot_wall = 3                    # measured across (horizontally)
+pot_bottom_thickness = 3
+pot_drain_diameter = 15
+chord_tolerance = 0.2
+def _segs(r) = -(-(pi / acos(1 - chord_tolerance / r)) // 4) * 4
+
+_rt = pot_diameter / 2
+_rb = pot_bottom_diameter / 2
+_rd = pot_drain_diameter / 2
+_b = pot_bottom_thickness
+# outside radius at the floor's top, on the tapered wall
+_rf = _rb + (_rt - _rb) * _b / pot_height
+# lathe profile (r, z): foot, rim outside, rim inside, inside corner; then the drain hole, cutter longer than the floor
+pot = revolve([(0, 0), (_rb, 0), (_rt, pot_height), (_rt - pot_wall, pot_height), (_rf - pot_wall, _b), (0, _b)], segs=_segs(_rt))
+  | cut(cyl(_rd, _b * 3, segs=_segs(_rd), at=(0, 0, _b / 2)))
+  | mat("pot", color=(0.78, 0.45, 0.32))

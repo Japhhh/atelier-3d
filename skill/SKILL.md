@@ -175,8 +175,10 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   its `top` or `bottom`). Faces: `top`, `bottom` and `side` on every shape, plus `inner_bottom`
   (the top of the floor inside) on a cup or open_box. `top`, `bottom` and `inner_bottom` are
   also checked for height; `side` is checked by touch only. Any other face is an error.
+  Flush contacts must touch face to face (at least 10% of the smaller face); a deliberate edge
+  or line contact (a rod lying on a plate) says `edge: true`.
   `overlap: true` allows a deliberate intersection (peg in hole); add `max_depth: <mm>` to
-  limit how deep (the overlap's thinnest size). A part overlapping a cup or open_box must never
+  limit how deep (the overlap's height for a top/bottom contact, else its thinner flat size). A part overlapping a cup or open_box must never
   reach its inside (checked always), so a handle buried in a mug wall passes and one pushed
   through it fails.
 - `inset_from_edge` (under a `disc`, or on a cup's `inner_bottom` from its inside wall) needs
@@ -186,7 +188,9 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
 - Holes: a top-level `holes:` block, one line per part: `lid: 4` (holes right through), or
   `post_1: { through: 0, blind: 1, depth: hole_depth, diameter: hole_diameter, from: top }`.
   `depth`/`diameter` name the part's own sizes. A `same_as` part follows its source's line.
-  Through holes are counted with Sculta's genus, so a hole that came out blind fails.
+  Through holes are counted with Sculta's genus, so a hole that came out blind fails. On a
+  `box` part, `{ through: 2, axis: y }` (the way the holes run) also checks each hole is open
+  end to end: nothing else within 1 mm of either end (a screw hole behind a gusset fails).
 - Openings (a cut-out through one wall of a cup or open_box) go in a top-level list, sizes
   named from the part's own properties so each number is in `parts` once:
   `- { part: base, on: +x, width: opening_width, height: opening_height, centre_height: opening_centre_height }`
@@ -223,8 +227,9 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   from 0 to 1, left below right and top below bottom.
 - Any `image` value needs `scale_from` (a value whose source is `given`, or a quoted reference
   object in the image) and a ± percent in `uncertainty`. `image` must be a file, and `image_kind`/`image_view` one of the listed
-  words. `check_spec.py` reports a bad source or image field, or a contact face the part's
-  shape doesn't have, as `ERROR spec` (exit 2) before it builds anything.
+  words. `check_spec.py` reports a bad source or image field, a contact face the part's
+  shape doesn't have, a part that isn't a `{ ... }` block, a `same_as` loop, or a cup/open_box
+  without a numeric `wall` and `bottom_thickness`, as `ERROR spec` (exit 2) before it builds anything.
 
 Show the spec as a short table (part, sizes, touches, and the source of each size) and get a
 yes before building.
@@ -278,14 +283,20 @@ read or the script didn't build. The build passes only on `PASS`. The checker re
   `chord_tolerance` + 0.1 mm, and open at the top. The checker measures them with `section()`
   lines it adds to a temporary copy of the script (you don't write them); heights where a
   section isn't one plain ring (an opening through the wall) are skipped and listed in a
-  `note:`, and if no height is usable the check fails rather than passing.
+  `note:`, and if no height is usable the check fails rather than passing. Each side (+x, -x,
+  +y, -y) is also measured on its own through its middle, so an off-centre cavity fails. The
+  floor's top is where the section gains a loop or loses a tenth of its area, so a floor with
+  drain holes is measured too (found to 0.05 mm; inner_bottom contacts allow that).
 - Every spec contact flush. Watch for `no contact`: Sculta's lint lists only touching pairs
   and hairline gaps (`NEAR_GAP`, up to about 0.0003 × the diagonal of the pair's combined
   bounding box: about 0.015 mm for two 20 mm cubes side by side, 0.12 mm for a 20 mm cube on a
   300 × 300 plate), so a floating part only shows up as a missing contact. Top, bottom and
   inner_bottom faces must meet at the same height (inner_bottom is the measured floor top),
   insets must match, floor contacts must sit at z = 0. `side` contacts are checked by touch
-  only, and the output says so.
+  only, and the output says so. Each flush contact between two parts must touch over at least
+  10% of the smaller face (measured by pushing one part 0.05 mm into the other), unless it says
+  `edge: true`; a flipped gusset meeting its plate along an edge fails. A contact whose plane
+  isn't a bounding-box side of either part gets a `note:` that its area wasn't measured.
 - No intersecting parts unless the contact says `overlap: true`; an overlap within its
   `max_depth`, and clear of any cup's or open_box's inside.
 - Holes through each part listed in `holes:` (plus its openings) matching Sculta's genus;
@@ -297,7 +308,7 @@ read or the script didn't build. The build passes only on `PASS`. The checker re
 - No part touching nothing, unless it's `free_standing: true`.
 
 It doesn't check edge fillets or anything else that doesn't change a bounding box, nor the
-diameter or position of through holes, so look at
+diameter or position of through holes (only, with `axis`, that nothing blocks them), so look at
 the render for those. To measure a gap it reports, add `_c = clearance(a, b)` to the script;
 eval prints `query: clearance(a, b): CLEAR min_dist=...`.
 
