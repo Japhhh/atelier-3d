@@ -131,12 +131,13 @@ To use the skill in Claude Code while developing, symlink it once:
    spec's `image_box`); comments become `compare` records, with the spot clicked on the photo as
    `photo_point`. Download makes 3MF / STEP / GLB / STL in the page.
    Users are non-technical: plain words on screen, Apple-like design, laptop/desktop only.
-4. **Studio, live** (mostly built). Sculta's browser engine (`sculta-3d` `edge.mjs` + `sculta.wasm`,
+4. **Studio, live** (built). Sculta's browser engine (`sculta-3d` `edge.mjs` + `sculta.wasm`,
    copied into each bundle) runs in the page: "Try sizes" (`liveui.js`, `live.js`) rebuilds in a
    few ms with plain-words checks and sends a change record with `live`; the section plane ("Cut":
    across / front to back / side to side, filled cut faces that can be picked and measured);
    reference objects ("Size": coin, phone, hand, A4 paper, person); ghost overlay of the previous
-   version ("Before"). Still to do: drag handles recorded as intents.
+   version ("Before"); drag handles on the selected part's faces (`handles.js`), which find the
+   setting that moves that face by trying each one, and send it as `live.drag`.
 5. **Closed loop** (server built: `studio/server/`). "Send" delivers feedback straight to Claude
    (`wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
    reloads after the rebuild with the previous version shown (`rebuild`).
