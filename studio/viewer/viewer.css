@@ -240,3 +240,26 @@
   .dl-menu { background: var(--window); backdrop-filter: none; }
   .inspector:has(#live) { grid-template-rows: auto auto minmax(0, 1fr) auto; }   /* Try sizes sits between the selection and the thread */
   .live-scroll { max-height: 32vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+  /* drag handles on the selected part's faces (handles.js): grips sized in screen pixels, drawn over the model */
+  .handles { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .handles[hidden] { display: none; }
+  .grip { position: absolute; left: 0; top: 0; width: 34px; height: 22px; padding: 0; border: 0; background: none;
+          pointer-events: auto; touch-action: none; display: grid; place-items: center; --grip: var(--accent); }
+  .grip::before { content: ""; width: 24px; height: 9px; border-radius: 5px; background: #fff;
+                  box-shadow: 0 0 0 2px var(--grip), 0 1px 5px rgba(0,0,0,.28); transition: transform .12s, box-shadow .12s; }
+  .grip::after { content: ""; position: absolute; width: 12px; height: 2px; border-radius: 1px; background: var(--grip); opacity: .55; }
+  .grip:hover::before, .grip.dragging::before { transform: scale(1.15); box-shadow: 0 0 0 2.5px var(--grip), 0 2px 8px rgba(0,0,0,.32); }
+  .grip:focus-visible { outline: none; }
+  .grip:focus-visible::before { box-shadow: 0 0 0 2px var(--grip), 0 0 0 5px var(--blue-fill); }
+  .grip.agreed { --grip: var(--green); }
+  .grip.behind { opacity: .45; }
+  .grip.behind:hover, .grip.dragging { opacity: 1; }
+  .handles.dragging .grip:not(.dragging) { opacity: 0; pointer-events: none; }
+  :root[data-theme=dark] .grip::before { background: #f5f5f7; }
+  .hlabel { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; font-size: 12px; font-weight: 600;
+            padding: 4px 10px; border-radius: 8px; background: rgba(30,30,32,.88); color: #fff; font-variant-numeric: tabular-nums;
+            box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .hlabel.agreed { box-shadow: inset 0 0 0 1px rgba(48,209,88,.7), 0 4px 14px rgba(0,0,0,.18); }
+  .hlabel[hidden] { display: none; }
+  /* with Try sizes open the inspector has four rows and can be taller than the window: let it scroll */
+  .inspector:has(#live) { grid-template-rows: auto auto minmax(120px, 1fr) auto; overflow-y: auto; }

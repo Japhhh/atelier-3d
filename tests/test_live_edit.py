@@ -119,7 +119,7 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertEqual(rec["live"], {"settings": {"leg_diameter": 36}, "changes": [{"param": "leg_1.diameter", "from": 28, "to": 36}]})
             self.assertTrue((spec.parent / "feedback" / rec["screenshot"]).read_bytes().startswith(b"\xff\xd8"))
         finally:
-            shutil.rmtree(tmp)
+            shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
 
 
 class LiveRecordTest(unittest.TestCase):

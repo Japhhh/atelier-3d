@@ -361,6 +361,10 @@ def describe(event, replies):
                      + " (script settings)")
         for c in lv.get("changes", []):
             lines.append(f"    which changes {c['param']} {c['from']:g} -> {c['to']:g}")
+        if lv.get("drag"):
+            d = lv["drag"]
+            axis = "z" if d["face"] in ("top", "bottom") else "x" if d["face"] in ("left", "right") else "y"
+            lines.append(f"    by dragging {d['part']}'s {d['face']} face from {axis} = {d['from_mm']:g} to {d['to_mm']:g} mm")
     if r.get("photo_point"):
         u, v = r["photo_point"]
         lines.append(f"  photo point: {100 * u:.1f}% across, {100 * v:.1f}% down (from the photo's top-left corner)")

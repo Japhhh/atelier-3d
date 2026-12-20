@@ -406,7 +406,9 @@ as the person saw it with the clicked point marked: look at it before answering.
 **Live tries** come from Studio's Try sizes panel, where the person changes a script setting
 and sees the model rebuilt at once (the engine runs in the page; nothing is saved). They print
 `tried live: leg_diameter = 36 (script settings)` and each spec size it changed
-(`which changes leg_1.diameter 28 -> 36`). The record's `edit` is the first of those. Treat the
+(`which changes leg_1.diameter 28 -> 36`). The record's `edit` is the first of those (the
+dragged part's size, when they dragged a handle on a face: then a line like
+`by dragging seat's bottom face from z = 275 to 246 mm` says which face they pulled and where to). Treat the
 try as a proposal like any other: confirm it in plain words, and make the same setting change
 in the script, so the real build matches what they saw. Studio only checked contacts and
 overlaps; run the full step 3 checks as usual.

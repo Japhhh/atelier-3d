@@ -250,7 +250,7 @@ class FullRoundTest(unittest.TestCase):
             self.assertIn("The legs look a bit thin", a["thread"])        # the thread survives the reload
             self.assertTrue(r["done"].startswith("Done"))
         finally:
-            shutil.rmtree(tmp)
+            shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
 
     def play_claude(self, model, spec, box):
         errors = box.setdefault("errors", [])

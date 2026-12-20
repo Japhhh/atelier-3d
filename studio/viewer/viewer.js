@@ -11,6 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { initLive } from "./liveui.js";
 import { initExport } from "./export.js";
+import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -887,9 +888,10 @@ async function main() {
   fitShadow(box);
   buildGrid(span); goHome(); buildParts(); showConnection();
   await loadPrevious().catch(() => {});
-  initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
+  const live = initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
   initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null });
+  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
@@ -920,4 +922,5 @@ async function main() {
 }
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
 
-(function loop() { controls.update(); renderer.render(scene, camera); placeOverlays(); drawGizmo(); requestAnimationFrame(loop); })();
+let handles = null;                 // drag handles on the selected part's faces (handles.js)
+(function loop() { controls.update(); renderer.render(scene, camera); placeOverlays(); drawGizmo(); handles?.place(); requestAnimationFrame(loop); })();
