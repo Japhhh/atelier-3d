@@ -12,7 +12,8 @@ A record is one comment on one model, in the format "atelier.feedback/1":
   screenshot, created; and when sent while comparing with the photo, compare {mode: side | over,
   opacity} and photo_point [across, down] (fractions of the photo from its top-left corner);
   and when the person tried sizes live in Studio, live {settings: {script setting: value},
-  changes: [{param, from, to}]}: what they set and every promised size it changed.
+  changes: [{param, from, to}], drag {part, face, from_mm, to_mm} when it was set by dragging a
+  face's handle}: what they set and every promised size it changed.
 
 Errors (exit 2) make a record unusable: wrong format, unknown model or part, an edit naming a
 size the part doesn't have, a change with no new size, a measurement that doesn't add up.
@@ -189,6 +190,9 @@ def _check_compare(rec, spec):
     return errors
 
 
+DRAG_FACES = ("top", "bottom", "left", "right", "front", "back")
+
+
 def _check_live(live):
     if live is None:
         return []
@@ -201,6 +205,10 @@ def _check_live(live):
             isinstance(c, dict) and isinstance(c.get("param"), str) and _number(c.get("from")) and _number(c.get("to"))
             for c in changes):
         return ["live.changes must be a list of {param, from, to}"]
+    drag = live.get("drag")       # a drag handle in Studio set this try: which face, from where to where
+    if drag is not None and not (isinstance(drag, dict) and isinstance(drag.get("part"), str) and drag["part"]
+                                 and drag.get("face") in DRAG_FACES and _number(drag.get("from_mm")) and _number(drag.get("to_mm"))):
+        return ["live.drag must be {part, face (" + ", ".join(DRAG_FACES) + "), from_mm, to_mm}"]
     return []
 
 

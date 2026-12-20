@@ -35,7 +35,7 @@ export function initLive(ctx) {
   $("#picked").after(card);
 
   const original = Object.fromEntries(M.live.params.map((p) => [p.name, p.value]));
-  let src = null, timer = null, seq = 0, last = null;
+  let src = null, timer = null, seq = 0, last = null, result = null, dragged = null;
   const inputs = [...card.querySelectorAll("[data-param]")];
   const tried = () => Object.fromEntries(inputs.filter((i) => i.value !== "" && Number(i.value) !== original[i.dataset.param])
     .map((i) => [i.dataset.param, Number(i.value)]));
@@ -71,7 +71,7 @@ export function initLive(ctx) {
   async function update() {
     const params = tried(), mine = ++seq, status = $("#live-status");
     $("#live-reset").disabled = !Object.keys(params).length;
-    if (!Object.keys(params).length) { last = null; ctx.showDraft(null); status.innerHTML = ""; $("#live-send").disabled = true; return; }
+    if (!Object.keys(params).length) { last = null; result = null; ctx.showDraft(null); status.innerHTML = ""; $("#live-send").disabled = true; return; }
     try {
       await ready();
       const r = await rebuild(M, src, params);
@@ -80,7 +80,7 @@ export function initLive(ctx) {
       if (mine !== seq) return;
       ctx.showDraft(gltf.scene);
       const lines = changeLines(r.changed);
-      last = { params, lines, problems: r.problems };
+      last = { params, lines, problems: r.problems }; result = { params, built: r.built };
       status.className = "live-status " + (r.problems.length ? "bad" : "ok");
       status.innerHTML = (r.problems.length
         ? `<b>This doesn't hold together:</b><ul>${r.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
@@ -90,7 +90,7 @@ export function initLive(ctx) {
       $("#live-send").disabled = false;
     } catch (e) {
       if (mine !== seq) return;
-      last = null; ctx.showDraft(null); $("#live-send").disabled = true;
+      last = null; result = null; ctx.showDraft(null); $("#live-send").disabled = true;
       status.className = "live-status bad"; status.textContent = e.message || "That size doesn't work for this model.";
     }
   }
@@ -114,7 +114,10 @@ export function initLive(ctx) {
     const note = $("#live-note").value.trim();
     const settings = Object.entries(last.params).map(([k, v]) => `${settingLabel(k)} ${original[k]} → ${v}${unitOf(k) ? " " + unitOf(k) : ""}`).join(", ");
     const live = { settings: last.params, changes: last.lines.map((l) => ({ param: `${l.owner}.${l.key}`, from: l.from, to: l.to })) };
-    const first = last.lines[0];
+    // a drag handle (handles.js) set this try: say which face was dragged, while it still holds
+    const drag = dragged && last.params[dragged.param] === dragged.value ? dragged.drag : null;
+    if (drag) live.drag = drag;
+    const first = (drag && last.lines.find((l) => l.parts.includes(drag.part) || l.owner === drag.part)) || last.lines[0];
     const text = [note, last.problems.length ? `(Studio said: ${last.problems.join(" ")})` : ""].filter(Boolean).join(" ");
     const rec = first
       ? ctx.record("change", { part: first.owner, group: null, face: null, point_mm: null, normal: null, text,
@@ -123,5 +126,13 @@ export function initLive(ctx) {
     ctx.send(rec, `Tried: ${settings}`);
     $("#live-note").value = "";
   });
-  return { tried, update };
+  // For the drag handles (handles.js): read and set settings as if typed here.
+  const values = () => Object.fromEntries(inputs.map((i) => [i.dataset.param, i.value === "" ? original[i.dataset.param] : Number(i.value)]));
+  function set(name, value) {
+    const i = inputs.find((x) => x.dataset.param === name);
+    i.value = value; clearTimeout(timer); return update();
+  }
+  function open() { if ($("#live-body").hidden) $("#live-toggle").click(); }
+  return { tried, update, values, set, open, original: () => ({ ...original }),
+    result: () => result, setDrag: (d) => { dragged = d; }, source: async () => { await ready(); return src; } };
 }
