@@ -183,3 +183,27 @@
   .status-bad { color: var(--orange); }
   .notice { align-self: center; text-align: center; font-size: 11px; color: var(--text2); margin: 6px 12px 2px; max-width: 90%; }
   .ov-top, .toolbar, .tip { z-index: 2; }
+  /* Try sizes (live edits, stage 4) */
+  .live { padding-top: 10px; padding-bottom: 10px; }
+  .live-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--text); text-align: left; }
+  .live-head .chev { display: inline-flex; transition: transform .15s; color: var(--text2); }
+  .live.open .live-head .chev { transform: rotate(90deg); }
+  .live-sub { font-weight: 400; font-size: 12px; margin-left: auto; }
+  .live-intro { font-size: 12px; margin: 4px 0 6px; }
+  .live-rows td { vertical-align: middle; }
+  .stepper { display: inline-flex; align-items: center; gap: 2px; }
+  .stepper button { width: 22px; height: 22px; border: 0; border-radius: 6px; background: var(--fill); color: var(--text); font-size: 14px; line-height: 1; }
+  .stepper button:hover { background: var(--fill2); }
+  .stepper .input { width: 58px; }
+  .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .live-tag { text-align: right; }
+  .live-status { font-size: 12px; margin-top: 8px; color: var(--text2); }
+  .live-status.ok { color: var(--green); }
+  .live-status.bad { color: var(--orange); }
+  .live-status ul { margin: 4px 0 0; padding-left: 18px; }
+  .live-changes { color: var(--text); margin-top: 6px; }
+  .live-actions { display: flex; gap: 8px; }
+  .live-actions .primary { flex: 1; }
+  .live-actions .primary:disabled { opacity: .45; }
+  .secondary { margin-top: 10px; height: 30px; border: 0; border-radius: 8px; padding: 0 12px; background: var(--fill); color: var(--text); font-weight: 500; white-space: nowrap; }
+  .secondary:disabled { color: var(--text3); }

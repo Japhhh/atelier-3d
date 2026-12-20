@@ -22,6 +22,9 @@ from check_spec import load_spec  # noqa: E402
 from feedback import check_record  # noqa: E402
 from test_studio import copy_stool  # noqa: E402
 
+from test_studio import HAVE_BROWSER  # noqa: E402
+
+LIVE_E2E = ROOT / "studio" / "tests" / "liveedit.e2e.mjs"
 HAVE_ENGINE = bool(shutil.which("node")) and (bundle.SCULTA_PKG / "wasm" / "sculta.wasm").is_file()
 
 
@@ -63,6 +66,51 @@ class LiveBundleTest(unittest.TestCase):
         self.assertIn("error", r["bad"])
         self.assertEqual(r["missing"], "no setting nope in the script")
         self.assertLess(thick["ms"], 500)
+
+
+@unittest.skipUnless(HAVE_ENGINE and HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
+class TrySizesInBrowserTest(unittest.TestCase):
+    def test_try_sizes_and_send(self):
+        import threading
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            spec = copy_stool(tmp / "models" / "stool")
+            model = studio.Model(spec)
+            studio.do_bundle(model)
+            ready, box = threading.Event(), {}
+            threading.Thread(target=studio.serve, args=(model, 0, False, lambda h: (box.update(h=h), ready.set()), False),
+                             daemon=True).start()
+            self.assertTrue(ready.wait(10))
+            try:
+                proc = subprocess.run(["node", str(LIVE_E2E), f"http://127.0.0.1:{box['h'].server_address[1]}/"],
+                                      capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+            finally:
+                box["h"].shutdown()
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            r = json.loads(proc.stdout.strip().splitlines()[-1])
+            self.assertEqual(r["errors"], [])
+            self.assertTrue(r["bodyHidden"])
+            self.assertEqual(r["labels"], ["Seat height", "Seat diameter", "Seat thickness", "Leg diameter",
+                                           "Leg inset from edge", "Number of legs"])
+            # agreed by name (seat_height) or because it changes an agreed size (the rest)
+            self.assertEqual(set(r["agreedRows"]), {"Seat height", "Seat diameter", "Seat thickness", "Leg diameter"})
+            self.assertTrue(r["sendDisabled"])
+            self.assertIn("Leg 1 and Leg 2 run into each other.", r["huge"])
+            self.assertIn("Checked: everything still touches", r["ok"])
+            self.assertIn("Legs: Diameter 28 → 36 mm (agreed)", r["ok"])
+            self.assertTrue(r["draft"])
+            self.assertAlmostEqual(r["legBefore"], 28, delta=0.2)
+            self.assertAlmostEqual(r["legDraft"], 36, delta=0.2)
+            self.assertIn("Nothing is saved", r["hint"])
+            self.assertIn("Diameter 28 → 36 mm", r["bubble"])
+            self.assertEqual(r["afterReset"], {"draft": False, "leg": r["legBefore"], "value": "28"})
+            rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text())
+            self.assertEqual((rec["kind"], rec["part"], rec["edit"], rec["text"]),
+                             ("change", "leg_1", {"param": "leg_1.diameter", "from": 28, "to": 36}, "A bit sturdier"))
+            self.assertEqual(rec["live"], {"settings": {"leg_diameter": 36}, "changes": [{"param": "leg_1.diameter", "from": 28, "to": 36}]})
+            self.assertTrue((spec.parent / "feedback" / rec["screenshot"]).read_bytes().startswith(b"\xff\xd8"))
+        finally:
+            shutil.rmtree(tmp)
 
 
 class LiveRecordTest(unittest.TestCase):

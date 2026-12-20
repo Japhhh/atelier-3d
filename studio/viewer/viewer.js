@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { initLive } from "./liveui.js";
 
 const $ = (s) => document.querySelector(s);
 const ICON_CHEV = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
@@ -505,7 +506,7 @@ async function pollLoop() {
 
 async function send(rec) {
   if (server) {
-    try { await postJSON("api/feedback", rec); return refresh(); }
+    try { await postJSON("api/feedback", { ...rec, picture: picture() }); return refresh(); }
     catch (e) {
       if (e instanceof Refused) { say("studio", "Studio couldn't send this, because it doesn't match the model as it is now. Select the part again and retry.").title = (e.cause?.errors || []).join("\n"); return; }
       server = false;
@@ -547,6 +548,43 @@ const loader = new GLTFLoader();
 const loadGLB = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
   .then((buf) => new Promise((res, rej) => loader.parse(buf, "", res, rej)));
 
+// The real model, or a draft from "Try sizes" shown in its place. Parts stay named either way.
+let realRoot = null, shownRoot = null;
+function adoptMeshes(root) {
+  for (const k of Object.keys(meshes)) delete meshes[k];
+  root.traverse((o) => { if (!o.isMesh) return;
+    if (!o.userData.adopted) { o.material = o.material.clone(); o.material.roughness = 0.62; o.castShadow = true; o.userData.adopted = true; }
+    o.userData.part = o.name || o.parent.name; meshes[o.userData.part] = o; });
+}
+function dispose(root) { root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
+function showDraft(root) {
+  const next = root || realRoot;
+  if (next === shownRoot) return;
+  scene.remove(shownRoot); if (shownRoot !== realRoot) dispose(shownRoot);
+  scene.add(next); shownRoot = next; adoptMeshes(next); buildParts();
+  if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
+  stage.classList.toggle("draft", !!root);
+  $("#hint").textContent = root ? "You're trying sizes. Nothing is saved until Claude makes the change." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+}
+window.atelierDraft = () => shownRoot !== realRoot;      // read by the browser test
+
+// A picture of what the person sees, with the clicked point marked, sent with each comment.
+function picture() {
+  renderer.render(scene, camera);
+  const src = renderer.domElement, k = Math.min(1, 1600 / src.width);
+  const c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+  const g = c.getContext("2d"), css = getComputedStyle(stage), bg = g.createLinearGradient(0, 0, 0, c.height);
+  bg.addColorStop(0, css.getPropertyValue("--stage-top").trim() || "#fff"); bg.addColorStop(1, css.getPropertyValue("--stage-bottom").trim() || "#eee");
+  g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(src, 0, 0, c.width, c.height);
+  if (hit) {
+    const p = hit.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * devicePixelRatio;
+    g.beginPath(); g.arc(x, y, r + 3 * k * devicePixelRatio, 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = "#0071e3"; g.fill();
+  }
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
 function boxKey(o) { const b = new THREE.Box3().setFromObject(o); return [...b.min.toArray(), ...b.max.toArray()].map((v) => Math.round(v * 1e5)).join(","); }
 async function loadPrevious() {
   if (!M.previous) return;
@@ -581,9 +619,7 @@ async function main() {
     $("#photo-btn").disabled = false; $("#photo-btn").title = "Compare the model with the photo it was made from";
   }
   const g = await loadGLB("model.glb");
-  scene.add(g.scene);
-  g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.roughness = 0.62; o.castShadow = true;
-    o.userData.part = o.name || o.parent.name; meshes[o.userData.part] = o; } });
+  realRoot = shownRoot = g.scene; scene.add(g.scene); adoptMeshes(g.scene);
   const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const span = Math.max(size.x, size.z, size.y);
   home = { target: c.clone(), radius: size.length() / 2, dir: new THREE.Vector3(0.85, 0.55, 1.15).normalize() };
@@ -591,6 +627,8 @@ async function main() {
   Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.01, far: span * 8 }); sun.shadow.camera.updateProjectionMatrix();
   buildGrid(span); goHome(); buildParts(); showConnection();
   await loadPrevious().catch(() => {});
+  initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
+    parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
@@ -601,7 +639,8 @@ async function main() {
     project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
-    screenBox: () => screenBox(), overRect: () => cmp?.rect && { ...cmp.rect },
+    screenBox: () => screenBox(),
+    legWidth: () => Math.round(new THREE.Box3().setFromObject(meshes.leg_1).getSize(new THREE.Vector3()).x * 10000) / 10, overRect: () => cmp?.rect && { ...cmp.rect },
   };
 }
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
