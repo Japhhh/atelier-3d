@@ -41,27 +41,68 @@ Make reasonable assumptions for everything else and state them.
 
 1. Copy the image into `models/<name>/reference/` and look at it. Convert HEIC first; on macOS
    that's `sips -s format jpeg in.heic --out models/<name>/reference/<name>.jpg`.
-2. Classify it as one `image_kind`, say which, and take only what that kind can give:
+2. Classify it as one `image_kind`, say which, and take only what that kind can give. Go by what
+   the user wants as well as by the picture: "something like this" or "in this style" makes any
+   photo `inspiration`. If it's unclear whether they want this object or one like it, ask.
 
    | `image_kind` | What it is | What to take from it |
    |---|---|---|
-   | `dimensioned_sketch` | Hand sketch with numbers written on it | Written numbers are `given`. Unlabelled lines are rarely to scale, so their sizes are `assumed` |
-   | `straight_photos` | Photos square-on to the object's faces (front, side, top) | Sizes along each photo's plane are `image`. Depth comes from another photo or is `assumed` |
-   | `angled_photo` | One photo at an angle, with perspective | `image` only for edges facing the camera that sit close together, at the same distance (a mug's height and its near rim width). Anything foreshortened is `assumed`. If a key size is only seen foreshortened, ask for a straight-on photo |
-   | `technical_drawing` | Orthographic views with dimensions | Dimensions are `given`. Sizes scaled off the drawing are `image` |
+   | `dimensioned_sketch` | Hand sketch with numbers written on it | Written numbers are `given`. Sketches are rarely to scale, so an unlabelled size is `assumed` unless it follows from written ones (`derived`). If you can't tell where a dimension arrow starts or ends, ask; don't pick a reading |
+   | `straight_photos` | Photos square-on to the object's faces (front, side, top) | Sizes along each photo's plane are `image`; clean edges in a square-on photo are good to about 1 %. One photo shows no depth: every depth is `assumed`, so ask for a side photo when depth matters |
+   | `angled_photo` | One photo at an angle, with perspective | The weakest kind (blind test: median error 5 %, worst 24 %). See **Measuring a photo** below: a size from a perspective fit counts as `image` only if a check passes |
+   | `technical_drawing` | Orthographic views with dimensions | Dimensions are `given`. Drawings aren't always to scale: a written number always beats a scaled one, and a mismatch is worth saying. Heights given from a datum (`Z=` labels) need that datum recorded. With several views, measure each against its own scale |
    | `inspiration` | The look the user wants, not the object to copy | Parts and character only. Every size is `assumed` (from the user's numbers or real-world norms), never `image` |
 
-3. List the parts you can see, by their spec names, with what each touches. Name anything you
-   can't see that the model needs (the inside of a mug, the back legs) and say what you'll assume.
+   In any kind, numbers printed or painted on the object (a container's height marking) and
+   caption text in the image are `given`. Volumes such as "355 ml" are not dimensions.
+3. List the parts you can see, by their spec names, with what each touches. Name the hidden
+   parts the model needs, including structure the object's purpose implies (the rails a rack
+   mounts to, the back legs), and say plainly when a face is absent (no back panel). Copy a
+   hidden part's sizes from a visible one only when they're known to be identical; otherwise
+   mark them `assumed` and ask.
 4. Set the scale. An image alone has no size. Ask for one real measurement (ideally the largest
-   size, taken with a ruler) or a known object in the image: a credit card (85.6 × 54 mm), an
-   A4 sheet (210 × 297 mm), a coin. Don't ask again if the user already gave one with the image,
-   or if a sketch or drawing has a dimension written on it. Record it as `scale_from`.
-5. Measure the rest as ratios to the scale value ("diameter is 0.85 of the height"), then
-   round to whole mm. From a photo, assume no better than ±5 %. Draft `spec.yaml` with the
+   size facing the camera, taken with a ruler) or a known object in the image: a credit card
+   (85.6 × 54 mm), an A4 sheet (210 × 297 mm), a coin. Don't ask again if the user already gave
+   one with the image, or if a sketch or drawing has a dimension written on it. If the size
+   they gave runs away from the camera in an angled photo, ask for one that faces it: scaling
+   from a receding edge biased every value in the test low. Until they answer, every value
+   scaled from it is `assumed`. In a corner photo neither horizontal edge faces the camera, so
+   ask for a height plus one width up front. Record the scale as `scale_from`.
+5. Measure the rest (see **Measuring a photo**), give each `image` value a ± percent in the
+   `uncertainty` block, and round each size: to 0.1 mm for sizes under about 50 mm, whole mm
+   above.
+   Keep exact conversions of given inch values (5/8 in = 15.875 mm). Draft `spec.yaml` with the
    image fields and a source for every value, as in the template below.
-6. Show the spec table with a Source column. Put the `assumed` values first, as questions:
-   they're guesses, not readings.
+6. Show the spec table with a Source column and the ± for image values. Put the `assumed`
+   values first, as questions: they're guesses, not readings.
+
+#### Measuring a photo
+
+- **Look closely.** Crop at full resolution and read edges from the crop:
+  `sips -c <h> <w> --cropOffset <y> <x> in.png --out crop.png` (convert JPEG to PNG first with
+  `sips -s format png`). Phone photos carry an EXIF rotation, and sips keeps it in PNG crops (an
+  `eXIf` chunk), so a crop can come out turned. Check each crop shows what you expect.
+- **Plain ratios** to the scale value work only for edges at the same depth and direction as
+  the scale edge. In an angled photo, a ratio across depths is wrong (the test's stool read
+  357 mm by ratio against 395 mm true).
+- **Perspective fits.** A pinhole fit or vanishing points can recover sizes at other depths.
+  A phone photo's EXIF focal length (35 mm equivalent) helps. A fitted size counts as `image`
+  only when the fit also reproduces something it wasn't fitted to: a second known size,
+  repeated parts that should be equal, parts that should add up to the whole. The check must
+  test the thing the value depends on. Repeated parts measured through the same scale only
+  show the fit is consistent, not that its scale is right: in the re-run, three pallet corner
+  heights agreed within 2 % and were all 12 % low, because the scale came from a receding edge.
+  Give each value the spread you get from moving each edge reading a few pixels. If the checks
+  disagree, or none tests the scale, mark the value `assumed` and ask. In the test, checked fits
+  were within 0.3–3 %, and the unchecked ones were off by 16–24 %.
+- **Small or hidden edges.** A feature under about 100 px across is `image` with at least
+  ±15 %, or `assumed`. A size with an end you can't place within about 20 px (in shadow, behind
+  something) is `assumed`. Don't mirror the visible end across an axis to stand in for it: the
+  can's foot measured that way came out 27 % small.
+- **Round objects.** For an object that is round about its axis (a can, a mug, a bottle), a
+  single straight photo does give its depth: it equals the diameter (`derived`).
+- **Corner photos and `iso`.** The face on the photo's left goes at −Y (front), the face on
+  its right at +X. Sculta's `iso` view shows them the same way.
 
 #### spec.yaml
 
@@ -89,7 +130,7 @@ image: reference/stool.jpg   # only when made from an image; relative to this fi
 image_kind: angled_photo     # dimensioned_sketch | straight_photos | angled_photo | technical_drawing | inspiration
 image_view: iso              # render view closest to the image: front | back | left | right | top | iso
 scale_from: overall.height   # a value with source given, or "credit card in the photo"
-sources:                     # where each value came from: given | image | assumed
+sources:                     # where each value came from: given | derived | image | assumed
   overall.height: given
   overall.width: image
   overall.depth: image
@@ -101,6 +142,16 @@ sources:                     # where each value came from: given | image | assum
   leg_1.inset_from_edge: image
   leg_2.inset_from_edge: image
   leg_3.inset_from_edge: image
+uncertainty:                 # ± percent, required for every image value
+  overall.width: 3
+  overall.depth: 3
+  seat.diameter: 3
+  seat.thickness: 8
+  leg_1.diameter: 10
+  leg_1.length: 4
+  leg_1.inset_from_edge: 10
+  leg_2.inset_from_edge: 10
+  leg_3.inset_from_edge: 10
 ```
 
 Spec rules, because `check_spec.py` reads this file and fails on anything it can't check:
@@ -112,14 +163,15 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
 - `inset_from_edge` (only under a `disc`) needs `inset_to`: `outer_face` (rim to the part's
   nearest surface) or `center` (rim to its axis). Always state which one.
 - `free_standing: true` on a part allows it to touch nothing.
-- `sources` says where each value came from: `given` (the user said or wrote it), `image`
-  (measured off the image, scaled from `scale_from`) or `assumed` (your guess). Keys are
+- `sources` says where each value came from: `given` (the user said it, or it's written on the
+  image), `derived` (worked out from given values, such as an inset from two written sizes),
+  `image` (measured off the image, scaled from `scale_from`) or `assumed` (your guess). Keys are
   `overall.<size>`, `<part>.<property>` (a `same_as` part only for what it adds) and
   `<a part>.inset_from_edge` for contacts. Once there's a `sources` block, every value needs
   exactly one line, and a key that isn't a value is an error. Give it to every new spec; a spec
   with `image` must have it.
-- Any `image` value needs `scale_from`: a value whose source is `given`, or a quoted reference
-  object in the image. `image` must be a file, and `image_kind`/`image_view` one of the listed
+- Any `image` value needs `scale_from` (a value whose source is `given`, or a quoted reference
+  object in the image) and a ± percent in `uncertainty`. `image` must be a file, and `image_kind`/`image_view` one of the listed
   words. `check_spec.py` reports a bad source or image field as `ERROR spec` (exit 2) before it
   builds anything.
 
@@ -201,7 +253,8 @@ in the script, put the side the camera saw at −Y and whatever is on the image'
 (a mug handle on the right of the photo goes at +X). Pick the view by which way the camera
 faces, not by its tilt: a photo square-on to one side but taken from above is still `front`
 (or `right`, ...). Use `iso` only when the photo looks at a corner, showing two sides about
-equally.
+equally; then the photo's left face is −Y and its right face is +X. For a drawing with several
+views, pick the view that carries most of the dimensions.
 
 ```bash
 npx -y -p sculta-3d sculta eval --scene --view <image_view> --size 800 \
@@ -263,7 +316,7 @@ When the user accepts a value or a whole round, record it in `decisions.json`:
 ```
 
 When the user confirms an `image` or `assumed` value (or measures it), set its source to
-`given` in `spec.yaml`. Lock `image` and `assumed` values only when the user has accepted
+`given` in `spec.yaml` and drop its `uncertainty` line. Lock `image` and `assumed` values only when the user has accepted
 them.
 
 Then suggest a git commit whose message lists the edits.

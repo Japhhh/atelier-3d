@@ -73,6 +73,7 @@ On the whole the measurers measured. The LEGO stud diameter (5.1 vs the standard
 - **LEGO stud.height 1.7.** The measurer's own pixels gave 1.7–1.8 and the fit gave 1.57, yet it reported exactly the LUGNET value. px_consistency is 18 %. Mild suspicion.
 - **Rack panel_1u.height 43.7 (assumed) with 2 % claimed uncertainty.** This is close to the EIA clearance formula, so the 2 % reflects recall rather than a guess.
 - **Frame picture sizes of exactly 500 / 703 / 500 (assumed).** The public `object` names contained "50x70 cm", "61x91 cm" and "42x147 cm", so the nominal sizes leaked to the measurer. Those assumed values are not evidence of skill. This is a fault in the test set: strip sizes from `object`, as was already done for the soda can.
+  *Correction (checked after scoring): the measurers never saw `object`. Their prompt had only the image path, the given scale and the target descriptions, none of which contain these sizes, and `case.json` names carry no sizes. So there was no leak through the harness. The near-nominal guesses more likely came from recognising the products in the images.*
 
 The px_consistency metric is not meaningful for perspective fits. EPAL's −88 % comes from px_scale_length being a height in pixels rather than the 1200 mm edge. Use it only on square-on cases, where it was about 0 % (genuinely measured).
 

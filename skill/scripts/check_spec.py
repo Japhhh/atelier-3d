@@ -16,8 +16,9 @@ Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) an
   - every part touches something unless it is marked `free_standing: true`.
 
 Before building it reads the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
-every value needs a source of given, image or assumed; an `image:` spec must have one, and values
-read off an image need `scale_from`: a value the user gave, or a reference object in the image.
+every value needs a source of given, derived, image or assumed; an `image:` spec must have one;
+values read off an image need `scale_from` (a value the user gave, or a reference object in the
+image) and a ± percent in the `uncertainty:` block.
 
 An unknown shape, contact part or inset target is a failure, never a silent pass.
 Not checked: edge fillets and other details that don't change the bounding box.
@@ -34,7 +35,7 @@ from pathlib import Path
 
 SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
-SOURCES = ("given", "image", "assumed")
+SOURCES = ("given", "derived", "image", "assumed")
 IMAGE_KINDS = ("dimensioned_sketch", "straight_photos", "angled_photo", "technical_drawing",
                "inspiration")
 VIEWS = ("front", "back", "left", "right", "top", "iso")
@@ -157,16 +158,30 @@ def check_sources(spec, spec_dir):
     if sources is None:
         return errors
     if not isinstance(sources, dict):
-        return errors + ["sources: must be a block of `<part>.<property>: given|image|assumed` lines"]
+        return errors + ["sources: must be a block of `<part>.<property>: given|derived|image|assumed` lines"]
 
     values = spec_values(spec)
     for key in sorted(set(values) - set(sources)):
-        errors.append(f"sources: {key} has no source (given, image or assumed)")
+        errors.append(f"sources: {key} has no source (given, derived, image or assumed)")
     for key, src in sorted(sources.items()):
         if key not in values:
             errors.append(f"sources: {key} is not a value in this spec")
         elif src not in SOURCES:
             errors.append(f"sources: {key} is {src!r}, must be one of {', '.join(SOURCES)}")
+
+    uncertainty = spec.get("uncertainty")
+    if uncertainty is not None and not isinstance(uncertainty, dict):
+        errors.append("uncertainty: must be a block of `<part>.<property>: <± percent>` lines")
+        uncertainty = {}
+    uncertainty = uncertainty or {}
+    for key, pct in sorted(uncertainty.items()):
+        if key not in values:
+            errors.append(f"uncertainty: {key} is not a value in this spec")
+        elif isinstance(pct, bool) or not isinstance(pct, (int, float)) or pct <= 0:
+            errors.append(f"uncertainty: {key} must be a ± percent above 0, not {pct!r}")
+    for key in sorted(k for k, src in sources.items() if src == "image" and k in values):
+        if key not in uncertainty:
+            errors.append(f"uncertainty: {key} comes from the image but has no ± percent")
 
     if "image" in sources.values():
         scale = spec.get("scale_from")

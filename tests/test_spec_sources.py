@@ -65,8 +65,23 @@ class SourceRulesTest(unittest.TestCase):
         self.assertIn("seat.edge_fillet is 'guessed'", errors)
         self.assertIn("seat.colour is not a value", errors)
 
+    def test_derived_source(self):
+        extra = STOOL_SOURCES.replace("leg_1.inset_from_edge: assumed", "leg_1.inset_from_edge: derived")
+        self.assertEqual(check_sources(stool_spec(extra), STOOL), [])
+
+    def test_image_values_need_an_uncertainty(self):
+        extra = "scale_from: overall.height\n" + STOOL_SOURCES.replace("seat.diameter: given", "seat.diameter: image")
+        self.assertIn("seat.diameter comes from the image but has no ± percent",
+                      " ".join(check_sources(stool_spec(extra), STOOL)))
+        bad = extra + "uncertainty:\n  seat.diameter: 0\n  seat.colour: 3\n"
+        text = " ".join(check_sources(stool_spec(bad), STOOL))
+        self.assertIn("seat.diameter must be a ± percent above 0", text)
+        self.assertIn("uncertainty: seat.colour is not a value", text)
+        good = extra + "uncertainty:\n  seat.diameter: 3\n  seat.thickness: 20\n"   # assumed may carry one too
+        self.assertEqual(check_sources(stool_spec(good), STOOL), [])
+
     def test_image_values_need_a_given_scale(self):
-        extra = STOOL_SOURCES.replace("seat.diameter: given", "seat.diameter: image")
+        extra = STOOL_SOURCES.replace("seat.diameter: given", "seat.diameter: image") + "uncertainty:\n  seat.diameter: 3\n"
         self.assertIn("nothing sets its scale", " ".join(check_sources(stool_spec(extra), STOOL)))
         assumed = "scale_from: seat.thickness\n" + extra
         self.assertIn("must be a value the user gave",
@@ -107,7 +122,7 @@ class EndToEndTest(unittest.TestCase):
     def test_stool_with_sources_passes_and_reports_them(self):
         proc = self.run_script("check_spec.py", self.write_spec(STOOL_SOURCES))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("sources: 5 given, 0 image, 6 assumed", proc.stdout)
+        self.assertIn("sources: 5 given, 0 derived, 0 image, 6 assumed", proc.stdout)
 
     def test_bad_sources_stop_before_building(self):
         proc = self.run_script("check_spec.py",

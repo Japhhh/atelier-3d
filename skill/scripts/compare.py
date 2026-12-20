@@ -30,7 +30,8 @@ PAGE = """<!DOCTYPE html>
   table {{ border-collapse: collapse; margin-top: 20px; }}
   th, td {{ text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid #eee; }}
   td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
-  .given {{ color: #1a7f37; }} .image {{ color: #0550ae; }} .assumed {{ color: #9a6700; }}
+  .given {{ color: #1a7f37; }} .derived {{ color: #1a7f37; font-style: italic; }}
+  .image {{ color: #0550ae; }} .assumed {{ color: #9a6700; }}
   .missing {{ color: #cf222e; }}
 </style></head><body>
 <h1>{title}</h1>
@@ -38,10 +39,11 @@ PAGE = """<!DOCTYPE html>
   <figure><img src="{image}" alt="source image"><figcaption>{image_caption}</figcaption></figure>
   <figure><img src="{render}" alt="render"><figcaption>{render_caption}</figcaption></figure>
 </div>
-<table><tr><th>Value</th><th>mm</th><th>Source</th></tr>
+<table><tr><th>Value</th><th>mm</th><th>Source</th><th>±</th></tr>
 {rows}
 </table>
-<p>given: you said it. image: measured off the image, scaled from {scale}.
+<p>given: you said it, or it's written on the image. derived: worked out from given values.
+image: measured off the image, scaled from {scale}, ± its uncertainty.
 assumed: a guess, to confirm or correct.</p>
 </body></html>
 """
@@ -56,9 +58,11 @@ def page(spec, spec_dir, render):
     esc = html.escape
     image = Path(spec_dir) / str(spec["image"])
     sources = spec.get("sources") or {}
+    unc = spec.get("uncertainty") or {}
     rows = "\n".join(
         f'<tr><td>{esc(key)}</td><td class="num">{val:g}</td>'
-        f'<td class="{esc(str(sources.get(key, "missing")))}">{esc(str(sources.get(key, "missing")))}</td></tr>'
+        f'<td class="{esc(str(sources.get(key, "missing")))}">{esc(str(sources.get(key, "missing")))}</td>'
+        f'<td class="num">{f"{unc[key]:g} %" if key in unc else ""}</td></tr>'
         for key, val in spec_values(spec).items())
     return PAGE.format(
         title=esc(f"{spec.get('name')}: render vs {spec.get('image_kind', 'image')}"),
