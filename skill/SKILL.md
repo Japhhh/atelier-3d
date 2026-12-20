@@ -195,7 +195,8 @@ yes before building.
 
 ### 2. Script
 
-Write `models/<name>/<name>.sculta`:
+Write `models/<name>/<name>.sculta`. For syntax, pitfalls and recipes (mug, enclosure, stool)
+see `reference/sculta.md`, checked against sculta 0.4.7.
 - First line `units("mm")`, second line `pivot("base")` so each part's origin sits at its own
   bottom centre and its real position goes in the object's Location. Without it, origins
   aren't on the parts (usually they're at the world origin). Override per part with

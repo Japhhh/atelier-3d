@@ -84,7 +84,7 @@ Known Sculta facts that matter here:
 ```
 skill/            the installable skill (folder name = skill name "atelier")
   SKILL.md        the workflow Claude follows
-  reference/      sculta language notes (to be written)
+  reference/      sculta.md: Sculta language cheat sheet, pitfalls and recipes (checked on 0.4.7)
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
                   compare.py (render beside the source image), feedback.py (check and save
                   Studio feedback records), decisions.py (locked values, rounds, diffs)
