@@ -15,23 +15,41 @@ Runs `sculta eval --json --critique --scene` (exporting a temporary GLB) and che
     wall, bottom_thickness) has its wall and floor within the script's chord_tolerance + 0.1 mm
     and is open at the top, measured with section() lines added to a temporary copy of the
     script (a second, query-only eval),
+  - holes: (per part, a same_as part inherits): through holes, plus the part's openings, equal
+    Sculta's genus; blind holes (from top or bottom) end at `depth` (sections just inside and just
+    past their end) and, if given, have `diameter` (from the section areas),
+  - openings: (a cut-out through one wall of a cup or open_box, sizes named from the part's own
+    properties): through at its centre height, open just inside its top and bottom edges and
+    closed just past them (chord_tolerance + 0.1 mm), width and offset along the wall within
+    `tolerance` (from the area the cut takes out of a slice of that wall),
+  - overlap contacts: `max_depth` limits the overlap's thinnest size, and a part overlapping a
+    cup or open_box must stay clear of its inside (clearance() to the inside, modelled as an
+    envelope inside the wall minus the part, from mid-floor to one wall below the rim),
+  - checks: capacity (ml) of a cup or open_box, filled to fill_below_rim under its top, from
+    the same inside model's volume,
   - every spec contact is a flush contact (missing from lint's contact list = a gap),
-    touching on the named faces, at the spec inset; top, bottom and inner_bottom (a hollow
-    part's measured floor top) must meet at the same height, side is checked by touch only,
+    touching on the named faces, at the spec inset (inset_from_edge under a disc or on a cup's
+    inner_bottom; inset_x / inset_y to the inner walls on an open_box's inner_bottom); top,
+    bottom and inner_bottom (a hollow part's measured floor top) must meet at the same height,
+    side is checked by touch only,
   - floor contacts sit at z = 0,
   - no parts intersect unless a contact says `overlap: true`,
   - every part touches something unless it is marked `free_standing: true`,
   - every value locked in decisions.json still holds in the spec and script (decisions.py).
 
 Before building it checks contact faces (top, bottom, side on every shape; inner_bottom on a
-cup or open_box; anything else is exit 2) and the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
+cup or open_box; anything else is exit 2), the holes, openings and checks blocks, and the
+spec's provenance (exit 2 if it's wrong): with a `sources:` block,
 every value needs a source of given, derived, image or assumed; an `image:` spec must have one;
 values read off an image need `scale_from` (a value the user gave, or a reference object in the
 image) and a ± percent in the `uncertainty:` block.
 
 An unknown shape, contact part, contact face or inset target is a failure, never a silent pass,
 and so is a hollow-part measurement whose Sculta output isn't recognised.
-Not checked: edge fillets and other details that don't change the bounding box.
+Not checked: edge fillets and other details that don't change the bounding box, the diameter
+and position of through holes, and where an opening sits other than its height, wall and
+offset along it. The inside model assumes straight walls (a cup's outside a cylinder, an
+open_box's a box with outside corner radii up to ~3 walls); anything else fails as "can't check".
 Exit codes: 0 pass, 1 check failed, 2 bad spec or Sculta error.
 """
 import argparse
@@ -134,8 +152,9 @@ def load_spec(path):
 def spec_values(spec):
     """Every number in the spec that a source can describe, keyed like decisions.json.
 
-    overall.<key>, <part>.<property> (parts that use same_as have only what they add), and
-    <a part>.inset_from_edge for contacts. Returns {key: value}.
+    overall.<key>, <part>.<property> (parts that use same_as have only what they add),
+    <a part>.inset_from_edge / max_depth / inset_x / inset_y for contacts, and checks.<key>.
+    Returns {key: value}.
     """
     out = {}
     for key, val in (spec.get("overall") or {}).items():
@@ -145,8 +164,12 @@ def spec_values(spec):
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 out[f"{name}.{key}"] = val
     for c in spec.get("contacts") or []:
-        if "inset_from_edge" in c:
-            out[f"{str(c.get('a', '')).partition('.')[0]}.inset_from_edge"] = c["inset_from_edge"]
+        for key in CONTACT_NUMBERS:
+            if isinstance(c, dict) and key in c:
+                out[f"{str(c.get('a', '')).partition('.')[0]}.{key}"] = c[key]
+    for key, val in (spec.get("checks") or {}).items() if isinstance(spec.get("checks"), dict) else ():
+        if _is_num(val):
+            out[f"checks.{key}"] = val
     return out
 
 
@@ -365,7 +388,7 @@ def check_faces(spec):
             elif face not in known_faces(shape):
                 errors.append(f"{label}: {part} ({shape}) has no face {face!r}; known: "
                               f"{', '.join(known_faces(shape))}")
-    return errors
+    return errors + check_features(spec)
 
 
 def face_z(built, part, face, hollow=None):
@@ -438,7 +461,8 @@ def measure_hollow(spec, built, plan, sections, tol):
     for name, q in sorted(plan.items()):
         part = resolve(name, parts[name], parts)
         want_bt, want_wall = float(part["bottom_thickness"]), float(part["wall"])
-        got = by_part.get(name, [])
+        planned = q["floor"] + q["wall"] + [q["rim"]]
+        got = [g for g in by_part.get(name, []) if any(abs(g[0] - z) < 0.0006 for z in planned)]
         want_n = len(q["floor"]) + len(q["wall"]) + 1
         if len(got) != want_n:
             fails.append(f"{name}: can't check wall or bottom_thickness: Sculta gave {len(got)} of "
@@ -482,6 +506,8 @@ def measure_hollow(spec, built, plan, sections, tol):
                              f"(off {w - want_wall:+.2f} mm)")
         if sec(q["rim"])[0] < 2:
             fails.append(f"{name}: not open at the top (the section just under its top has no hole)")
+        if walls and name in hollow:
+            hollow[name]["wall"] = sum(w for _, w in walls) / len(walls)
         if walls:
             lo_w, hi_w = f"{min(w for _, w in walls):.2f}", f"{max(w for _, w in walls):.2f}"
             note = (f"{name}: wall {lo_w if lo_w == hi_w else lo_w + '-' + hi_w} "
@@ -494,27 +520,478 @@ def measure_hollow(spec, built, plan, sections, tol):
     return fails, notes, hollow
 
 
-def run_hollow(spec, built, script):
-    """Measure cups and open boxes with a temporary copy of the script. (fails, notes, hollow)."""
+# --- holes, openings, overlaps and capacity ----------------------------------
+# Optional spec blocks, all checked with Sculta's own numbers:
+#   holes:     <part>: <n>  or  <part>: { through: n, blind: n, depth: <prop>, diameter: <prop>, from: top|bottom }
+#              through holes are checked against the part's genus (Sculta's eval --json
+#              `genus`, `g=` in its text); blind holes with sections just above and below their
+#              bottom. A same_as part uses its source part's entry unless it has its own.
+#   openings:  - { part: <cup|open_box>, on: +x|-x|+y|-y, width: <prop>, height: <prop>,
+#                centre_height: <prop>, centre_offset: <prop> }
+#              a cut-out through one wall; values are names of that part's own properties
+#              (so each number lives once, in parts, with its source). Each opening also
+#              counts as one hole through the part (genus).
+#   checks:    { capacity_part: <cup|open_box>, capacity_ml: n, capacity_tolerance_ml: n,
+#                fill_below_rim: mm }
+# and two contact settings: `max_depth: <mm>` on an `overlap: true` contact, and `inset_x`,
+# `inset_y` on a contact standing on an open_box's inner_bottom.
+
+WALLS = {"+x": (0, 1), "-x": (0, -1), "+y": (1, 1), "-y": (1, -1)}
+HOLE_KEYS = ("through", "blind", "depth", "diameter", "from")
+OPENING_KEYS = ("part", "on", "width", "height", "centre_height", "centre_offset")
+CHECK_KEYS = ("capacity_part", "capacity_ml", "capacity_tolerance_ml", "fill_below_rim")
+CONTACT_NUMBERS = ("inset_from_edge", "max_depth", "inset_x", "inset_y")
+CLEARANCE_RE = re.compile(r"^query: clearance\((\w+), (\w+)\): (CLEAR|CONTACT|INTERSECTING)\b.*?"
+                          r"min_dist=(-?[\d.eE+-]+)")
+ENV_INSET = 0.75      # a hollow part's inside is modelled as an envelope this many walls in from its
+                      # outside, minus the part: it lies inside the wall, so envelope - part = the inside
+ENV_SEGS = 256
+ENV_CORNER = 0.8      # an open_box envelope's corners are rounded this many walls: then it fits
+                      # inside the wall for square corners and outside corner radii up to ~3.3 walls
+
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def holes_entry(spec, name):
+    """{through, blind, depth, diameter, from} for a part (following same_as), or None."""
+    holes = spec.get("holes") if isinstance(spec.get("holes"), dict) else {}
+    parts = spec.get("parts") or {}
+    seen = set()
+    while name and name not in seen:
+        seen.add(name)
+        if name in holes:
+            e = holes[name]
+            return {"through": e} if _is_num(e) else dict(e)
+        name = (parts.get(name) or {}).get("same_as")
+    return None
+
+
+def capacity_part(spec):
+    """The part a capacity check is for: checks.capacity_part, or the only cup/open_box."""
+    checks = spec.get("checks") or {}
+    parts = spec.get("parts") or {}
+    if checks.get("capacity_part"):
+        return checks["capacity_part"]
+    hollow = [n for n, p in parts.items() if isinstance(p, dict) and resolved_shape(p, parts) in HOLLOW]
+    return hollow[0] if len(hollow) == 1 else None
+
+
+def check_features(spec):
+    """Problems with the holes, openings and checks blocks and the contact settings that go
+    with them (max_depth, inset_x, inset_y), found before building, as a list of strings."""
+    parts = spec.get("parts") or {}
+    errors = []
+
+    def prop(part, key, label, required=True):
+        """A value that must name a number in the part (following same_as)."""
+        val = part.get(key)
+        r = resolve(part["_name"], parts[part["_name"]] or {}, parts)
+        if val is None:
+            if required:
+                errors.append(f"{label}: needs {key} (the name of one of the part's sizes)")
+        elif not isinstance(val, str) or isinstance(r, str) or not _is_num(r.get(val)):
+            errors.append(f"{label}: {key} must name one of {part['_name']}'s sizes "
+                          f"(e.g. {key}: opening_{key}), not {val!r}")
+
+    holes = spec.get("holes")
+    if holes is not None and not isinstance(holes, dict):
+        errors.append("holes: must be a block of `<part>: <through holes>` or "
+                      "`<part>: { through: n, blind: n, depth: <size>, diameter: <size> }` lines")
+        holes = {}
+    for name, e in (holes or {}).items():
+        label = f"holes: {name}"
+        if name not in parts:
+            errors.append(f"{label}: not a part")
+            continue
+        if _is_num(e):
+            e = {"through": e}
+        if not isinstance(e, dict):
+            errors.append(f"{label}: must be a number of through holes or {{ through: n, blind: n, ... }}")
+            continue
+        for k in sorted(set(e) - set(HOLE_KEYS)):
+            errors.append(f"{label}: unknown key {k!r} (known: {', '.join(HOLE_KEYS)})")
+        for k in ("through", "blind"):
+            if k in e and not (isinstance(e[k], int) and not isinstance(e[k], bool) and e[k] >= 0):
+                errors.append(f"{label}: {k} must be a whole number of holes, not {e[k]!r}")
+        if e.get("from", "top") not in ("top", "bottom"):
+            errors.append(f"{label}: from must be top or bottom (where blind holes start), not {e['from']!r}")
+        if isinstance(e.get("blind"), int) and e["blind"] > 0:
+            prop({**e, "_name": name}, "depth", label)
+            prop({**e, "_name": name}, "diameter", label, required=False)
+        elif "depth" in e or "diameter" in e:
+            errors.append(f"{label}: depth and diameter are for blind holes (add blind: n)")
+
+    openings = spec.get("openings")
+    if openings is not None and not isinstance(openings, list):
+        errors.append("openings: must be a list of `- { part: ..., on: +x, width: ..., height: ..., "
+                      "centre_height: ... }` lines")
+        openings = []
+    for i, o in enumerate(openings or [], 1):
+        label = f"openings {i}"
+        if not isinstance(o, dict):
+            errors.append(f"{label}: must be {{ part: ..., on: ..., width: ..., height: ..., centre_height: ... }}")
+            continue
+        for k in sorted(set(o) - set(OPENING_KEYS)):
+            errors.append(f"{label}: unknown key {k!r} (known: {', '.join(OPENING_KEYS)})")
+        name = o.get("part")
+        if name not in parts:
+            errors.append(f"{label}: part {name!r} is not a part")
+            continue
+        shape = resolved_shape(parts[name] or {}, parts)
+        if shape not in HOLLOW:
+            errors.append(f"{label}: {name} is a {shape}; openings are cut-outs in the wall of a "
+                          f"cup or open_box")
+        if o.get("on") not in WALLS:
+            errors.append(f"{label}: on must be one of {', '.join(WALLS)} (the wall it goes through), "
+                          f"not {o.get('on')!r}")
+        for k in ("width", "height", "centre_height"):
+            prop({**o, "_name": name}, k, label)
+        prop({**o, "_name": name}, "centre_offset", label, required=False)
+
+    checks = spec.get("checks")
+    if checks is not None:
+        if not isinstance(checks, dict):
+            errors.append("checks: must be { capacity_ml: ..., capacity_tolerance_ml: ..., fill_below_rim: ... }")
+            checks = {}
+        for k in sorted(set(checks) - set(CHECK_KEYS)):
+            errors.append(f"checks: unknown key {k!r} (known: {', '.join(CHECK_KEYS)})")
+        if set(checks) & set(CHECK_KEYS):
+            for k in ("capacity_ml", "capacity_tolerance_ml", "fill_below_rim"):
+                if not _is_num(checks.get(k)) or checks[k] < 0 or (k == "capacity_ml" and checks[k] <= 0):
+                    errors.append(f"checks: {k} must be a number"
+                                  + (" above 0" if k == "capacity_ml" else " (0 or more)")
+                                  + f", not {checks.get(k)!r}")
+            name = capacity_part(spec)
+            if name is None:
+                errors.append("checks: say which part holds the capacity (capacity_part: <cup or open_box>)")
+            elif name not in parts or resolved_shape(parts[name] or {}, parts) not in HOLLOW:
+                errors.append(f"checks: capacity_part {name!r} must be a cup or open_box part")
+
+    for c in spec.get("contacts") or []:
+        if not isinstance(c, dict):
+            continue                                   # check_faces reports it
+        label = f"contact {c.get('a')} on {c.get('b')}"
+        for k in ("max_depth", "inset_x", "inset_y"):
+            if k in c and (not _is_num(c[k]) or c[k] < 0 or (k == "max_depth" and c[k] <= 0)):
+                errors.append(f"{label}: {k} must be a number of mm"
+                              + (" above 0" if k == "max_depth" else " (0 or more)") + f", not {c[k]!r}")
+        if "max_depth" in c and c.get("overlap") is not True:
+            errors.append(f"{label}: max_depth is for a contact with overlap: true")
+        if "inset_x" in c or "inset_y" in c:
+            b, _, b_face = str(c.get("b", "")).partition(".")
+            if b_face != "inner_bottom" or resolved_shape(parts.get(b) or {}, parts) != "open_box":
+                errors.append(f"{label}: inset_x and inset_y are for a part standing on an "
+                              f"open_box's inner_bottom (distance to its inner walls)")
+            elif "inset_from_edge" in c:
+                errors.append(f"{label}: use inset_x and inset_y, not inset_from_edge, inside an open_box")
+    return errors
+
+
+def _envelope(name, part, p, top):
+    """Sculta source for a solid filling a hollow part from mid-floor to z top, its sides inside
+    the wall (ENV_INSET walls in from the outside); minus the part it is the part's inside."""
+    lo, hi = p["bbox_min"], p["bbox_max"]
+    w, bt = float(part["wall"]), float(part["bottom_thickness"])
+    cx, cy = (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2
+    z0 = lo[2] + bt / 2
+    h = top - z0
+    if h <= 0:
+        return None
+    if part["shape"] == "cup":
+        r = (p["size"][0] + p["size"][1]) / 4 - ENV_INSET * w
+        return f"cyl({r:.4f}, {h:.4f}, segs={ENV_SEGS}, at=({cx:.4f}, {cy:.4f}, 0), z0={z0:.4f})"
+    return (f"box({p['size'][0] - 2 * ENV_INSET * w:.4f}, {p['size'][1] - 2 * ENV_INSET * w:.4f}, {h:.4f}, "
+            f"at=({cx:.4f}, {cy:.4f}, 0), z0={z0:.4f}) | bevel(vertical, {ENV_CORNER * w:.4f}, segs=8)")
+
+
+def feature_queries(spec, built, ct):
+    """(script lines, plan) for blind holes, openings, overlaps and capacity."""
+    parts = spec.get("parts") or {}
+    m = ct + WALL_MARGIN
+    lines, plan = [], {"holes": {}, "openings": [], "overlaps": [], "cavities": {}, "capacity": None}
+    r3 = lambda z: round(z, 3)
+
+    for name in sorted(set(parts) & set(built)):
+        e = holes_entry(spec, name)
+        part = resolve(name, parts[name] or {}, parts)
+        if not e or not e.get("blind") or isinstance(part, str) or not _is_num(part.get(e.get("depth"))):
+            continue
+        d = float(part[e["depth"]])
+        lo, hi = built[name]["bbox_min"][2], built[name]["bbox_max"][2]
+        s = -1 if e.get("from", "top") == "top" else 1
+        start = hi if s < 0 else lo
+        zc, zb = r3(start + s * (d - m)), r3(start + s * (d + m))
+        plan["holes"][name] = {"in": zc, "below": zb, "depth": d, "n": e["blind"],
+                               "diameter": part.get(e.get("diameter")), "from": e.get("from", "top")}
+        lines += [f"_atelier_h_{name}_in = section({name}, {zc})", f"_atelier_h_{name}_out = section({name}, {zb})"]
+
+    for i, o in enumerate(spec.get("openings") or []):
+        name = o.get("part")
+        if name not in built:
+            continue
+        part = resolve(name, parts[name] or {}, parts)
+        p = built[name]
+        lo, hi = p["bbox_min"], p["bbox_max"]
+        axis, sign = WALLS[o["on"]]
+        other = 1 - axis
+        w = float(part["wall"])
+        width, height = float(part[o["width"]]), float(part[o["height"]])
+        off = float(part[o["centre_offset"]]) if o.get("centre_offset") else 0.0
+        c = lo[2] + float(part[o["centre_height"]])
+        a0, a1 = (hi[axis] - 1.5 * w, hi[axis] + 1) if sign > 0 else (lo[axis] - 1, lo[axis] + 1.5 * w)
+        mid = (lo[other] + hi[other]) / 2 + off
+
+        def clip(o0, o1):
+            size, at = [0, 0, 0], [0, 0, (lo[2] + hi[2]) / 2]
+            size[axis], at[axis] = a1 - a0, (a0 + a1) / 2
+            size[other], at[other] = o1 - o0, (o0 + o1) / 2
+            size[2] = hi[2] - lo[2] + 2
+            return (f"{name} | intersect(box({size[0]:.4f}, {size[1]:.4f}, {size[2]:.4f}, "
+                    f"at=({at[0]:.4f}, {at[1]:.4f}, {at[2]:.4f})))")
+        inner = max(height / 2 - m, 0)
+        zs = [r3(c), r3(c - inner), r3(c + inner), r3(c - height / 2 - m), r3(c + height / 2 + m)]
+        lines += [f"_atelier_o{i} = {clip(lo[other] - 1, hi[other] + 1)}",
+                  f"_atelier_oh{i} = {clip(mid, hi[other] + 1)}"]
+        lines += [f"_atelier_q_o{i}_{k} = section(_atelier_o{i}, {z})" for k, z in enumerate(zs)]
+        lines += [f"_atelier_q_oh{i}_{k} = section(_atelier_oh{i}, {z})" for k, z in enumerate(zs)]
+        plan["openings"].append({"i": i, "part": name, "on": o["on"], "zs": zs, "wall": w, "width": width,
+                                 "height": height, "offset": off, "centre_height": float(part[o["centre_height"]])})
+
+    def cavity(name, top, tag):
+        part = resolve(name, parts[name] or {}, parts)
+        env = _envelope(name, part, built[name], top)
+        if env is None:
+            return None
+        lines.append(f"atelier_{tag}_{name} = {env} | cut({name})")
+        return f"atelier_{tag}_{name}"
+
+    for i, c in enumerate(spec.get("contacts") or []):
+        if not isinstance(c, dict) or c.get("overlap") is not True:
+            continue
+        a, b = str(c.get("a", "")).partition(".")[0], str(c.get("b", "")).partition(".")[0]
+        if a not in built or b not in built:
+            continue
+        item = {"label": f"{c.get('a')} on {c.get('b')}", "a": a, "b": b, "max_depth": c.get("max_depth"),
+                "inside": []}
+        if "max_depth" in c:
+            lines.append(f"atelier_ov{i} = {a} | intersect({b})")
+            item["overlap_part"] = f"atelier_ov{i}"
+        for hol, oth in ((a, b), (b, a)):
+            if resolved_shape(parts.get(hol) or {}, parts) not in HOLLOW or \
+                    resolved_shape(parts.get(oth) or {}, parts) in HOLLOW:
+                continue
+            if hol not in plan["cavities"]:
+                w = float(resolve(hol, parts[hol], parts)["wall"])
+                plan["cavities"][hol] = cavity(hol, built[hol]["bbox_max"][2] - w, "inside")
+            if plan["cavities"][hol]:
+                lines.append(f"_atelier_c{i}_{hol} = clearance({oth}, {plan['cavities'][hol]})")
+            item["inside"].append((oth, hol, plan["cavities"][hol]))
+        plan["overlaps"].append(item)
+
+    checks = spec.get("checks") or {}
+    if "capacity_ml" in checks:
+        name = capacity_part(spec)
+        if name in built:
+            # a hair under the rim even when full to it: an envelope flush with the top confuses the boolean
+            top = built[name]["bbox_max"][2] - max(float(checks["fill_below_rim"]), 2 * FLUSH)
+            plan["capacity"] = {"part": name, "helper": cavity(name, top, "fill"), "ml": float(checks["capacity_ml"]),
+                                "tol": float(checks["capacity_tolerance_ml"]),
+                                "below": float(checks["fill_below_rim"])}
+    return lines, plan
+
+
+def parse_clearances(text):
+    """{(a, b): (kind, min_dist)} from Sculta's eval text."""
+    out = {}
+    for line in text.splitlines():
+        m = CLEARANCE_RE.match(line.strip())
+        if m:
+            out[(m.group(1), m.group(2))] = (m.group(3), float(m.group(4)))
+    return out
+
+
+def check_genus(spec, built, notes=None):
+    """Through holes (and openings) per part against Sculta's genus. A list of failures; passes
+    are added to notes when it's given."""
+    parts = spec.get("parts") or {}
+    fails, notes = [], [] if notes is None else notes
+    openings = {}
+    for o in spec.get("openings") or []:
+        if isinstance(o, dict):
+            openings[o.get("part")] = openings.get(o.get("part"), 0) + 1
+    for name in sorted(set(parts) & set(built)):
+        e = holes_entry(spec, name)
+        if e is None and name not in openings:
+            continue
+        want = int((e or {}).get("through", 0)) + openings.get(name, 0)
+        got = built[name].get("genus")
+        through, opened = int((e or {}).get("through", 0)), openings.get(name, 0)
+        what = " + ".join(([f"{through} hole(s)"] if through or not opened else [])
+                          + ([f"{opened} opening(s)"] if opened else []))
+        if not isinstance(got, int):
+            fails.append(f"{name}: can't count holes through it: Sculta gave no genus for it")
+        elif got != want:
+            fails.append(f"{name}: {got} hole(s) go through it (genus {got}) vs spec {want} ({what})"
+                         + ("; a through hole may have come out blind: make its cutter longer than the part"
+                            if got < want else "; a cutter breaks through somewhere it shouldn't"))
+        elif want:
+            notes.append(f"{name}: {got} hole(s) go through it (genus), as spec ({what})")
+    return fails
+
+
+def measure_features(spec, built, plan, sections, clearances, qparts, tol, unit_per_m=1000):
+    """Check blind holes, openings, overlaps and capacity from the query eval. (fails, notes)."""
+    fails, notes = [], []
+    at = {(p, round(z, 3)): (loops, area) for p, z, loops, area, _ in sections}
+    sec = lambda p, z: at.get((p, round(z, 3)))
+    unknown = ("Sculta's output wasn't recognised (expected 'query: section(..): loops=.. area=..' "
+               "and 'query: clearance(a, b): CLEAR min_dist=..' lines); check by hand and update check_spec.py")
+
+    for name, h in sorted(plan["holes"].items()):
+        s_in, s_out = sec(name, h["in"]), sec(name, h["below"])
+        label = f"{name}: {h['n']} blind hole(s) {h['depth']:g} deep from the {h['from']}"
+        if s_in is None or s_out is None:
+            fails.append(f"{label}: can't check: {unknown}")
+            continue
+        found = s_in[0] - s_out[0]
+        if found != h["n"]:
+            fails.append(f"{label}: sections just inside and just past the holes' end (z {h['in']:g}, "
+                         f"{h['below']:g}) differ by {found} hole(s): too shallow, too deep or missing")
+            continue
+        note = f"{label}: found"
+        if _is_num(h["diameter"]):
+            d = 2 * math.sqrt(max(s_out[1] - s_in[1], 0) / h["n"] / math.pi)
+            if abs(d - float(h["diameter"])) > tol:
+                fails.append(f"{label}: diameter {d:.2f} (from section areas) vs spec {h['diameter']:g} "
+                             f"(off {d - float(h['diameter']):+.2f} mm)")
+                continue
+            note += f", diameter {d:.2f} (from section areas; facets make it read a little small)"
+        notes.append(note)
+
+    for o in plan["openings"]:
+        i, name, zs, w = o["i"], o["part"], o["zs"], o["wall"]
+        label = f"{name}: opening on {o['on']} at height {o['centre_height']:g}"
+        full = [sec(f"_atelier_o{i}", z) for z in zs]
+        half = [sec(f"_atelier_oh{i}", z) for z in zs]
+        if None in full or None in half:
+            fails.append(f"{label}: can't check: {unknown}")
+            continue
+        (c_loops, c_area), lo_in, hi_in, lo_out, hi_out = full
+        refs = [k for k in (3, 4) if full[k][0] == 1]
+        ref = min(refs, key=lambda k: full[k][1]) if refs else None
+        problems = []
+        if c_loops < 2:
+            cut = ref is not None and full[ref][1] - c_area > 0.01 * w
+            problems.append("doesn't go through the wall at its centre height"
+                            + (" (cut, but closed)" if cut else " (no cut there: missing, or at another height)"))
+        else:
+            for k, where in ((1, "bottom"), (2, "top")):
+                if full[k][0] < 2:
+                    problems.append(f"closed at z {zs[k]:g}, inside its {where} edge: shorter than spec "
+                                    f"height {o['height']:g}, or off centre")
+            for k, where in ((3, "below"), (4, "above")):
+                if full[k][0] >= 2:
+                    problems.append(f"still open at z {zs[k]:g}, {where} its edge: taller than spec height "
+                                    f"{o['height']:g}, or off centre")
+                elif full[k][0] == 0:
+                    problems.append(f"runs out of the part {where} it (nothing at z {zs[k]:g})")
+        if problems:
+            fails += [f"{label}: {p}" for p in problems]
+            continue
+        if ref is None:
+            fails.append(f"{label}: can't measure its width: no closed wall section next to it")
+            continue
+        width = (full[ref][1] - c_area) / w
+        half_w = (half[ref][1] - half[0][1]) / w
+        offset = half_w - width / 2
+        if abs(width - o["width"]) > tol:
+            fails.append(f"{label}: width {width:.2f} vs spec {o['width']:g} (off {width - o['width']:+.2f} mm)")
+        elif abs(offset - o["offset"]) > tol:
+            fails.append(f"{label}: its centre is {offset:+.2f} mm along the wall from "
+                         f"{'its middle' if not o['offset'] else 'spec'} vs spec {o['offset']:+g}")
+        else:
+            notes.append(f"{label}: through the wall, width {width:.2f}, height {o['height']:g} "
+                         f"(open inside its edges, closed just past them), centre {offset:+.2f} along the wall")
+
+    for item in plan["overlaps"]:
+        label = item["label"]
+        if item.get("overlap_part"):
+            q = qparts.get(item["overlap_part"])
+            if not q or not q.get("size"):
+                fails.append(f"{label}: can't check max_depth: Sculta made no overlap of {item['a']} and "
+                             f"{item['b']} (do they overlap?)")
+            else:
+                depth = min(q["size"])
+                if depth > float(item["max_depth"]) + FLUSH:
+                    fails.append(f"{label}: they overlap {depth:.2f} mm deep (the overlap's thinnest size) vs "
+                                 f"max_depth {item['max_depth']:g}")
+                else:
+                    notes.append(f"{label}: overlap {depth:.2f} mm deep (max_depth {item['max_depth']:g})")
+        for oth, hol, helper in item["inside"]:
+            q = qparts.get(helper) if helper else None
+            res = clearances.get((oth, helper)) if helper else None
+            if not q or q.get("components") != 1 or res is None:
+                fails.append(f"{label}: can't check that {oth} stays out of the inside of {hol}"
+                             + (": its inside couldn't be modelled as one space (straight walls are assumed)"
+                                if q and q.get("components") != 1 else f": {unknown}"))
+            elif res[0] != "CLEAR" or res[1] <= FLUSH:
+                fails.append(f"{label}: {oth} reaches the inside of {hol} (it comes through the wall or floor)")
+            else:
+                notes.append(f"{label}: {oth} stays {res[1]:.2f} mm clear of the inside of {hol}")
+
+    cap = plan["capacity"]
+    if cap:
+        q = qparts.get(cap["helper"]) if cap["helper"] else None
+        label = f"capacity of {cap['part']} filled to {cap['below']:g} below the rim"
+        if not q or q.get("components") != 1 or not _is_num(q.get("volume")):
+            fails.append(f"{label}: can't measure: its inside couldn't be modelled as one space "
+                         "(straight walls are assumed)" if q else f"{label}: can't measure: {unknown}")
+        else:
+            ml = q["volume"] / (unit_per_m / 100) ** 3
+            if abs(ml - cap["ml"]) > cap["tol"]:
+                fails.append(f"{label}: {ml:.0f} ml vs spec {cap['ml']:g} ml (off {ml - cap['ml']:+.0f} ml, "
+                             f"tolerance {cap['tol']:g})")
+            else:
+                notes.append(f"{label}: {ml:.0f} ml (spec {cap['ml']:g} ± {cap['tol']:g})")
+    return fails, notes
+
+
+def run_queries(spec, built, script, unit_per_m=1000):
+    """Measure hollow parts, blind holes, openings, overlaps and capacity with one query-only
+    eval of a temporary copy of the script. Returns (fails, notes, hollow)."""
     plan = hollow_queries(spec, built)
-    if not plan:
+    ct = chord_tolerance(Path(script).read_text()) if script is not None else 0.2
+    flines, fplan = feature_queries(spec, built, ct)
+    needs = list(plan) + list(fplan["holes"]) + [o["part"] for o in fplan["openings"]] + \
+        [i["label"] for i in fplan["overlaps"]] + ([fplan["capacity"]["part"]] if fplan["capacity"] else [])
+    if not needs:
         return [], [], {}
     if script is None:
-        return [f"{n}: can't check wall or bottom_thickness without the script" for n in plan], [], {}
+        return [f"{n}: can't check wall, holes, openings, overlap depth or capacity without the script"
+                for n in needs], [], {}
     text = Path(script).read_text()
     lines = [f"_atelier_q{i} = section({name}, {z:.4f})"
              for i, (name, z) in enumerate((n, z) for n, q in plan.items()
                                             for z in q["floor"] + q["wall"] + [q["rim"]])]
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / Path(script).name
-        copy.write_text(text + "\n\n# check_spec.py: hollow-shape sections\n" + "\n".join(lines) + "\n")
+        copy.write_text(text + "\n\n# check_spec.py: measuring queries\n" + "\n".join(lines + flines) + "\n")
         proc = subprocess.run([*SCULTA, "eval", "--json", str(copy)], capture_output=True, text=True)
     try:
-        out = json.loads(proc.stdout).get("text", "")
+        data = json.loads(proc.stdout)
+        out, qparts = data.get("text", ""), data.get("parts") or {}
     except (json.JSONDecodeError, AttributeError):
-        out = ""
+        data, out, qparts = {}, "", {}
     tol = chord_tolerance(text) + WALL_MARGIN
-    return measure_hollow(spec, built, plan, parse_sections(out), tol)
+    sections = parse_sections(out)
+    fails, notes, hollow = measure_hollow(spec, built, plan, sections, tol) if plan else ([], [], {})
+    f2, n2 = measure_features(spec, built, fplan, sections, parse_clearances(out), qparts,
+                              float(spec.get("tolerance", 1.0)), unit_per_m)
+    if not out and (flines or lines):
+        f2.insert(0, f"can't run the measuring queries: Sculta {(data.get('error') if isinstance(data, dict) else '') or proc.stderr.strip() or 'gave no output'}")
+    return fails + f2, notes + n2, hollow
 
 
 def glb_origins(path, unit_per_m):
@@ -565,7 +1042,7 @@ def check_origins(built, origins):
 
 def check(spec, result, origins=None, script=None, notes=None):
     """Every failed check as a list of strings. script (the .sculta file) is needed to measure
-    cups and open boxes; notes, if given, collects lines worth showing on a pass too."""
+    cups and open boxes, blind holes, openings, overlap depth and capacity; notes, if given, collects lines worth showing on a pass too."""
     fails = []
     notes = [] if notes is None else notes
     tol = float(spec.get("tolerance", 1.0))
@@ -608,7 +1085,9 @@ def check(spec, result, origins=None, script=None, notes=None):
                 if abs(w - g) > tol:
                     fails.append(f"{name}: size {g:g} vs spec {w:g} (off {g - w:+g} mm)")
 
-    hollow_fails, hollow_notes, hollow = run_hollow(spec, built, script)
+    fails += check_genus(spec, built, notes)
+    hollow_fails, hollow_notes, hollow = run_queries(spec, built, script,
+                                                     UNIT_PER_M.get(spec.get("units", "mm"), 1000))
     fails += hollow_fails
     notes += hollow_notes
 
@@ -665,7 +1144,9 @@ def check(spec, result, origins=None, script=None, notes=None):
                          + (" (it floats above the floor inside)" if "inner_bottom" in (a_face, b_face)
                             and za > zb else ""))
         if "inset_from_edge" in c:
-            fails += check_inset(c, label, a, b, built, spec_parts, tol)
+            fails += check_inset(c, label, a, b, built, spec_parts, tol, b_face, hollow)
+        if "inset_x" in c or "inset_y" in c:
+            fails += check_inset_box(c, label, a, b, built, spec_parts, tol, hollow)
 
     for pair, found in kinds.items():
         touched |= pair
@@ -677,15 +1158,23 @@ def check(spec, result, origins=None, script=None, notes=None):
     return fails
 
 
-def check_inset(c, label, a, b, built, spec_parts, tol):
-    if resolved_shape(spec_parts.get(b, {}), spec_parts) != "disc":
-        return [f"{label}: can't check inset_from_edge unless {b} is a disc"]
+def check_inset(c, label, a, b, built, spec_parts, tol, b_face=None, hollow=None):
+    """inset_from_edge under a disc (from its rim) or on a cup's inner_bottom (from its inside wall)."""
+    shape = resolved_shape(spec_parts.get(b, {}), spec_parts)
+    cup = shape == "cup" and b_face == "inner_bottom"
+    if shape != "disc" and not cup:
+        return [f"{label}: can't check inset_from_edge unless {b} is a disc (or it stands on a cup's inner_bottom)"]
     to = c.get("inset_to")
     if to not in ("outer_face", "center"):
         return [f"{label}: inset_to must be outer_face or center, not {to!r}"]
     centre = lambda p: [(built[p]["bbox_min"][i] + built[p]["bbox_max"][i]) / 2 for i in (0, 1)]
     (ax, ay), (bx, by) = centre(a), centre(b)
     rim = (built[b]["size"][0] + built[b]["size"][1]) / 4
+    if cup:
+        wall = (hollow or {}).get(b, {}).get("wall")
+        if wall is None:
+            return [f"{label}: can't check inset_from_edge: the wall of {b} wasn't measured"]
+        rim -= wall
     got = rim - math.hypot(ax - bx, ay - by)
     if to == "outer_face":
         got -= (built[a]["size"][0] + built[a]["size"][1]) / 4
@@ -693,6 +1182,25 @@ def check_inset(c, label, a, b, built, spec_parts, tol):
     if abs(got - want) > tol:
         return [f"{label}: inset_from_edge ({to}) {got:.2f} vs spec {want:g} (off {got - want:+.2f} mm)"]
     return []
+
+
+def check_inset_box(c, label, a, b, built, spec_parts, tol, hollow):
+    """inset_x / inset_y on an open_box's inner_bottom: the gap from the part to the nearest inner
+    wall along x and along y (0 = touching that wall), using the box's measured wall."""
+    wall = (hollow or {}).get(b, {}).get("wall")
+    if wall is None:
+        return [f"{label}: can't check inset_x / inset_y: the wall of {b} wasn't measured"]
+    fails = []
+    for key, k in (("inset_x", 0), ("inset_y", 1)):
+        if key not in c:
+            continue
+        lo, hi = built[b]["bbox_min"][k] + wall, built[b]["bbox_max"][k] - wall
+        got = min(built[a]["bbox_min"][k] - lo, hi - built[a]["bbox_max"][k])
+        want = float(c[key])
+        if abs(got - want) > tol:
+            fails.append(f"{label}: {key} {got:.2f} (gap to the nearest inner wall along {'xy'[k]}) vs spec "
+                         f"{want:g} (off {got - want:+.2f} mm)")
+    return fails
 
 
 def main(argv=None):

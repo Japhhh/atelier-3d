@@ -11,8 +11,11 @@ parts:
   handle: { shape: box, width: 37, depth: 10, height: 68, tube_diameter: 10, reach: 32, lower_join_height: 22, upper_join_height: 80 }
 contacts:
   - { a: body.bottom, b: floor }
-  # both ends of the handle run into the middle of the wall (buried 1.75 mm, never reaching the inside)
-  - { a: handle.side, b: body.side, overlap: true }
+  # both ends of the handle run into the middle of the wall (buried 1.75 mm; the checker also
+  # makes sure it never reaches the inside of the cup)
+  - { a: handle.side, b: body.side, overlap: true, max_depth: 2.5 }
+# capacity is checked from the built cavity (inside volume up to fill_below_rim under the rim)
+checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }
 tolerance: 1.0   # mm, for size checks
 sources:
   overall.height: given
@@ -30,3 +33,7 @@ sources:
   handle.reach: assumed
   handle.lower_join_height: assumed
   handle.upper_join_height: assumed
+  handle.max_depth: assumed
+  checks.capacity_ml: given
+  checks.capacity_tolerance_ml: assumed
+  checks.fill_below_rim: assumed

@@ -175,9 +175,26 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   its `top` or `bottom`). Faces: `top`, `bottom` and `side` on every shape, plus `inner_bottom`
   (the top of the floor inside) on a cup or open_box. `top`, `bottom` and `inner_bottom` are
   also checked for height; `side` is checked by touch only. Any other face is an error.
-  `overlap: true` allows a deliberate intersection (peg in hole).
-- `inset_from_edge` (only under a `disc`) needs `inset_to`: `outer_face` (rim to the part's
-  nearest surface) or `center` (rim to its axis). Always state which one.
+  `overlap: true` allows a deliberate intersection (peg in hole); add `max_depth: <mm>` to
+  limit how deep (the overlap's thinnest size). A part overlapping a cup or open_box must never
+  reach its inside (checked always), so a handle buried in a mug wall passes and one pushed
+  through it fails.
+- `inset_from_edge` (under a `disc`, or on a cup's `inner_bottom` from its inside wall) needs
+  `inset_to`: `outer_face` (rim to the part's nearest surface) or `center` (rim to its axis).
+  Always state which one. On an open_box's `inner_bottom` use `inset_x` and `inset_y` instead:
+  the gap from the part to the nearest inner wall along x and along y (`0` = touching it).
+- Holes: a top-level `holes:` block, one line per part: `lid: 4` (holes right through), or
+  `post_1: { through: 0, blind: 1, depth: hole_depth, diameter: hole_diameter, from: top }`.
+  `depth`/`diameter` name the part's own sizes. A `same_as` part follows its source's line.
+  Through holes are counted with Sculta's genus, so a hole that came out blind fails.
+- Openings (a cut-out through one wall of a cup or open_box) go in a top-level list, sizes
+  named from the part's own properties so each number is in `parts` once:
+  `- { part: base, on: +x, width: opening_width, height: opening_height, centre_height: opening_centre_height }`
+  (`on`: `+x -x +y -y`; optional `centre_offset` along the wall, default centred; heights from
+  the part's bottom). It counts as one hole through the part.
+- Capacity: `checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }`
+  (add `capacity_part: <cup or open_box>` if there's more than one). Kept out of `parts`,
+  since Studio shows part numbers as mm.
 - `free_standing: true` on a part allows it to touch nothing.
 - `groups` (optional) fold parts together for people: Studio shows them as a folder, and a
   comment can address the whole group. List the parts space-separated (`parts: leg_1 leg_2`); a
@@ -188,7 +205,8 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   image), `derived` (worked out from given values, such as an inset from two written sizes),
   `image` (measured off the image, scaled from `scale_from`) or `assumed` (your guess). Keys are
   `overall.<size>`, `<part>.<property>` (a `same_as` part only for what it adds) and
-  `<a part>.inset_from_edge` for contacts. Once there's a `sources` block, every value needs
+  `<a part>.inset_from_edge` (also `.max_depth`, `.inset_x`, `.inset_y`) for contacts, and
+  `checks.<key>` for capacity. Once there's a `sources` block, every value needs
   exactly one line, and a key that isn't a value is an error. Give it to every new spec; a spec
   with `image` must have it.
 - `image_box` (optional, only with `image`) is `{ left, top, right, bottom }`, each a fraction
@@ -239,7 +257,7 @@ npx -y -p sculta-3d sculta eval --strict --critique --scene \
 python3 <skill dir>/scripts/check_spec.py models/<name>/spec.yaml
 ```
 
-`<skill dir>` is the folder this SKILL.md is in. `check_spec.py` runs Sculta (twice when there's a cup or open_box) and prints
+`<skill dir>` is the folder this SKILL.md is in. `check_spec.py` runs Sculta (twice when there's a cup, open_box, blind hole, opening, overlap or capacity to measure) and prints
 `PASS` (exit 0) or `FAIL` (exit 1) with one line per problem. Exit 2 means the spec couldn't be
 read or the script didn't build. The build passes only on `PASS`. The checker requires:
 - Every part watertight and manifold, and built parts matching spec parts one to one.
@@ -258,10 +276,18 @@ read or the script didn't build. The build passes only on `PASS`. The checker re
   inner_bottom faces must meet at the same height (inner_bottom is the measured floor top),
   insets must match, floor contacts must sit at z = 0. `side` contacts are checked by touch
   only, and the output says so.
-- No intersecting parts unless the contact says `overlap: true`.
+- No intersecting parts unless the contact says `overlap: true`; an overlap within its
+  `max_depth`, and clear of any cup's or open_box's inside.
+- Holes through each part listed in `holes:` (plus its openings) matching Sculta's genus;
+  blind holes ending at their `depth` (± chord_tolerance + 0.1) with their `diameter`;
+  each opening through its wall, open just inside its edges and closed just past them, with
+  its width and centre within `tolerance`; capacity within `capacity_tolerance_ml`. The
+  inside of a cup/open_box is modelled assuming straight walls (open_box corner radii up to
+  ~3 walls); if it can't be, the check fails as "can't check" rather than passing.
 - No part touching nothing, unless it's `free_standing: true`.
 
-It doesn't check edge fillets or anything else that doesn't change a bounding box, so look at
+It doesn't check edge fillets or anything else that doesn't change a bounding box, nor the
+diameter or position of through holes, so look at
 the render for those. To measure a gap it reports, add `_c = clearance(a, b)` to the script;
 eval prints `query: clearance(a, b): CLEAR min_dist=...`.
 
