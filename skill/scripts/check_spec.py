@@ -139,11 +139,29 @@ def spec_values(spec):
     return out
 
 
+def check_image_box(box):
+    """image_box (optional): where the object sits in the image, as fractions of its width and
+    height from the top-left corner: { left, top, right, bottom }. Studio uses it to lay the
+    photo over the model."""
+    if box is None:
+        return []
+    keys = ("left", "top", "right", "bottom")
+    if not isinstance(box, dict) or set(box) != set(keys) or not all(
+            isinstance(box[k], (int, float)) and not isinstance(box[k], bool) and 0 <= box[k] <= 1 for k in keys):
+        return ["image_box must be { left, top, right, bottom }, each a fraction from 0 to 1 of the image's "
+                "width or height, measured from its top-left corner"]
+    if not (box["left"] < box["right"] and box["top"] < box["bottom"]):
+        return ["image_box: left must be less than right, and top less than bottom"]
+    return []
+
+
 def check_sources(spec, spec_dir):
     """Problems with the spec's sources, image and scale fields, as a list of strings."""
     errors = []
     sources = spec.get("sources")
     image = spec.get("image")
+    if image is None and spec.get("image_box") is not None:
+        errors.append("image_box is only for a spec made from an image (add image:)")
     if image is not None:
         if not (Path(spec_dir) / str(image)).is_file():
             errors.append(f"image: {image} not found (paths are relative to the spec's folder)")
@@ -153,6 +171,7 @@ def check_sources(spec, spec_dir):
         if spec.get("image_view") not in VIEWS:
             errors.append(f"image_view must be one of {', '.join(VIEWS)} (the render view closest "
                           f"to the image), not {spec.get('image_view')!r}")
+        errors += check_image_box(spec.get("image_box"))
         if sources is None:
             errors.append("a spec made from an image needs a sources: block")
     if sources is None:

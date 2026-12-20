@@ -9,7 +9,8 @@ Usage:
 A record is one comment on one model, in the format "atelier.feedback/1":
   model, build, round, kind (comment | measure | change | keep | compare), part, group, face,
   point_mm, normal, camera, text, edit {param, from, to}, measure {a_mm, b_mm, distance_mm},
-  screenshot, created.
+  screenshot, created; and when sent while comparing with the photo, compare {mode: side | over,
+  opacity} and photo_point [across, down] (fractions of the photo from its top-left corner).
 
 Errors (exit 2) make a record unusable: wrong format, unknown model or part, an edit naming a
 size the part doesn't have, a change with no new size, a measurement that doesn't add up.
@@ -100,6 +101,8 @@ def check_record(rec, spec, current_build=None, locked=None):
                                    and _vec3(camera.get("target_mm"))):
         errors.append("camera needs position_mm and target_mm, three numbers each")
 
+    errors += _check_compare(rec, spec)
+
     if kind in ("comment", "compare") and not (rec.get("text") or "").strip():
         errors.append(f"a {kind} needs text")
     if kind in ("change", "keep"):
@@ -160,6 +163,22 @@ def _check_edit(rec, kind, parts, locked, warnings):
                             "ask before changing it")
         elif key in locked and kind == "keep":
             warnings.append(f"agreed: {key} = {locked[key]} is already locked")
+    return errors
+
+
+def _check_compare(rec, spec):
+    errors = []
+    cmp, point = rec.get("compare"), rec.get("photo_point")
+    if (cmp is not None or point is not None or rec.get("kind") == "compare") and not spec.get("image"):
+        return ["this model wasn't made from a photo, so there is nothing to compare with"]
+    if cmp is not None:
+        if not isinstance(cmp, dict) or cmp.get("mode") not in ("side", "over"):
+            errors.append("compare.mode must be side or over")
+        elif cmp.get("opacity") is not None and not (_number(cmp["opacity"]) and 0 <= cmp["opacity"] <= 1):
+            errors.append("compare.opacity must be a number from 0 to 1")
+    if point is not None and not (isinstance(point, list) and len(point) == 2
+                                  and all(_number(v) and 0 <= v <= 1 for v in point)):
+        errors.append("photo_point must be two fractions from 0 to 1 (across, down)")
     return errors
 
 

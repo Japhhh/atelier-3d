@@ -103,6 +103,10 @@ Make reasonable assumptions for everything else and state them.
   single straight photo does give its depth: it equals the diameter (`derived`).
 - **Corner photos and `iso`.** The face on the photo's left goes at −Y (front), the face on
   its right at +X. Sculta's `iso` view shows them the same way.
+- **Where the object sits.** While you have the edges, record the object's outline box in the
+  image as `image_box`: fractions of the image's width and height from its top-left corner
+  (left edge at 210 px of 1000 px wide is `left: 0.21`). Studio uses it to lay the photo over
+  the model; without it the person lines the photo up by hand.
 
 #### spec.yaml
 
@@ -132,6 +136,7 @@ tolerance: 1.0   # mm, for size checks
 image: reference/stool.jpg   # only when made from an image; relative to this file
 image_kind: angled_photo     # dimensioned_sketch | straight_photos | angled_photo | technical_drawing | inspiration
 image_view: iso              # render view closest to the image: front | back | left | right | top | iso
+image_box: { left: 0.21, top: 0.08, right: 0.83, bottom: 0.95 }   # the object's outline in the image (optional)
 scale_from: overall.height   # a value with source given, or "credit card in the photo"
 sources:                     # where each value came from: given | derived | image | assumed
   overall.height: given
@@ -178,6 +183,8 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   `<a part>.inset_from_edge` for contacts. Once there's a `sources` block, every value needs
   exactly one line, and a key that isn't a value is an error. Give it to every new spec; a spec
   with `image` must have it.
+- `image_box` (optional, only with `image`) is `{ left, top, right, bottom }`, each a fraction
+  from 0 to 1, left below right and top below bottom.
 - Any `image` value needs `scale_from` (a value whose source is `given`, or a quoted reference
   object in the image) and a ± percent in `uncertainty`. `image` must be a file, and `image_kind`/`image_view` one of the listed
   words. `check_spec.py` reports a bad source or image field as `ERROR spec` (exit 2) before it
@@ -345,6 +352,13 @@ to your questions. Then answer in the viewer, not in the terminal, with plain wo
 python3 studio/server/studio.py reply <name> "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm checking first." --option "Yes, all 3" --option "Not now" --about r3-01
 python3 studio/server/studio.py reply <name> "Noted: the seat edge stays square."   # no buttons
 ```
+
+**Compare comments** come from Studio's Photo button, where the person looks at the model
+beside the photo or with the photo faded over it. They print `comparing with the photo (...)`,
+and often `photo point: 42.0% across, 31.0% down`: the spot they clicked on the photo. Look at
+that spot yourself before answering: crop the image there at full resolution (see **Measuring
+a photo**; the point is in fractions of the image as the person saw it, so apply the EXIF
+rotation first). Then name the difference in plain words and propose an edit, as for any comment.
 
 `--ask` gives Yes / Not now; `--option` sets the buttons (the first is the main one, at most
 three, short). Every proposed edit needs a question with buttons; change nothing until the

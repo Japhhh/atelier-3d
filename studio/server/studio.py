@@ -288,6 +288,13 @@ def describe(event, replies):
     if r.get("measure"):
         mm = r["measure"]
         lines.append(f"  measured {mm.get('distance_mm')} mm from {_fmt_point(mm.get('a_mm'))} to {_fmt_point(mm.get('b_mm'))}")
+    if r.get("compare"):
+        c = r["compare"]
+        how = "side by side" if c.get("mode") == "side" else f"faded over the model at {round(100 * (c.get('opacity') or 0))}%"
+        lines.append(f"  comparing with the photo ({how})")
+    if r.get("photo_point"):
+        u, v = r["photo_point"]
+        lines.append(f"  photo point: {100 * u:.1f}% across, {100 * v:.1f}% down (from the photo's top-left corner)")
     if (r.get("text") or "").strip():
         lines.append(f"  text: {r['text'].strip()!r}")
     lines += [f"  WARN {w}" for w in event.get("warnings", [])]

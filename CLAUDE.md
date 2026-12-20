@@ -93,8 +93,8 @@ studio/           Atelier Studio, the 3D feedback viewer
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
                   previous build, for Before) to exports/<model>/studio/; --serve opens it
-  tests/          viewer.e2e.mjs and loop.e2e.mjs, headless-Chrome tests run by
-                  tests/test_studio.py and tests/test_server.py
+  tests/          viewer.e2e.mjs, loop.e2e.mjs and compare.e2e.mjs, headless-Chrome tests run
+                  by tests/test_studio.py, tests/test_server.py and tests/test_compare.py
                   (cd studio && npm install once; skipped without node/Chrome)
   server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); the
                   conversation is kept in exports/<model>/session/ by session.py
@@ -118,6 +118,9 @@ To use the skill in Claude Code while developing, symlink it once:
 3. **Studio, read-only** (viewer built: `studio/viewer/`, design `studio/design/viewer-draft-2.3.html`).
    Click a part or group to see its sizes and what's agreed, measure, agree sizes, ask for changes,
    pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`).
+   Photo compare (M4, built): the source photo beside the model from the photo's view, or faded
+   over it (lined up from the spec's `image_box`); comments become `compare` records, with the
+   spot clicked on the photo as `photo_point`.
    Users are non-technical: plain words on screen, Apple-like design, laptop/desktop only.
 4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
    rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous

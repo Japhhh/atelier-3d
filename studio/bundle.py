@@ -125,7 +125,8 @@ def bundle(spec_path, out=None):
         src = spec_path.parent / str(image)
         dest = out / f"photo{src.suffix.lower()}"
         shutil.copy(src, dest)
-        data["image"] = {"file": dest.name, "kind": spec.get("image_kind"), "view": spec.get("image_view")}
+        data["image"] = {"file": dest.name, "kind": spec.get("image_kind"), "view": spec.get("image_view"),
+                         "box": spec.get("image_box")}
 
     for f in VIEWER_FILES:
         shutil.copy(VIEWER / f, out / f)

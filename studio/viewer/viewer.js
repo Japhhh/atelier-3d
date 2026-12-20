@@ -25,6 +25,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 // ---------- state ----------
 let M = null;                       // model.json
 const meshes = {}, ghosts = [];
+let cmp = null;                     // compare-with-photo state, null when off
 let picked = null, pickedGroup = null, hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
 const open = new Set();
 
@@ -51,7 +52,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; applyOffset(); }
 new ResizeObserver(resize).observe(stage); resize();
 
 // GLB is metres, Y up. The model and the records are millimetres, Z up: (x, y, z)_model = 1000 * (x, -z, y)_glb
@@ -91,11 +92,13 @@ function drawGizmo() {
     + `<text x="${a.x.toFixed(1)}" y="${(a.y + 3.4).toFixed(1)}" text-anchor="middle" fill="#fff">${a.label}</text>`).join("");
 }
 
-function goHome() {
-  const v = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v) * camera.aspect);
+// Frame the whole model from a direction, for a view `aspect` wide (half the stage when side by side).
+function frame(dir, aspect) {
+  const v = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v) * aspect);
   const dist = home.radius * 1.15 / Math.sin(Math.min(v, hz));
-  controls.target.copy(home.target); camera.position.copy(home.target).addScaledVector(home.dir, dist); controls.update();
+  controls.target.copy(home.target); camera.position.copy(home.target).addScaledVector(dir, dist); controls.update();
 }
+function goHome() { if (cmp) return photoView(); frame(home.dir, camera.aspect); }
 
 // ---------- overlays ----------
 const overlays = $("#overlays"), tracked = [];
@@ -167,6 +170,10 @@ function pick(name, h) {
   $("#hint").textContent = "Say what you'd like in the inspector, then Send.";
 }
 function updateForm() {
+  if (!picked) { $("#k1").checked = true; }
+  $("#fb .seg").style.display = picked ? "" : "none";
+  $("label[for=k1]").textContent = cmp ? "Compare" : "Comment";
+  $("textarea[name=text]").placeholder = cmp ? "What looks different from the photo?" : "Add a note (optional for a size change)";
   const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
   $("#size-row").style.display = kind === "comment" ? "none" : "";
   $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
@@ -181,11 +188,133 @@ document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("clic
   if (t === "reset") return goHome();
   if (t === "grid") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); gridGroup.visible = on; $("#scale").style.display = on ? "" : "none"; return; }
   if (t === "ghost") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); ghosts.forEach((g) => g.visible = on); $("#key").style.display = on ? "flex" : "none"; return; }
-  if (t === "photo") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); $("#photo-card").style.display = on ? "block" : "none"; return; }
+  if (t === "photo") return compare(!b.classList.contains("on"));
   tool = t; measureA = null;
   document.querySelectorAll("[data-tool=point],[data-tool=measure]").forEach((x) => x.classList.toggle("on", x === b));
   $("#hint").textContent = t === "measure" ? "Click two points to measure between them." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
 }));
+
+// ---------- compare with the photo (M4) ----------
+// Side by side: the photo on the left half, the model framed in the right half from the photo's
+// view. Over the model: the photo faded over the model, fitted to it from the spec's image_box
+// (where the object sits in the photo) and movable by hand. Comments sent meanwhile are
+// "compare" records that say how the person was comparing and, if they clicked one, which spot
+// of the photo they meant (photo_point, fractions across and down).
+// Views as in Sculta, in the GLB's frame (Y up, the model's front faces +Z).
+const VIEW_DIR = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0.002], iso: [1, 1, 1] };
+const VIEW_NAME = { front: "the front", back: "the back", right: "the right", left: "the left", top: "above", iso: "the front-right corner" };
+function photoDir() { return new THREE.Vector3(...(VIEW_DIR[M.image?.view] || VIEW_DIR.iso)).normalize(); }
+function applyOffset() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (cmp?.mode === "side") camera.setViewOffset(w, h, -w / 4, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+function photoView() {
+  frame(photoDir(), cmp?.mode === "side" ? camera.aspect / 2 : camera.aspect);
+  if (cmp?.mode === "over") requestAnimationFrame(lineUp);
+}
+// The model's outline on screen, in stage pixels, from its vertices (bounding-box corners overshoot round parts).
+function screenBox() {
+  const w = stage.clientWidth, h = stage.clientHeight, v = new THREE.Vector3();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  camera.updateMatrixWorld();
+  for (const m of Object.values(meshes)) {
+    const pos = m.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 4000));
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).project(camera);
+      const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+  }
+  return { x0, y0, x1, y1 };
+}
+function placeOver() {
+  const el = $("#cmp-over"), r = cmp.rect;
+  Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px", opacity: cmp.opacity });
+}
+function lineUp() {
+  const img = $("#cmp-over"), nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!cmp || !nw) return;
+  const s = screenBox(), mw = s.x1 - s.x0, mh = s.y1 - s.y0, box = M.image.box;
+  let k, cx, cy;
+  if (box) {        // the object's box in the photo lands on the model's outline
+    k = (mw / ((box.right - box.left) * nw) + mh / ((box.bottom - box.top) * nh)) / 2;
+    cx = (box.left + box.right) / 2 * nw * k; cy = (box.top + box.bottom) / 2 * nh * k;
+  } else {          // no box: assume the object fills most of the photo's height
+    k = mh / (0.8 * nh); cx = nw * k / 2; cy = nh * k / 2;
+  }
+  cmp.rect = { x: (s.x0 + s.x1) / 2 - cx, y: (s.y0 + s.y1) / 2 - cy, w: nw * k, h: nh * k };
+  placeOver();
+}
+function setCompareMode(mode) {
+  cmp.mode = mode;
+  $("#cmp-side").style.display = mode === "side" ? "flex" : "none";
+  $("#cmp-over").style.display = mode === "over" ? "block" : "none";
+  $("#cmp-bar").classList.toggle("over", mode === "over");
+  setMoving(false); applyOffset(); photoView();
+  $("#hint").textContent = mode === "side" ? "Click a spot on the photo or a part of the model, then say what's different."
+    : "Turn the model to line it up with the photo. Click a part to point at it.";
+}
+function setMoving(on) {
+  cmp.moving = on; $("#cmp-move").classList.toggle("on", on); $("#cmp-over").classList.toggle("moving", on);
+  controls.enabled = !on;
+}
+function compare(on) {
+  $("#photo-btn").classList.toggle("on", on); stage.classList.toggle("cmp-on", on);
+  $("#cmp-bar").style.display = on ? "flex" : "none";
+  if (on) {
+    cmp = { mode: "side", opacity: Number($("#cmp-fade").value) / 100, point: null, moving: false, rect: null };
+    $("[name=cmp][value=side]").checked = true;
+    setPhotoPoint(null); setCompareMode("side");
+    if (!picked) compareInspector();
+  } else {
+    $("#cmp-side").style.display = "none"; $("#cmp-over").style.display = "none";
+    controls.enabled = true; cmp = null; applyOffset(); goHome();
+    if (!picked) clearInspector();
+    $("#hint").textContent = "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+  }
+  updateForm();
+}
+function compareInspector() {
+  $("#p-title").textContent = "Your photo";
+  $("#p-where").textContent = "Say what looks different from the photo. You can click a spot on the photo or a part of the model to point at it.";
+  $("#p-sizes").innerHTML = ""; $("#p-helper").style.display = "none"; $("#fb").style.display = "";
+}
+function clearInspector() {
+  $("#p-title").textContent = "Nothing selected"; $("#p-where").textContent = "Click a part in the view or the sidebar.";
+  $("#p-sizes").innerHTML = ""; $("#p-helper").style.display = "none"; $("#fb").style.display = "none";
+}
+function setPhotoPoint(p) {
+  if (cmp) cmp.point = p;
+  const pin = $("#cmp-pin");
+  pin.style.display = p ? "block" : "none";
+  if (p) { pin.style.left = p[0] * 100 + "%"; pin.style.top = p[1] * 100 + "%"; }
+  $("#cmp-label").textContent = p ? `You pointed at this spot: ${Math.round(p[0] * 100)}% across, ${Math.round(p[1] * 100)}% down.`
+    : M?.image ? `Your photo, taken from ${VIEW_NAME[M.image.view] || "an angle"}.` : "Your photo";
+}
+$("#cmp-frame").addEventListener("click", (e) => {
+  const r = $("#cmp-side-img").getBoundingClientRect();
+  const u = (e.clientX - r.left) / r.width, v = (e.clientY - r.top) / r.height;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return;
+  setPhotoPoint([Math.round(u * 1000) / 1000, Math.round(v * 1000) / 1000]);
+  if (!picked) compareInspector();
+  $("#hint").textContent = "Now say what's different there, and Send.";
+});
+document.querySelectorAll("[name=cmp]").forEach((r) => r.addEventListener("change", () => setCompareMode(r.value)));
+$("#cmp-fade").addEventListener("input", (e) => { if (!cmp) return; cmp.opacity = Number(e.target.value) / 100; $("#cmp-over").style.opacity = cmp.opacity; });
+$("#cmp-fit").addEventListener("click", () => { setMoving(false); lineUp(); });
+$("#cmp-view").addEventListener("click", photoView);
+$("#cmp-move").addEventListener("click", () => setMoving(!cmp.moving));
+let drag = null;
+$("#cmp-over").addEventListener("pointerdown", (e) => { if (!cmp?.moving) return; drag = [e.clientX, e.clientY, cmp.rect.x, cmp.rect.y]; e.target.setPointerCapture(e.pointerId); });
+$("#cmp-over").addEventListener("pointermove", (e) => { if (!drag) return; cmp.rect.x = drag[2] + e.clientX - drag[0]; cmp.rect.y = drag[3] + e.clientY - drag[1]; placeOver(); });
+$("#cmp-over").addEventListener("pointerup", () => { drag = null; });
+$("#cmp-over").addEventListener("wheel", (e) => {
+  if (!cmp?.moving) return; e.preventDefault();
+  const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, f = Math.exp(-e.deltaY * 0.0015), c = cmp.rect;
+  cmp.rect = { x: px - (px - c.x) * f, y: py - (py - c.y) * f, w: c.w * f, h: c.h * f }; placeOver();
+}, { passive: false });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && cmp?.moving) setMoving(false); });
 
 // ---------- picking ----------
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
@@ -290,12 +419,13 @@ function summary(rec) {
   if (rec.kind === "change") return `${sizeName(key)} ${rec.edit.from} → ${rec.edit.to} mm`;
   if (rec.kind === "keep") return `${sizeName(key)} ${rec.edit.from} mm is right`;
   if (rec.kind === "measure") return `Measured ${rec.measure.distance_mm} mm`;
+  if (rec.kind === "compare") return rec.photo_point ? "Compared with the photo, at the spot you pointed to" : "Compared with the photo";
   return "";
 }
 function showMine(rec) {
   const point = rec.build === M.build && rec.point_mm ? pinAt(rec.point_mm) : null;
   const n = addPin(point);
-  const where = rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : M.title;
+  const where = rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : rec.kind === "compare" ? "Photo" : M.title;
   const s = summary(rec);
   say("you", `<b>${n} · ${esc(where)}</b>${s ? "<br>" + s : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
 }
@@ -393,15 +523,17 @@ function agree(key) {
   send(rec);
 }
 $("#fb").addEventListener("submit", (e) => {
-  e.preventDefault(); if (!picked) return;
+  e.preventDefault(); if (!picked && !cmp) return;
   const f = new FormData($("#fb")), kind = f.get("kind"), key = f.get("param"), text = (f.get("text") || "").trim(), to = Number(f.get("to"));
   const warn = (s) => { $("#note").textContent = s; $("#note").style.display = "block"; };
   if (kind === "comment" && !text) return warn("Add a note first.");
   if (kind === "change" && !(to > 0)) return warn("Type the new size first.");
   const cur = sizes(picked).find(([k]) => k === key);
-  const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to } }) : record("comment", { text });
+  const looking = cmp ? { compare: { mode: cmp.mode, ...(cmp.mode === "over" ? { opacity: cmp.opacity } : {}) }, photo_point: cmp.point } : {};
+  const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to }, ...looking })
+    : record(cmp ? "compare" : "comment", { text, ...looking });
   send(rec);
-  $("#fb").reset(); updateForm();
+  $("#fb").reset(); if (cmp) setPhotoPoint(null); updateForm();
 });
 
 // ---------- appearance ----------
@@ -445,8 +577,8 @@ async function main() {
   for (const id of Object.keys(M.groups)) open.add(id);
   buildVersions();
   if (M.image) {
-    $("#photo-img").src = M.image.file; $("#photo-cap").textContent = `The photo this was made from (closest view: ${M.image.view}).`;
-    $("#photo-btn").disabled = false; $("#photo-btn").title = "Show the photo this model was made from";
+    $("#cmp-side-img").src = M.image.file; $("#cmp-over").src = M.image.file; setPhotoPoint(null);
+    $("#photo-btn").disabled = false; $("#photo-btn").title = "Compare the model with the photo it was made from";
   }
   const g = await loadGLB("model.glb");
   scene.add(g.scene);
@@ -469,6 +601,7 @@ async function main() {
     project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
+    screenBox: () => screenBox(), overRect: () => cmp?.rect && { ...cmp.rect },
   };
 }
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
