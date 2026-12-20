@@ -270,7 +270,9 @@ attempts, stop and report exactly which check fails and why.
 
 ### 4. Show
 
-Show the rendered preview image, then a short check summary:
+Show the rendered preview image, then a short check summary. For a closed object (a lid on a
+box), the standard render hides what's inside: also render without the covering part (a copy of
+the script with `del("lid")` in the scratch folder), or show it in Studio with Cut.
 
 | Part | Spec | Measured | Status |
 |---|---|---|---|
@@ -310,7 +312,10 @@ python3 studio/server/studio.py wait <name>      # background; returns when the 
 
 `serve` prints the address (`http://127.0.0.1:8765/`); give it to the person in case the
 browser didn't open. Then tell them in one or two plain sentences what to do: click a part, say
-what you'd like, press Send. Keep a `wait` running whenever Studio is open: the viewer says
+what you'd like, press Send. Mention only what helps with this model: **Try sizes** to see a
+change at once, **Cut** to look inside a closed object (an enclosure, a mug), **Size** to see it
+beside a hand or a phone, **Photo** for a model made from a photo, **Download** for files.
+Keep a `wait` running whenever Studio is open: the viewer says
 "Connected to Claude" while one is running (or ended recently), and "Claude is away" otherwise.
 
 ### 5. Feedback
