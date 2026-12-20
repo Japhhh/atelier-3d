@@ -263,3 +263,5 @@
   .hlabel[hidden] { display: none; }
   /* with Try sizes open the inspector has four rows and can be taller than the window: let it scroll */
   .inspector:has(#live) { grid-template-rows: auto auto minmax(120px, 1fr) auto; overflow-y: auto; }
+  .live-rows td.v { white-space: nowrap; width: 1%; }   /* the stepper and its unit stay on one line; labels wrap */
+  .live-rows td:first-child { padding-right: 8px; }
