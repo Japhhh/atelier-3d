@@ -165,9 +165,17 @@ uncertainty:                 # ± percent, required for every image value
 Spec rules, because `check_spec.py` reads this file and fails on anything it can't check:
 - Keep this flow style: top-level `key: value`, one nested level, single-line `{ ... }` maps.
 - Shapes and their sizes: `disc` (diameter, thickness), `rod` (diameter, length),
-  `box` (width, depth, height). `same_as: <part>` copies another part's sizes.
-- Contacts are `a: <part>.<face>, b: <part>.<face>` or `b: floor`. `top`/`bottom` faces are also
-  checked for height. `overlap: true` allows a deliberate intersection (peg in hole).
+  `box` (width, depth, height), and two hollow shapes, open at the top: `cup` (diameter,
+  height, wall, bottom_thickness; round, like a mug body) and `open_box` (width, depth, height,
+  wall, bottom_thickness; like an enclosure base). `same_as: <part>` copies another part's sizes.
+- Box, cup and open_box sizes are checked per axis: width along x, depth along y, height along
+  z. A box turned on purpose says `rotated: true` (its sizes are then matched in any order);
+  cups and open boxes can't be rotated. Rods and discs may point any way.
+- Contacts are `a: <part>.<face>, b: <part>.<face>` or `b: floor` (a part stands on the floor by
+  its `top` or `bottom`). Faces: `top`, `bottom` and `side` on every shape, plus `inner_bottom`
+  (the top of the floor inside) on a cup or open_box. `top`, `bottom` and `inner_bottom` are
+  also checked for height; `side` is checked by touch only. Any other face is an error.
+  `overlap: true` allows a deliberate intersection (peg in hole).
 - `inset_from_edge` (only under a `disc`) needs `inset_to`: `outer_face` (rim to the part's
   nearest surface) or `center` (rim to its axis). Always state which one.
 - `free_standing: true` on a part allows it to touch nothing.
@@ -187,8 +195,8 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
   from 0 to 1, left below right and top below bottom.
 - Any `image` value needs `scale_from` (a value whose source is `given`, or a quoted reference
   object in the image) and a ± percent in `uncertainty`. `image` must be a file, and `image_kind`/`image_view` one of the listed
-  words. `check_spec.py` reports a bad source or image field as `ERROR spec` (exit 2) before it
-  builds anything.
+  words. `check_spec.py` reports a bad source or image field, or a contact face the part's
+  shape doesn't have, as `ERROR spec` (exit 2) before it builds anything.
 
 Show the spec as a short table (part, sizes, touches, and the source of each size) and get a
 yes before building.
@@ -231,18 +239,25 @@ npx -y -p sculta-3d sculta eval --strict --critique --scene \
 python3 <skill dir>/scripts/check_spec.py models/<name>/spec.yaml
 ```
 
-`<skill dir>` is the folder this SKILL.md is in. `check_spec.py` runs Sculta once and prints
+`<skill dir>` is the folder this SKILL.md is in. `check_spec.py` runs Sculta (twice when there's a cup or open_box) and prints
 `PASS` (exit 0) or `FAIL` (exit 1) with one line per problem. Exit 2 means the spec couldn't be
 read or the script didn't build. The build passes only on `PASS`. The checker requires:
 - Every part watertight and manifold, and built parts matching spec parts one to one.
 - Every part's exported origin inside or on its own bounding box (read from a GLB export),
   and nothing in the export that isn't a part (`inst()` instances).
 - Every part's size, and the overall size, within `tolerance`.
+- Every cup and open_box with its `wall` and `bottom_thickness` within the script's
+  `chord_tolerance` + 0.1 mm, and open at the top. The checker measures them with `section()`
+  lines it adds to a temporary copy of the script (you don't write them); heights where a
+  section isn't one plain ring (an opening through the wall) are skipped and listed in a
+  `note:`, and if no height is usable the check fails rather than passing.
 - Every spec contact flush. Watch for `no contact`: Sculta's lint lists only touching pairs
-  and hairline gaps (`NEAR_GAP`, up to a threshold that grows with the size of the pair: about
-  0.01 mm for two 20 mm parts, 0.2 mm when one is 300 mm), so a floating part only shows up as
-  a missing contact. Top/bottom faces must meet at the same height, insets must match, floor
-  contacts must sit at z = 0.
+  and hairline gaps (`NEAR_GAP`, up to about 0.0003 × the diagonal of the pair's combined
+  bounding box: about 0.015 mm for two 20 mm cubes side by side, 0.12 mm for a 20 mm cube on a
+  300 × 300 plate), so a floating part only shows up as a missing contact. Top, bottom and
+  inner_bottom faces must meet at the same height (inner_bottom is the measured floor top),
+  insets must match, floor contacts must sit at z = 0. `side` contacts are checked by touch
+  only, and the output says so.
 - No intersecting parts unless the contact says `overlap: true`.
 - No part touching nothing, unless it's `free_standing: true`.
 
@@ -353,6 +368,17 @@ to your questions. Then answer in the viewer, not in the terminal, with plain wo
 python3 studio/server/studio.py reply <name> "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm checking first." --option "Yes, all 3" --option "Not now" --about r3-01
 python3 studio/server/studio.py reply <name> "Noted: the seat edge stays square."   # no buttons
 ```
+
+Each comment comes with `picture of their view: models/<name>/feedback/<id>.jpg`, the screen
+as the person saw it with the clicked point marked: look at it before answering.
+
+**Live tries** come from Studio's Try sizes panel, where the person changes a script setting
+and sees the model rebuilt at once (the engine runs in the page; nothing is saved). They print
+`tried live: leg_diameter = 36 (script settings)` and each spec size it changed
+(`which changes leg_1.diameter 28 -> 36`). The record's `edit` is the first of those. Treat the
+try as a proposal like any other: confirm it in plain words, and make the same setting change
+in the script, so the real build matches what they saw. Studio only checked contacts and
+overlaps; run the full step 3 checks as usual.
 
 **Compare comments** come from Studio's Photo button, where the person looks at the model
 beside the photo or with the photo faded over it. They print `comparing with the photo (...)`,

@@ -1,0 +1,32 @@
+name: mug
+title: Coffee mug
+units: mm
+reference: "classic coffee mug; holds about 350 ml (given) when filled to 10 mm below the rim (347 ml built; 391 ml to the brim)"
+overall: { height: 95, width: 117, depth: 82 }
+parts:
+  # body is a cup: check_spec measures its wall and floor with sections; edge_fillet (the rounded rim) isn't checked
+  body:   { shape: cup, diameter: 82, height: 95, wall: 3.5, bottom_thickness: 6, edge_fillet: 1.75 }
+  # handle is a C-shaped tube; checked as its bounding box: width = reach + tube radius,
+  # height = join spacing + tube diameter. Join heights are the centres of its two ends.
+  handle: { shape: box, width: 37, depth: 10, height: 68, tube_diameter: 10, reach: 32, lower_join_height: 22, upper_join_height: 80 }
+contacts:
+  - { a: body.bottom, b: floor }
+  # both ends of the handle run into the middle of the wall (buried 1.75 mm, never reaching the inside)
+  - { a: handle.side, b: body.side, overlap: true }
+tolerance: 1.0   # mm, for size checks
+sources:
+  overall.height: given
+  overall.width: derived
+  overall.depth: given
+  body.diameter: given
+  body.height: given
+  body.wall: given
+  body.bottom_thickness: given
+  body.edge_fillet: assumed
+  handle.width: derived
+  handle.depth: derived
+  handle.height: derived
+  handle.tube_diameter: assumed
+  handle.reach: assumed
+  handle.lower_join_height: assumed
+  handle.upper_join_height: assumed

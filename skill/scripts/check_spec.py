@@ -3,31 +3,41 @@
 
 Usage: check_spec.py models/<name>/spec.yaml [--script path/to/model.sculta]
 
-Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) and checks:
+Runs `sculta eval --json --critique --scene` (exporting a temporary GLB) and checks:
   - every part is watertight and manifold,
   - every exported part's origin is inside or on its own bounding box (use `pivot`), and the
     export holds nothing but parts (inst() instances can't be checked),
   - spec parts and built parts match one to one,
-  - each part's measured size and the overall size are within `tolerance`,
+  - each part's measured size and the overall size are within `tolerance`: box, cup and
+    open_box per axis (width x, depth y, height z) unless the part says `rotated: true`
+    (boxes only); rod and disc in any order,
+  - each cup (diameter, height, wall, bottom_thickness) and open_box (width, depth, height,
+    wall, bottom_thickness) has its wall and floor within the script's chord_tolerance + 0.1 mm
+    and is open at the top, measured with section() lines added to a temporary copy of the
+    script (a second, query-only eval),
   - every spec contact is a flush contact (missing from lint's contact list = a gap),
-    touching on the named faces, at the spec inset,
+    touching on the named faces, at the spec inset; top, bottom and inner_bottom (a hollow
+    part's measured floor top) must meet at the same height, side is checked by touch only,
   - floor contacts sit at z = 0,
   - no parts intersect unless a contact says `overlap: true`,
   - every part touches something unless it is marked `free_standing: true`,
   - every value locked in decisions.json still holds in the spec and script (decisions.py).
 
-Before building it reads the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
+Before building it checks contact faces (top, bottom, side on every shape; inner_bottom on a
+cup or open_box; anything else is exit 2) and the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
 every value needs a source of given, derived, image or assumed; an `image:` spec must have one;
 values read off an image need `scale_from` (a value the user gave, or a reference object in the
 image) and a ± percent in the `uncertainty:` block.
 
-An unknown shape, contact part or inset target is a failure, never a silent pass.
+An unknown shape, contact part, contact face or inset target is a failure, never a silent pass,
+and so is a hollow-part measurement whose Sculta output isn't recognised.
 Not checked: edge fillets and other details that don't change the bounding box.
 Exit codes: 0 pass, 1 check failed, 2 bad spec or Sculta error.
 """
 import argparse
 import json
 import math
+import re
 import struct
 import subprocess
 import sys
@@ -263,25 +273,48 @@ def source_summary(spec):
 
 # --- checks ----------------------------------------------------------------
 
+SHAPE_SIZES = {"disc": ("diameter", "diameter", "thickness"),
+               "rod": ("diameter", "diameter", "length"),
+               "box": ("width", "depth", "height"),
+               "cup": ("diameter", "diameter", "height"),
+               "open_box": ("width", "depth", "height")}
+PER_AXIS = ("box", "cup", "open_box")           # sizes are x, y, z unless the part is rotated
+HOLLOW = {"cup": ("wall", "bottom_thickness"), "open_box": ("wall", "bottom_thickness")}
+FACES = ("top", "bottom", "side")               # every shape; side is checked by touch only
+HOLLOW_FACES = ("inner_bottom",)                # cup and open_box: the top of the floor inside
+
+
+def resolve(name, part, parts, seen=None):
+    """The part with same_as followed (what it adds kept on top), or an error string."""
+    seen = seen or {name}
+    if "same_as" not in part:
+        return part
+    ref = part["same_as"]
+    if ref in seen or ref not in parts:
+        return f"same_as {ref!r} is not a usable spec part"
+    base = resolve(ref, parts[ref] or {}, parts, seen | {ref})
+    if isinstance(base, str):
+        return base
+    return {**base, **{k: v for k, v in part.items() if k != "same_as"}}
+
+
 def expected_size(name, part, parts):
-    """Spec dimensions for a part, as an unordered triple, or an error string."""
-    seen = {name}
-    while "same_as" in part:
-        ref = part["same_as"]
-        if ref in seen or ref not in parts:
-            return f"same_as {ref!r} is not a usable spec part"
-        seen.add(ref)
-        part = parts[ref]
+    """Spec dimensions for a part as (x, y, z sizes, per_axis), or an error string.
+
+    Boxes, cups and open boxes are compared axis by axis (width x, depth y, height z) unless
+    the part says rotated: true; rods and discs (and rotated boxes) as an unordered triple.
+    """
+    part = resolve(name, part, parts)
+    if isinstance(part, str):
+        return part
     shape = part.get("shape")
-    keys = {"disc": ("diameter", "diameter", "thickness"),
-            "rod": ("diameter", "diameter", "length"),
-            "box": ("width", "depth", "height")}.get(shape)
+    keys = SHAPE_SIZES.get(shape)
     if keys is None:
-        return f"can't check size of shape {shape!r} (known: disc, rod, box)"
-    missing = [k for k in keys if k not in part]
+        return f"can't check size of shape {shape!r} (known: {', '.join(SHAPE_SIZES)})"
+    missing = [k for k in keys + HOLLOW.get(shape, ()) if k not in part]
     if missing:
         return f"shape {shape} needs {', '.join(sorted(set(missing)))}"
-    return [float(part[k]) for k in keys]
+    return [float(part[k]) for k in keys], shape in PER_AXIS and part.get("rotated") is not True
 
 
 def resolved_shape(part, parts):
@@ -290,8 +323,198 @@ def resolved_shape(part, parts):
     return part.get("shape")
 
 
-def face_z(built, part, face):
+def known_faces(shape):
+    return FACES + (HOLLOW_FACES if shape in HOLLOW else ())
+
+
+def check_faces(spec):
+    """Problems with contact faces and part flags, found before building, as a list of strings.
+
+    A face must be one the part's shape has: top, bottom and side for every shape, and
+    inner_bottom for cup and open_box. A floor contact stands on a part's top or bottom.
+    """
+    parts = spec.get("parts") or {}
+    errors = []
+    for name, part in parts.items():
+        if not isinstance(part, dict):
+            continue
+        rot = part.get("rotated")
+        if rot is not None and not isinstance(rot, bool):
+            errors.append(f"{name}: rotated must be true or false, not {rot!r}")
+        elif rot and resolved_shape(part, parts) in HOLLOW:
+            errors.append(f"{name}: a {resolved_shape(part, parts)} can't be rotated: its floor and "
+                          "walls are measured along z, open at the top")
+    for c in spec.get("contacts") or []:
+        if not isinstance(c, dict):
+            errors.append(f"contacts: {c!r} must be {{ a: <part>.<face>, b: <part>.<face> }}")
+            continue
+        floor = c.get("b") == "floor"
+        for end in ("a", "b"):
+            if end == "b" and floor:
+                continue
+            part, _, face = str(c.get(end, "")).partition(".")
+            if part not in parts:
+                continue                    # reported after the build as an unknown part
+            shape = resolved_shape(parts[part] or {}, parts)
+            label = f"contact {c.get('a')} on {c.get('b')}"
+            if not face:
+                if not floor:
+                    errors.append(f"{label}: {part} needs a face ({', '.join(known_faces(shape))})")
+            elif floor and face not in ("top", "bottom"):
+                errors.append(f"{label}: a part stands on the floor by its top or bottom, not {face!r}")
+            elif face not in known_faces(shape):
+                errors.append(f"{label}: {part} ({shape}) has no face {face!r}; known: "
+                              f"{', '.join(known_faces(shape))}")
+    return errors
+
+
+def face_z(built, part, face, hollow=None):
+    """Height of a part's face, or None for a face only checked by touch (side)."""
+    if face == "inner_bottom":
+        return (hollow or {}).get(part, {}).get("inner_bottom")
     return {"top": built[part]["bbox_max"][2], "bottom": built[part]["bbox_min"][2]}.get(face)
+
+
+# --- hollow shapes (cup, open_box) -------------------------------------------
+# Sculta prints query results only as text (eval --json's `text` field), e.g.
+#   query: section(body, z=50.000): loops=2 area=857.6171 perim=492.4381 xy=[..]..[..] size=[..]
+# so the checker adds section() lines to a temporary copy of the script and parses them.
+
+SECTION_RE = re.compile(r"^query: section\((\w+), z=(-?[\d.]+)\): loops=(\d+) area=(-?[\d.eE+-]+) "
+                        r"perim=(-?[\d.eE+-]+)")
+FLOOR_STEP = 0.05     # mm between the sections that find a floor's top
+WALL_AT = (0.15, 0.3, 0.45, 0.6, 0.75)   # wall sections, as fractions of the height above the floor
+WALL_MARGIN = 0.1     # mm added to the script's chord_tolerance for wall and floor checks
+
+
+def chord_tolerance(script_text):
+    m = re.search(r"^chord_tolerance\s*=\s*([\d.]+)", script_text, re.M)
+    return float(m.group(1)) if m else 0.2
+
+
+def hollow_queries(spec, built):
+    """{part: {"floor": [z...], "wall": [z...], "rim": z}} for every built cup and open_box."""
+    parts = spec.get("parts") or {}
+    plan = {}
+    for name in sorted(set(parts) & set(built)):
+        part = resolve(name, parts[name] or {}, parts)
+        if isinstance(part, str) or part.get("shape") not in HOLLOW:
+            continue
+        try:
+            bt = float(part["bottom_thickness"])
+        except (KeyError, TypeError, ValueError):
+            continue                        # expected_size reports the missing size
+        lo, hi = built[name]["bbox_min"][2], built[name]["bbox_max"][2]
+        top = min(hi - lo - FLOOR_STEP, 2 * bt + 2)
+        floor = [lo + (k + 0.5) * FLOOR_STEP for k in range(max(1, int(top / FLOOR_STEP)))]
+        wall = [lo + bt + (hi - lo - bt) * f for f in WALL_AT]
+        plan[name] = {"floor": floor, "wall": wall, "rim": hi - FLOOR_STEP / 2}
+    return plan
+
+
+def parse_sections(text):
+    """[(part, z, loops, area, perim)] from Sculta's eval text."""
+    out = []
+    for line in text.splitlines():
+        m = SECTION_RE.match(line.strip())
+        if m:
+            out.append((m.group(1), float(m.group(2)), int(m.group(3)), float(m.group(4)), float(m.group(5))))
+    return out
+
+
+def measure_hollow(spec, built, plan, sections, tol):
+    """Check each hollow part's floor, walls and open top from its sections.
+
+    Returns (fails, notes, {part: {"inner_bottom": z}}). The floor's top is the first section
+    with a hole in it (loops 2 or more). A wall's thickness is 2 * area / perimeter of a
+    section that is one plain ring (loops 2): exact for an even wall of any outline, and for
+    faceted circles it gives the facets' own thickness.
+    """
+    parts = spec.get("parts") or {}
+    fails, notes, hollow = [], [], {}
+    by_part = {}
+    for p, z, loops, area, perim in sections:
+        by_part.setdefault(p, []).append((z, loops, area, perim))
+    for name, q in sorted(plan.items()):
+        part = resolve(name, parts[name], parts)
+        want_bt, want_wall = float(part["bottom_thickness"]), float(part["wall"])
+        got = by_part.get(name, [])
+        want_n = len(q["floor"]) + len(q["wall"]) + 1
+        if len(got) != want_n:
+            fails.append(f"{name}: can't check wall or bottom_thickness: Sculta gave {len(got)} of "
+                         f"{want_n} section results in a form the checker knows (expected lines like "
+                         "'query: section(part, z=..): loops=.. area=.. perim=..'); check by hand "
+                         "with section() and update check_spec.py")
+            continue
+        got.sort()
+        at = {round(z, 4): (loops, area, perim) for z, loops, area, perim in got}
+        sec = lambda z: at.get(round(z, 4)) or min(got, key=lambda g: abs(g[0] - z))[1:]
+        lo = built[name]["bbox_min"][2]
+        prev, floor_top = None, None
+        for z in q["floor"]:
+            loops = sec(z)[0]
+            if loops >= 2:
+                floor_top = (z + prev) / 2 if prev is not None else lo
+                break
+            prev = z
+        if floor_top is None:
+            fails.append(f"{name}: bottom_thickness more than {q['floor'][-1] - lo:.2f} vs spec "
+                         f"{want_bt:g} (no hole inside it that low: floor too thick, or not hollow)")
+        else:
+            hollow[name] = {"inner_bottom": floor_top}
+            bt = floor_top - lo
+            if abs(bt - want_bt) > tol:
+                fails.append(f"{name}: bottom_thickness (floor) {bt:.2f} vs spec {want_bt:g} "
+                             f"(off {bt - want_bt:+.2f} mm)")
+        walls, skipped = [], []
+        for z in q["wall"]:
+            loops, area, perim = sec(z)
+            if loops == 2 and perim > 0:
+                walls.append((z, 2 * area / perim))
+            else:
+                skipped.append(f"z {z:.1f} ({loops} loop{'' if loops == 1 else 's'})")
+        if not walls:
+            fails.append(f"{name}: can't check wall: no section between floor and rim is one plain "
+                         f"ring ({', '.join(skipped)}); check it by hand with section()")
+        for z, w in walls:
+            if abs(w - want_wall) > tol:
+                fails.append(f"{name}: wall {w:.2f} at z {z:.1f} vs spec {want_wall:g} "
+                             f"(off {w - want_wall:+.2f} mm)")
+        if sec(q["rim"])[0] < 2:
+            fails.append(f"{name}: not open at the top (the section just under its top has no hole)")
+        if walls:
+            lo_w, hi_w = f"{min(w for _, w in walls):.2f}", f"{max(w for _, w in walls):.2f}"
+            note = (f"{name}: wall {lo_w if lo_w == hi_w else lo_w + '-' + hi_w} "
+                    f"measured at {len(walls)} heights")
+            if skipped:
+                note += f" (skipped {', '.join(skipped)}: not a plain ring)"
+            if floor_top is not None:
+                note += f", bottom_thickness {floor_top - lo:.2f}"
+            notes.append(note + f"; tolerance {tol:g} mm")
+    return fails, notes, hollow
+
+
+def run_hollow(spec, built, script):
+    """Measure cups and open boxes with a temporary copy of the script. (fails, notes, hollow)."""
+    plan = hollow_queries(spec, built)
+    if not plan:
+        return [], [], {}
+    if script is None:
+        return [f"{n}: can't check wall or bottom_thickness without the script" for n in plan], [], {}
+    text = Path(script).read_text()
+    lines = [f"_atelier_q{i} = section({name}, {z:.4f})"
+             for i, (name, z) in enumerate((n, z) for n, q in plan.items()
+                                            for z in q["floor"] + q["wall"] + [q["rim"]])]
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / Path(script).name
+        copy.write_text(text + "\n\n# check_spec.py: hollow-shape sections\n" + "\n".join(lines) + "\n")
+        proc = subprocess.run([*SCULTA, "eval", "--json", str(copy)], capture_output=True, text=True)
+    try:
+        out = json.loads(proc.stdout).get("text", "")
+    except (json.JSONDecodeError, AttributeError):
+        out = ""
+    tol = chord_tolerance(text) + WALL_MARGIN
+    return measure_hollow(spec, built, plan, parse_sections(out), tol)
 
 
 def glb_origins(path, unit_per_m):
@@ -340,8 +563,11 @@ def check_origins(built, origins):
     return fails
 
 
-def check(spec, result, origins=None):
+def check(spec, result, origins=None, script=None, notes=None):
+    """Every failed check as a list of strings. script (the .sculta file) is needed to measure
+    cups and open boxes; notes, if given, collects lines worth showing on a pass too."""
     fails = []
+    notes = [] if notes is None else notes
     tol = float(spec.get("tolerance", 1.0))
     spec_parts = spec.get("parts") or {}
     built = result["parts"]
@@ -367,10 +593,24 @@ def check(spec, result, origins=None):
         if isinstance(want, str):
             fails.append(f"{name}: {want}")
             continue
+        want, per_axis = want
         got = built[name]["size"]
-        for w, g in zip(sorted(want), sorted(got)):
-            if abs(w - g) > tol:
-                fails.append(f"{name}: size {g:g} vs spec {w:g} (off {g - w:+g} mm)")
+        if per_axis:
+            keys = SHAPE_SIZES[resolved_shape(spec_parts[name], spec_parts)]
+            for key, axis, w, g in zip(keys, "xyz", want, got):
+                if abs(w - g) > tol:
+                    fails.append(f"{name}: {key} ({axis}) {g:g} vs spec {w:g} (off {g - w:+g} mm)"
+                                 + ("; if it's turned on purpose, add rotated: true"
+                                    if all(abs(x - y) <= tol for x, y in zip(sorted(want), sorted(got)))
+                                    else ""))
+        else:
+            for w, g in zip(sorted(want), sorted(got)):
+                if abs(w - g) > tol:
+                    fails.append(f"{name}: size {g:g} vs spec {w:g} (off {g - w:+g} mm)")
+
+    hollow_fails, hollow_notes, hollow = run_hollow(spec, built, script)
+    fails += hollow_fails
+    notes += hollow_notes
 
     overall = spec.get("overall") or {}
     if built and overall:
@@ -412,9 +652,18 @@ def check(spec, result, origins=None):
                          f"spec wants {want_kind}")
         else:
             touched |= {a, b}
-        za, zb = face_z(built, a, a_face), face_z(built, b, b_face)
+        za, zb = face_z(built, a, a_face, hollow), face_z(built, b, b_face, hollow)
+        if "side" in (a_face, b_face):
+            notes.append(f"{label}: checked by touch only, not by height (a side face)")
+        elif "inner_bottom" in (a_face, b_face) and None in (za, zb):
+            fails.append(f"{label}: can't check its height: the floor of "
+                         f"{a if a_face == 'inner_bottom' else b} wasn't measured")
+        elif a_face not in FACES + HOLLOW_FACES or b_face not in FACES + HOLLOW_FACES:
+            fails.append(f"{label}: unknown face (known: {', '.join(FACES + HOLLOW_FACES)})")
         if not c.get("overlap") and za is not None and zb is not None and abs(za - zb) > FLUSH:
-            fails.append(f"{label}: {a}.{a_face} at z {za:g} but {b}.{b_face} at z {zb:g}")
+            fails.append(f"{label}: {a}.{a_face} at z {za:.4g} but {b}.{b_face} at z {zb:.4g}"
+                         + (" (it floats above the floor inside)" if "inner_bottom" in (a_face, b_face)
+                            and za > zb else ""))
         if "inset_from_edge" in c:
             fails += check_inset(c, label, a, b, built, spec_parts, tol)
 
@@ -456,7 +705,7 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"ERROR spec: {e}")
         return 2
-    problems = check_sources(spec, args.spec.parent) + check_groups(spec)
+    problems = check_sources(spec, args.spec.parent) + check_groups(spec) + check_faces(spec)
     if problems:
         for problem in problems:
             print(f"ERROR spec: {problem}")
@@ -479,7 +728,8 @@ def main(argv=None):
                   f"{result.get('error') or proc.stderr.strip() or proc.stdout.strip() or 'no GLB written'}")
             return 2
         origins = glb_origins(glb, UNIT_PER_M[unit])
-    fails = check(spec, result, origins)
+    notes = []
+    fails = check(spec, result, origins, script, notes)
     from decisions import broken            # agreed values must still hold (decisions.json)
     fails += broken(args.spec)
     if proc.returncode:
@@ -487,6 +737,8 @@ def main(argv=None):
     print(f"{'PASS' if not fails else 'FAIL'} {spec.get('name')}: {len(result['parts'])} parts")
     for f in fails:
         print(f"  - {f}")
+    for note in notes:
+        print(f"  note: {note}")
     if source_summary(spec):
         print(f"  {source_summary(spec)}")
     for line in (result.get("lint") or {}).get("text", "").splitlines():

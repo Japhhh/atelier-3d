@@ -1,0 +1,52 @@
+units("mm")
+pivot("base")  # each part's origin at its bottom centre; its real position goes in Location
+
+# Parameters (names match spec.yaml: <part>_<property>)
+overall_width = 100           # outside, along X (the long sides)
+overall_depth = 60            # outside, along Y (the short sides are at -X and +X)
+overall_height = 35           # outside, base + lid
+base_wall = 2
+base_bottom_thickness = 2
+base_opening_width = 9        # USB-C opening in the +X short side, a rounded slot
+base_opening_height = 3.5
+lid_thickness = 3
+lid_hole_diameter = 3.2       # screw clearance (M3) over each post
+post_1_diameter = 6
+post_1_hole_diameter = 2.5    # pilot hole for an M3 self-tapping screw
+post_1_hole_depth = 10
+chord_tolerance = 0.2         # max gap between a true circle and its facets
+
+# Fewest segments within chord_tolerance, rounded up to a multiple of 4 so bounding boxes stay exact
+def _segs(r) = -(-(pi / acos(1 - chord_tolerance / r)) // 4) * 4
+
+# Derived placement
+base_height = overall_height - lid_thickness          # the lid sits on the wall tops
+_inner_w = overall_width - 2 * base_wall
+_inner_d = overall_depth - 2 * base_wall
+_floor_top = base_bottom_thickness
+post_1_length = base_height - _floor_top              # floor to the lid's underside
+_post_r = post_1_diameter / 2
+_post_x = _inner_w / 2 - _post_r                      # each post touches both walls of its corner
+_post_y = _inner_d / 2 - _post_r
+base_opening_centre_height = base_height / 2          # centred on the short side
+_slot_r = base_opening_height / 2
+_slot_straight = base_opening_width - base_opening_height
+_wall_x = overall_width / 2 - base_wall / 2           # middle of the +X wall
+
+# Base: an open box with a rounded slot through the +X wall
+_cavity = box(_inner_w, _inner_d, base_height, z0=_floor_top)
+_slot = union([box(base_wall * 3, _slot_straight, base_opening_height, at=(_wall_x, 0, base_opening_centre_height)),
+  cyl(_slot_r, base_wall * 3, segs=_segs(_slot_r), axis=x, at=(_wall_x, _slot_straight / 2, base_opening_centre_height)),
+  cyl(_slot_r, base_wall * 3, segs=_segs(_slot_r), axis=x, at=(_wall_x, -_slot_straight / 2, base_opening_centre_height))])
+base = box(overall_width, overall_depth, base_height, z0=0) | cut(_cavity) | cut(_slot) | mat("base", color=(0.30, 0.32, 0.36))
+
+# Lid: a plate on the wall tops, with a screw hole over each post
+_lid_holes = [cyl(lid_hole_diameter / 2, lid_thickness * 3, segs=_segs(lid_hole_diameter / 2), at=(sx * _post_x, sy * _post_y, 0), z0=base_height - lid_thickness) for (sx, sy) in [(1, 1), (-1, 1), (-1, -1), (1, -1)]]
+lid = box(overall_width, overall_depth, lid_thickness, z0=base_height) | cut(union(_lid_holes)) | mat("lid", color=(0.62, 0.65, 0.70))
+
+# Posts: from the floor's top to the lid's underside, one in each inside corner, pilot hole from the top
+def _post(sx, sy) = cyl(_post_r, post_1_length, segs=_segs(_post_r), at=(sx * _post_x, sy * _post_y, 0), z0=_floor_top) | cut(cyl(post_1_hole_diameter / 2, post_1_hole_depth + 1, segs=_segs(post_1_hole_diameter / 2), at=(sx * _post_x, sy * _post_y, 0), z0=base_height - post_1_hole_depth))
+post_1 = _post(1, 1) | mat("post_1", color=(0.85, 0.55, 0.20))
+post_2 = _post(-1, 1) | mat("post_2", color=(0.80, 0.50, 0.18))
+post_3 = _post(-1, -1) | mat("post_3", color=(0.90, 0.60, 0.22))
+post_4 = _post(1, -1) | mat("post_4", color=(0.75, 0.47, 0.16))

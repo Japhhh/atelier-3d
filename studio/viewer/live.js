@@ -28,9 +28,10 @@ export function override(src, params) {
 const partName = (n) => n.replace(/_(\d+)$/, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 // Sizes a spec part promises, read off a measured box like check_spec.py does: rods and discs
-// have two equal sides (the diameter), boxes go width, depth, height along x, y, z.
+// have two equal sides (the diameter); boxes, open boxes and cups stand upright: x, y, z.
 export function measuredSizes(shape, size) {
-  if (shape === "box") return { width: size[0], depth: size[1], height: size[2] };
+  if (shape === "box" || shape === "open_box") return { width: size[0], depth: size[1], height: size[2] };
+  if (shape === "cup") return { diameter: (size[0] + size[1]) / 2, height: size[2] };
   if (shape !== "rod" && shape !== "disc") return {};
   const pairs = [[0, 1, 2], [0, 2, 1], [1, 2, 0]].map(([i, j, k]) => ({ d: (size[i] + size[j]) / 2, other: size[k], gap: Math.abs(size[i] - size[j]) }));
   const best = pairs.sort((a, b) => a.gap - b.gap)[0];

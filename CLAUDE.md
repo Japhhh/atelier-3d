@@ -64,9 +64,16 @@ Known Sculta facts that matter here:
 - `.step` gives true analytic surfaces for primitives (opens as solids in CAD), with no history.
 - Contact checks: `clearance(a, b)`, `section(part, z)`, and lint's contact graph
   (`CONTACT`, `NEAR_GAP`, `INTERSECTING`). `NEAR_GAP` covers hairline gaps only, up to a
-  threshold that grows with the pair's size (about 0.01 mm for two 20 mm parts, 0.2 mm when
-  one is 300 mm). Larger gaps and isolated parts are simply absent from the graph (`DISJOINT`
-  is never reported), so check for missing pairs.
+  threshold of about 0.0003 × the diagonal of the pair's combined bounding box (about
+  0.015 mm for two 20 mm cubes side by side, 0.12 mm for a 20 mm cube on a 300 × 300 plate).
+  Larger gaps and isolated parts are simply absent from the graph (`DISJOINT` is never
+  reported), so check for missing pairs.
+- Query results (`clearance`, `section`, `features`) appear only as `query:` lines in
+  `eval --json`'s `text` field. check_spec adds `section()` lines to a temporary copy of the
+  script to measure `cup`/`open_box` walls and floors.
+- `at=` places a primitive's centre; use `z0=` for its bottom.
+- A through-hole shows as `genus` in `eval --json` (a mug or open box is 0, a ring or a plate
+  with one hole 1): check genus when a part should, or shouldn't, have a hole through it.
 - Default unit is metres; `units("mm")` is required.
 - Origins: without `pivot("base")` (or `| pivot(...)` per part) exported origins aren't on the
   parts (usually at the world origin). Only Sculta's `.glb` and `.blend` carry origins; `.obj`

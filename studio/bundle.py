@@ -89,7 +89,7 @@ def run_check(spec, script, glb_out):
         if not result.get("parts") or not glb.exists():
             return None, (result.get("error") or proc.stderr.strip() or proc.stdout.strip() or "no GLB written")
         origins = cs.glb_origins(glb, cs.UNIT_PER_M[spec.get("units", "mm")])
-        problems = cs.check(spec, result, origins)
+        problems = cs.check(spec, result, origins, script)
         if proc.returncode:
             problems.insert(0, f"sculta eval exit {proc.returncode} (3 = strict manifold check failed)")
         shutil.copy(glb, glb_out)
@@ -101,7 +101,7 @@ def run_check(spec, script, glb_out):
 def bundle(spec_path, out=None):
     spec_path = Path(spec_path)
     spec = cs.load_spec(spec_path)
-    problems = cs.check_sources(spec, spec_path.parent) + cs.check_groups(spec)
+    problems = cs.check_sources(spec, spec_path.parent) + cs.check_groups(spec) + cs.check_faces(spec)
     if problems:
         raise ValueError("; ".join(problems))
     name = spec.get("name")
