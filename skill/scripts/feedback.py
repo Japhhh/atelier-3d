@@ -181,6 +181,17 @@ def next_id(folder, round_no):
     return f"r{round_no}-{n:02d}"
 
 
+def save_record(folder, rec):
+    """Write a checked record to <folder>/feedback/r<round>-NN.json; returns (id, path).
+    Callers that save from several threads must hold one lock around this."""
+    out_dir = Path(folder) / "feedback"
+    out_dir.mkdir(exist_ok=True)
+    rec = {**rec, "id": next_id(out_dir, rec["round"])}
+    out = out_dir / f"{rec['id']}.json"
+    out.write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    return rec["id"], out
+
+
 def _context(spec_path):
     spec = load_spec(spec_path)
     folder = Path(spec_path).parent
@@ -234,11 +245,7 @@ def main(argv=None):
             status = 2
             continue
         if args.command == "save":
-            out_dir = folder / "feedback"
-            out_dir.mkdir(exist_ok=True)
-            rec = {**rec, "id": next_id(out_dir, rec["round"])}
-            out = out_dir / f"{rec['id']}.json"
-            out.write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+            _, out = save_record(folder, rec)
             print(f"SAVED {out}")
         else:
             print(f"OK {label}")

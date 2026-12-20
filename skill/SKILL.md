@@ -276,6 +276,20 @@ at both images yourself first. The photo has perspective and the render doesn't,
 proportions and parts, not outlines. Name each difference you see in one line (handle sits
 higher in the photo), and fix it or ask about it, before handing over.
 
+**In Atelier Studio** (the 3D viewer where the person clicks parts and comments): when you are
+working in the Atelier project (it has `studio/server/studio.py`), offer Studio once the check
+passes, and use it if the person agrees. Start it in the background, then start listening:
+
+```bash
+python3 studio/server/studio.py serve <name>     # background; builds, checks, opens the browser
+python3 studio/server/studio.py wait <name>      # background; returns when the person sends something
+```
+
+`serve` prints the address (`http://127.0.0.1:8765/`); give it to the person in case the
+browser didn't open. Then tell them in one or two plain sentences what to do: click a part, say
+what you'd like, press Send. Keep a `wait` running whenever Studio is open: the viewer says
+"Connected to Claude" while one is running (or ended recently), and "Claude is away" otherwise.
+
 ### 5. Feedback
 
 Turn every comment into explicit addressed edits, and confirm them before rebuilding:
@@ -309,6 +323,46 @@ editing:
 A record's `edit` is a proposal: confirm it like any other edit. When talking to the person, use
 plain words: "Leg 2", "Diameter 28 mm", "agreed". Don't show them `leg_2.diameter` or record
 fields. Records are committed with each accepted round; pictures in `feedback/` are not.
+
+#### Feedback through Studio
+
+`wait` exits as soon as something arrives and prints it:
+
+```
+NEW 1 from Studio (stool)
+[r3-01] change on leg_1 (picked the group legs) · build 287cfa20b297 round 3
+  edit: leg_1.diameter 28 -> 32
+  text: 'The legs look a bit thin'
+  WARN agreed: leg_1.diameter = 28 is locked in decisions.json; ask before changing it
+  record: models/stool/feedback/r3-01.json
+```
+
+Studio has already checked the record with `feedback.py` and saved it in `feedback/`; the
+`WARN` lines are the ones listed below. `[answer to c4] 'Yes'` lines are the person's answers
+to your questions. Then answer in the viewer, not in the terminal, with plain words only:
+
+```bash
+python3 studio/server/studio.py reply <name> "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm checking first." --option "Yes, all 3" --option "Not now" --about r3-01
+python3 studio/server/studio.py reply <name> "Noted: the seat edge stays square."   # no buttons
+```
+
+`--ask` gives Yes / Not now; `--option` sets the buttons (the first is the main one, at most
+three, short). Every proposed edit needs a question with buttons; change nothing until the
+answer is yes. On yes: edit the script (and spec), then rebuild through Studio, which runs the
+step 3 checks and reloads every open viewer with the previous version shown in blue:
+
+```bash
+python3 studio/server/studio.py rebuild <name>   # exit 1: the check failed, fix it before replying
+```
+
+Reply with what changed and the check result ("Done. Legs are now 32 mm. Checked: everything
+still touches, nothing floats."), then run `wait` again. On "Not now", say nothing changed and
+wait again. If several things arrive at once, answer each; group related edits into one
+question. `status <name>` shows whether the server runs and which questions are open.
+
+The conversation is kept in `exports/<name>/session/` and comments in `feedback/`, so nothing is
+lost if you or the server stop: a later `wait` picks up whatever the person sent meanwhile.
+Comments sent while Studio wasn't running wait in the browser and arrive when it is.
 
 ### 6. Decisions
 

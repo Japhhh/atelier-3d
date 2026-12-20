@@ -45,7 +45,11 @@ mkdir -p exports/<model>                         # Sculta doesn't create output 
 npx -y -p sculta-3d sculta eval --strict --critique --scene \
     --out exports/<model>/<model>.glb --render exports/<model>/<model>.png models/<model>/<model>.sculta
 python3 skill/scripts/check_spec.py models/<model>/spec.yaml   # build check (SKILL.md step 3)
-python3 studio/bundle.py models/<model>/spec.yaml --serve      # open the model in Atelier Studio
+python3 studio/bundle.py models/<model>/spec.yaml --serve      # preview in Atelier Studio (read-only)
+python3 studio/server/studio.py serve <model>                    # Studio with feedback (background)
+python3 studio/server/studio.py wait <model>                     # block until the person sends something
+python3 studio/server/studio.py reply <model> "..." [--ask]      # answer in the viewer
+python3 studio/server/studio.py rebuild <model>                  # rebuild + check; viewers reload
 ```
 
 The commands and output formats in `skill/SKILL.md` were checked against sculta 0.4.7 on
@@ -89,9 +93,11 @@ studio/           Atelier Studio, the 3D feedback viewer
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
                   previous build, for Before) to exports/<model>/studio/; --serve opens it
-  tests/          viewer.e2e.mjs, the headless-Chrome test run by tests/test_studio.py
+  tests/          viewer.e2e.mjs and loop.e2e.mjs, headless-Chrome tests run by
+                  tests/test_studio.py and tests/test_server.py
                   (cd studio && npm install once; skipped without node/Chrome)
-  server/         local server relaying feedback to Claude (milestone M3, to be written)
+  server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); the
+                  conversation is kept in exports/<model>/session/ by session.py
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,
                   reference/ (images the model was made from)
 exports/          generated files, git-ignored
@@ -116,8 +122,9 @@ To use the skill in Claude Code while developing, symlink it once:
 4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
    rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous
    version, section plane, reference objects for scale.
-5. **Closed loop.** Local server (Lavish-style) so "Send" delivers feedback straight to Claude and
-   the viewer reloads after the rebuild.
+5. **Closed loop** (server built: `studio/server/`). "Send" delivers feedback straight to Claude
+   (`wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
+   reloads after the rebuild with the previous version shown (`rebuild`).
 
 Success measures per model: rounds to accept (target 2–3), floating/overlapping parts that reach
 the person (0), regressions of accepted decisions (0), key-dimension error (within 1 mm).

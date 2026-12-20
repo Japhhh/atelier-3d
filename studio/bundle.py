@@ -14,7 +14,8 @@ Writes DIR (default exports/<name>/studio/):
 
 It runs the same checks as check_spec.py and records the result (the viewer shows it in the
 title bar); a failing check still writes the bundle, so the problem can be looked at.
---serve then serves DIR on 127.0.0.1 (read-only until the Studio server, milestone M3, exists).
+--serve then serves DIR on 127.0.0.1, read-only. To send feedback to Claude, use the Studio
+server instead: python3 studio/server/studio.py serve <name>.
 Exit codes: 0 bundle written and the check passed, 1 written but the check failed, 2 error.
 """
 import argparse
@@ -133,7 +134,7 @@ def bundle(spec_path, out=None):
 
 
 class ViewerHandler(http.server.SimpleHTTPRequestHandler):
-    def do_POST(self):            # the Studio server (M3) will accept feedback here
+    def do_POST(self):            # feedback goes through studio/server/studio.py, not this preview
         self.send_response(503)
         self.send_header("Content-Type", "application/json")
         self.end_headers()

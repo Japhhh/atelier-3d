@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Atelier Studio server (milestone M3): the person's comments reach Claude, and Claude's
+answers reach the person, without leaving the viewer.
+
+Usage (<model> is a model name under models/, or the path to its spec.yaml):
+  studio.py serve   <model> [--port N] [--no-open]   bundle the model, serve Studio, open it
+  studio.py wait    <model> [--timeout S] [--json]   block until the person sends something
+  studio.py reply   <model> "text" [--ask] [--option LABEL ...] [--about ID]
+  studio.py rebuild <model>                          rebuild the bundle; open viewers reload
+  studio.py status  <model>
+
+Claude runs `serve` once, then `wait` in the background. `wait` prints what arrived (comments,
+size changes, agreed sizes, and answers to Claude's questions) and exits; Claude handles it,
+answers with `reply` (with --ask to show Yes / Not now buttons, or --option for each button),
+and runs `wait` again. Nothing is edited until the person answers yes.
+
+Exit codes: wait 0 something arrived, 3 timed out, 2 error (another wait is running).
+            rebuild 0 check passed, 1 check failed, 2 error. Others 0 ok, 2 error.
+
+Safety: listens on 127.0.0.1 only and refuses other Host or Origin headers; serves only the
+bundle folder; writes only into models/<model>/feedback/ and exports/<model>/session/.
+Everything said is kept in exports/<model>/session/events.jsonl (see session.py).
+"""
+import argparse
+import fcntl
+import http.server
+import json
+import os
+import signal
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+import bundle  # noqa: E402
+import session  # noqa: E402
+from check_spec import load_spec  # noqa: E402
+from feedback import build_id, check_record, save_record  # noqa: E402
+
+MAX_BODY = 1 << 20
+POLL_SECONDS = 25
+DEFAULT_OPTIONS = ["Yes", "Not now"]
+
+
+# ---------- models ----------
+class Model:
+    """Where one model's files are. root is the project folder (tests use a temporary one)."""
+
+    def __init__(self, arg):
+        p = Path(arg)
+        spec = p if p.suffix in (".yaml", ".yml") else ROOT / "models" / str(arg) / "spec.yaml"
+        if not spec.is_file():
+            raise ValueError(f"no spec at {spec}")
+        self.spec = spec.resolve()
+        self.dir = self.spec.parent
+        self.root = self.dir.parent.parent
+        self.name = load_spec(self.spec).get("name") or self.dir.name
+        self.bundle_dir = self.root / "exports" / self.name / "studio"
+
+    def context(self):
+        """(spec, current build id, locked values), read fresh: Claude edits these between requests."""
+        spec = load_spec(self.spec)
+        script = self.dir / f"{self.name}.sculta"
+        dec = self.dir / "decisions.json"
+        locked = json.loads(dec.read_text()).get("locked", {}) if dec.exists() else {}
+        return spec, (build_id(script) if script.exists() else None), locked
+
+    def stamp(self):
+        try:
+            return str((self.bundle_dir / "model.json").stat().st_mtime_ns)
+        except OSError:
+            return ""
+
+
+def do_bundle(model):
+    out, data = bundle.bundle(model.spec, model.bundle_dir)
+    return out, data
+
+
+# ---------- HTTP ----------
+class Handler(http.server.SimpleHTTPRequestHandler):
+    server_version = "AtelierStudio/1"
+
+    def __init__(self, request, client_address, server):
+        super().__init__(request, client_address, server, directory=str(server.model.bundle_dir))
+
+    def log_message(self, *args):
+        pass
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def _allowed(self):
+        port = self.server.server_address[1]
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host") not in hosts:
+            return False
+        origin = self.headers.get("Origin")
+        return origin is None or origin in {f"http://{h}" for h in hosts}
+
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._allowed():
+            return self._json(403, {"error": "Studio only answers this computer"})
+        url = urlparse(self.path)
+        if url.path == "/api/session":
+            q = parse_qs(url.query)
+            try:
+                since = int(q.get("since", ["0"])[0])
+            except ValueError:
+                since = 0
+            return self._json(200, self.server.poll(since, q.get("stamp", [""])[0], q.get("wait", ["0"])[0] == "1"))
+        if url.path.startswith("/api/"):
+            return self._json(404, {"error": "unknown"})
+        if Path(url.path).name.startswith("."):
+            return self._json(404, {"error": "unknown"})
+        return super().do_GET()
+
+    def do_HEAD(self):
+        if not self._allowed():
+            return self._json(403, {"error": "Studio only answers this computer"})
+        return super().do_HEAD()
+
+    def do_POST(self):
+        if not self._allowed():
+            return self._json(403, {"error": "Studio only answers this computer"})
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._json(415, {"error": "send JSON"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 < length <= MAX_BODY:
+            return self._json(413, {"error": "too large or empty"})
+        try:
+            body = json.loads(self.rfile.read(length))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return self._json(400, {"error": "not JSON"})
+        route = urlparse(self.path).path
+        if route == "/api/feedback":
+            return self._json(*self.server.feedback(body))
+        if route == "/api/answer":
+            return self._json(*self.server.answer(body))
+        return self._json(404, {"error": "unknown"})
+
+
+class StudioServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, model, port=0):
+        self.model = model
+        self.lock = threading.Lock()
+        super().__init__(("127.0.0.1", port), Handler)
+
+    def handle_error(self, request, client_address):
+        # a page that reloads or closes drops its waiting poll: not an error worth printing
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)
+
+    def poll(self, since, stamp, wait):
+        """Events after `since`; with wait, hold the request until there are some, the
+        bundle changes, or POLL_SECONDS pass."""
+        m = self.model
+        end = time.time() + (POLL_SECONDS if wait else 0)
+        first = None
+        while True:
+            events = session.read(m.name, since, m.root)
+            current = m.stamp()
+            seen = (session.claude_state(m.name, m.root), session.cursor(m.name, m.root))
+            first = first or seen
+            if events or (stamp and current != stamp) or seen != first or time.time() >= end:
+                break
+            time.sleep(0.25)
+        return {"events": events, "stamp": current, "claude": seen[0], "delivered": seen[1]}
+
+    def feedback(self, rec):
+        m = self.model
+        spec, current, locked = m.context()
+        errors, warnings = check_record(rec, spec, current, locked)
+        if errors:
+            return 400, {"error": "This comment doesn't match the model as it is now.", "errors": errors}
+        with self.lock:
+            rid, path = save_record(m.dir, rec)
+            event = session.append(m.name, {"who": "person", "type": "feedback", "id": rid,
+                                             "file": str(path.relative_to(m.root)), "record": {**rec, "id": rid},
+                                             "warnings": warnings}, m.root)
+        return 200, {"id": rid, "seq": event["seq"], "warnings": warnings}
+
+    def answer(self, body):
+        m = self.model
+        if not isinstance(body, dict):
+            return 400, {"error": "not an answer"}
+        to, choice = body.get("to"), body.get("choice")
+        with self.lock:
+            events = session.read(m.name, 0, m.root)
+            reply = session.replies(events).get(to)
+            if not reply or not reply.get("options"):
+                return 400, {"error": "That question isn't open."}
+            if choice not in reply["options"]:
+                return 400, {"error": "That isn't one of the answers."}
+            if to in session.answered(events):
+                return 409, {"error": "Already answered."}
+            event = session.append(m.name, {"who": "person", "type": "answer", "to": to, "choice": choice}, m.root)
+        return 200, {"seq": event["seq"]}
+
+
+def serve(model, port=8765, open_browser=True, ready=None, build=True):
+    """Bundle (unless build is False), then serve until interrupted.
+    ready(server) is called once it listens (tests use it to learn the port)."""
+    if build:
+        _, data = do_bundle(model)
+        check = data["check"]
+        print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, round {data['round']}")
+        for p in check["problems"]:
+            print(f"  - {p}")
+    httpd = None
+    for p in ([port + i for i in range(20)] if port else [0]):
+        try:
+            httpd = StudioServer(model, p)
+            break
+        except OSError:
+            continue
+    if httpd is None:
+        raise OSError(f"no free port from {port}")
+    real = httpd.server_address[1]
+    info = session.folder(model.name, model.root) / "server.json"
+    info.write_text(json.dumps({"port": real, "pid": os.getpid()}))
+    url = f"http://127.0.0.1:{real}/"
+    print(f"Studio for {model.name}: {url}  (Ctrl+C to stop)", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    if ready:
+        ready(httpd)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+        try:
+            if json.loads(info.read_text()).get("pid") == os.getpid():
+                info.unlink()
+        except (OSError, ValueError):
+            pass
+
+
+# ---------- Claude's side ----------
+def _fmt_point(p):
+    return "(" + ", ".join(f"{v:g}" for v in p) + ") mm" if p else ""
+
+
+def describe(event, replies):
+    """One event as Claude should read it: precise names and numbers."""
+    if event.get("type") == "answer":
+        q = replies.get(event["to"], {})
+        return [f"[answer to {event['to']}] {event['choice']!r}",
+                f"  your question: {q.get('text', '?')!r}"]
+    if event.get("type") != "feedback":
+        return []
+    r = event.get("record", {})
+    where = r.get("part") or "?"
+    if r.get("group"):
+        where += f" (picked the group {r['group']})"
+    head = f"[{event['id']}] {r.get('kind')} on {where}"
+    if r.get("face"):
+        head += f", {r['face']} at {_fmt_point(r.get('point_mm'))}"
+    lines = [head + f" · build {r.get('build')} round {r.get('round')}"]
+    if r.get("edit"):
+        e = r["edit"]
+        lines.append(f"  edit: {e.get('param')} {e.get('from')} -> {e.get('to')}")
+    if r.get("measure"):
+        mm = r["measure"]
+        lines.append(f"  measured {mm.get('distance_mm')} mm from {_fmt_point(mm.get('a_mm'))} to {_fmt_point(mm.get('b_mm'))}")
+    if (r.get("text") or "").strip():
+        lines.append(f"  text: {r['text'].strip()!r}")
+    lines += [f"  WARN {w}" for w in event.get("warnings", [])]
+    lines.append(f"  record: {event.get('file')}")
+    return lines
+
+
+def wait(model, timeout=None, as_json=False, out=sys.stdout):
+    name, root = model.name, model.root
+    lock_path = session.folder(name, root) / "waiting"
+    lock = open(lock_path, "a+")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"ERROR another wait is already running (pid {session.waiting_pid(name, root)})", file=out)
+        lock.close()
+        return 2
+    lock.seek(0)
+    lock.truncate()
+    lock.write(str(os.getpid()))
+    lock.flush()
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    old = signal.signal(signal.SIGTERM, stop) if threading.current_thread() is threading.main_thread() else None
+    try:
+        end = time.time() + timeout if timeout else None
+        while True:
+            since = session.cursor(name, root)
+            events = session.read(name, since, root)
+            mine = [e for e in events if e.get("who") == "person"]
+            if mine:
+                break
+            if events:                         # only Claude's or Studio's own lines: skip past them
+                session.set_cursor(name, events[-1]["seq"], root)
+            if end and time.time() >= end:
+                print("TIMEOUT nothing new from Studio; run wait again", file=out)
+                return 3
+            time.sleep(0.4)
+        all_events = session.read(name, 0, root)
+        replies = session.replies(all_events)
+        if as_json:
+            print(json.dumps(mine, ensure_ascii=False, indent=2), file=out)
+        else:
+            print(f"NEW {len(mine)} from Studio ({name})", file=out)
+            for e in mine:
+                print("\n".join(describe(e, replies)), file=out)
+            print(f'\nAnswer in Studio: python3 studio/server/studio.py reply {name} "..." [--ask]; then wait again.', file=out)
+        session.set_cursor(name, events[-1]["seq"], root)
+        return 0
+    except KeyboardInterrupt:
+        return 3
+    finally:
+        session.mark_wait_ended(name, root)
+        lock.seek(0)
+        lock.truncate()
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+        if old is not None:
+            signal.signal(signal.SIGTERM, old)
+
+
+def reply(model, text, ask=False, options=None, about=None):
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("say something")
+    opts = list(options or []) or (DEFAULT_OPTIONS if ask else [])
+    if len(set(opts)) != len(opts):
+        raise ValueError("answer buttons must differ")
+    if len(opts) > 3 or any(not o.strip() or len(o) > 32 for o in opts):
+        raise ValueError("at most three answer buttons, each 1-32 characters")
+    event = {"who": "claude", "type": "reply", "text": text, "options": opts}
+    if about:
+        event["about"] = about
+    return session.append(model.name, event, model.root)
+
+
+def rebuild(model):
+    _, data = do_bundle(model)
+    session.append(model.name, {"who": "studio", "type": "rebuilt", "build": data["build"], "round": data["round"],
+                                "check": {"pass": data["check"]["pass"], "problems": data["check"]["problems"]}},
+                   model.root)
+    return data
+
+
+def status(model):
+    name, root = model.name, model.root
+    events = session.read(name, 0, root)
+    info = session.server_info(name, root)
+    open_qs = [e for e in session.replies(events).values() if e.get("options") and e["id"] not in session.answered(events)]
+    waiting = [e for e in session.read(name, session.cursor(name, root), root) if e.get("who") == "person"]
+    lines = [f"server: {'http://127.0.0.1:%d/' % info['port'] if info else 'not running'}",
+             f"claude: {session.claude_state(name, root)}",
+             f"not yet read by wait: {len(waiting)}",
+             f"open questions: {', '.join(q['id'] for q in open_qs) or 'none'}"]
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("serve")
+    s.add_argument("model")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--no-open", action="store_true")
+    w = sub.add_parser("wait")
+    w.add_argument("model")
+    w.add_argument("--timeout", type=float)
+    w.add_argument("--json", action="store_true")
+    r = sub.add_parser("reply")
+    r.add_argument("model")
+    r.add_argument("text")
+    r.add_argument("--ask", action="store_true", help="show Yes / Not now buttons")
+    r.add_argument("--option", action="append", help="an answer button (repeat; implies --ask)")
+    r.add_argument("--about", help="the comment id this answers, e.g. r3-01")
+    for c in ("rebuild", "status"):
+        sub.add_parser(c).add_argument("model")
+    args = ap.parse_args(argv)
+    try:
+        model = Model(args.model)
+        if args.command == "serve":
+            serve(model, args.port, not args.no_open)
+        elif args.command == "wait":
+            return wait(model, args.timeout, args.json)
+        elif args.command == "reply":
+            e = reply(model, args.text, args.ask, args.option, args.about)
+            note = f" asking: {' / '.join(e['options'])}" if e["options"] else ""
+            print(f"SENT {e['id']}{note}")
+        elif args.command == "rebuild":
+            data = rebuild(model)
+            check = data["check"]
+            print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, round {data['round']}; "
+                  "open viewers reload")
+            for p in check["problems"]:
+                print(f"  - {p}")
+            return 0 if check["pass"] else 1
+        else:
+            print(status(model))
+    except (OSError, ValueError, RuntimeError) as e:
+        print(f"ERROR {e}")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

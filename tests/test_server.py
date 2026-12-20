@@ -1,0 +1,239 @@
+"""Studio server (milestone M3): comments are checked and saved, Claude's wait/reply see them,
+answers come back once, the server only answers this computer, and one full round works in
+the browser (studio/tests/loop.e2e.mjs; skipped without node, studio/node_modules or Chrome).
+Run: python3 -m unittest discover tests
+"""
+import http.client
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STOOL = ROOT / "models" / "stool"
+sys.path.insert(0, str(ROOT / "studio" / "server"))
+sys.path.insert(0, str(ROOT / "studio"))
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+import session  # noqa: E402
+import studio  # noqa: E402
+from feedback import build_id  # noqa: E402
+from test_studio import HAVE_BROWSER, copy_stool  # noqa: E402
+
+LOOP = ROOT / "studio" / "tests" / "loop.e2e.mjs"
+
+
+def record(build, **kw):
+    rec = {"schema": "atelier.feedback/1", "model": "stool", "build": build, "round": 3, "kind": "comment",
+           "part": "seat", "group": None, "face": "top", "point_mm": [0, 120, 300], "normal": [0, 0, 1],
+           "camera": None, "text": "a bit rounder at the edge", "edit": None, "measure": None,
+           "screenshot": None, "created": "2026-12-21T00:00:00Z"}
+    return {**rec, **kw}
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.spec = copy_stool(self.tmp / "models" / "stool")
+        self.model = studio.Model(self.spec)
+        self.build = build_id(self.spec.parent / "stool.sculta")
+        # a stand-in bundle: the HTTP side needs only model.json to exist
+        self.model.bundle_dir.mkdir(parents=True)
+        (self.model.bundle_dir / "model.json").write_text("{}")
+        (self.model.bundle_dir / "index.html").write_text("<!DOCTYPE html><title>t</title>")
+        self.httpd = studio.StudioServer(self.model, 0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        shutil.rmtree(self.tmp)
+
+    def req(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Host": f"127.0.0.1:{self.port}", **(headers or {})}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            h.setdefault("Content-Type", "application/json")
+        c.request(method, path, data, h)
+        r = c.getresponse()
+        raw = r.read()
+        c.close()
+        try:
+            return r.status, json.loads(raw)
+        except json.JSONDecodeError:
+            return r.status, raw
+
+    def wait(self, **kw):
+        buf = io.StringIO()
+        code = studio.wait(self.model, out=buf, **kw)
+        return code, buf.getvalue()
+
+    def test_feedback_saved_and_handed_to_claude(self):
+        status, body = self.req("POST", "/api/feedback", record(self.build))
+        self.assertEqual((status, body["id"]), (200, "r3-01"))
+        saved = json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text())
+        self.assertEqual((saved["id"], saved["text"]), ("r3-01", "a bit rounder at the edge"))
+        code, text = self.wait(timeout=2)
+        self.assertEqual(code, 0)
+        self.assertIn("[r3-01] comment on seat, top at (0, 120, 300) mm", text)
+        self.assertIn("text: 'a bit rounder at the edge'", text)
+        self.assertIn("record: models/stool/feedback/r3-01.json", text)
+        self.assertEqual(self.wait(timeout=0.5)[0], 3)          # each thing is handed over once
+
+    def test_change_to_agreed_size_carries_warnings(self):
+        rec = record(self.build, kind="change", part="leg_2", face="side", point_mm=[104, -60, 140], normal=[1, 0, 0],
+                     edit={"param": "leg_2.diameter", "from": 28, "to": 32}, text="")
+        status, body = self.req("POST", "/api/feedback", rec)
+        self.assertEqual(status, 200)
+        self.assertTrue(any(w.startswith("agreed: leg_1.diameter") for w in body["warnings"]))
+        _, text = self.wait(timeout=2)
+        self.assertIn("edit: leg_2.diameter 28 -> 32", text)
+        self.assertIn("WARN agreed", text)
+        self.assertIn("WARN shared", text)
+
+    def test_bad_record_refused_and_not_saved(self):
+        status, body = self.req("POST", "/api/feedback", record(self.build, part="leg_9"))
+        self.assertEqual(status, 400)
+        self.assertTrue(any("leg_9" in e for e in body["errors"]))
+        self.assertFalse((self.spec.parent / "feedback").exists())
+        self.assertEqual(session.read("stool", 0, self.tmp), [])
+
+    def test_stale_record_is_saved_with_a_warning(self):
+        status, body = self.req("POST", "/api/feedback", record("000000000000"))
+        self.assertEqual(status, 200)
+        self.assertTrue(body["warnings"][0].startswith("stale"))
+
+    def test_question_and_answer(self):
+        q = studio.reply(self.model, "Make all three legs 32 mm?", ask=True)
+        self.assertEqual(q["options"], ["Yes", "Not now"])
+        self.assertEqual(self.req("POST", "/api/answer", {"to": q["id"], "choice": "Maybe"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/answer", {"to": "c999", "choice": "Yes"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/answer", {"to": q["id"], "choice": "Yes"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/answer", {"to": q["id"], "choice": "Not now"})[0], 409)
+        with self.assertRaises(ValueError):
+            studio.reply(self.model, "Which?", options=["a", "b", "c", "d"])
+        with self.assertRaises(ValueError):
+            studio.reply(self.model, "Which?", options=["Yes", "Yes"])
+        plain = studio.reply(self.model, "Noted.")
+        self.assertEqual(self.req("POST", "/api/answer", {"to": plain["id"], "choice": "Yes"})[0], 400)
+        code, text = self.wait(timeout=2)
+        self.assertEqual(code, 0)
+        self.assertIn(f"[answer to {q['id']}] 'Yes'", text)
+        self.assertIn("your question: 'Make all three legs 32 mm?'", text)
+
+    def test_session_poll(self):
+        studio.reply(self.model, "Hello")
+        status, body = self.req("GET", "/api/session?since=0")
+        self.assertEqual(status, 200)
+        self.assertEqual([e["text"] for e in body["events"]], ["Hello"])
+        self.assertEqual(body["claude"], "away")
+        # a waiting poll returns as soon as something is said
+        threading.Timer(0.5, lambda: studio.reply(self.model, "Again")).start()
+        t = time.time()
+        _, body = self.req("GET", f"/api/session?since=1&wait=1&stamp={body['stamp']}")
+        self.assertLess(time.time() - t, 5)
+        self.assertEqual([e["text"] for e in body["events"]], ["Again"])
+
+    def test_claude_state_follows_wait(self):
+        self.assertEqual(session.claude_state("stool", self.tmp), "away")
+        th = threading.Thread(target=self.wait, kwargs={"timeout": 3})
+        th.start()
+        time.sleep(0.5)
+        self.assertEqual(session.claude_state("stool", self.tmp), "listening")
+        self.assertEqual(self.wait(timeout=0.2)[0], 2)          # only one wait at a time
+        th.join()
+        self.assertEqual(session.claude_state("stool", self.tmp), "busy")
+
+    def test_only_this_computer(self):
+        self.assertEqual(self.req("GET", "/index.html")[0], 200)
+        self.assertEqual(self.req("GET", "/index.html", headers={"Host": "example.com"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/feedback", record(self.build),
+                                  headers={"Origin": "http://example.com"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/feedback", record(self.build),
+                                  headers={"Content-Type": "text/plain"})[0], 415)
+        status, _ = self.req("GET", "/../models/stool/spec.yaml")
+        self.assertEqual(status, 404)
+        self.assertEqual(self.req("GET", "/api/nothing")[0], 404)
+
+
+@unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
+class FullRoundTest(unittest.TestCase):
+    """The done-when for M3: one full round on the stool without leaving the viewer."""
+
+    def test_round_in_the_browser(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            spec = copy_stool(tmp / "models" / "stool")
+            model = studio.Model(spec)
+            studio.do_bundle(model)
+            ready = threading.Event()
+            box = {}
+
+            def started(httpd):
+                box["httpd"] = httpd
+                ready.set()
+            threading.Thread(target=studio.serve, args=(model, 0, False, started, False), daemon=True).start()
+            self.assertTrue(ready.wait(10))
+            claude = threading.Thread(target=self.play_claude, args=(model, spec, box), daemon=True)
+            claude.start()
+            port = box["httpd"].server_address[1]
+            proc = subprocess.run(["node", str(LOOP), f"http://127.0.0.1:{port}/"], capture_output=True, text=True,
+                                  timeout=300, cwd=ROOT / "studio")
+            box["httpd"].shutdown()
+            claude.join(5)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            r = json.loads(proc.stdout.strip().splitlines()[-1])
+            self.assertEqual(r["errors"], [])
+            self.assertEqual(box.get("errors", []), [])
+            self.assertEqual(r["connection"], "Connected to Claude")
+            self.assertEqual(r["youBubbles"], 1)
+            self.assertIn("32 mm", r["question"])
+            self.assertEqual(r["pills"], ["Yes, all 3", "Not now"])
+            self.assertEqual(r["outbox"], 0)
+            a = r["after"]
+            self.assertNotEqual(a["build"], r["build"])
+            self.assertEqual(a["ghosts"], 3)
+            self.assertTrue(a["beforeOn"])
+            self.assertTrue(a["check"].startswith("Checked"), a["check"])
+            self.assertEqual(a["pills"], 0)
+            self.assertEqual(a["chose"], ["You chose “Yes, all 3”"])
+            self.assertIn("The legs look a bit thin", a["thread"])        # the thread survives the reload
+            self.assertTrue(r["done"].startswith("Done"))
+        finally:
+            shutil.rmtree(tmp)
+
+    def play_claude(self, model, spec, box):
+        errors = box.setdefault("errors", [])
+        try:
+            buf = io.StringIO()
+            if studio.wait(model, timeout=120, out=buf) != 0 or "leg_1.diameter 28 -> 32" not in buf.getvalue():
+                errors.append("wait 1: " + buf.getvalue())
+                return
+            studio.reply(model, "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm "
+                         "checking first.", options=["Yes, all 3", "Not now"], about="r3-01")
+            buf = io.StringIO()
+            if studio.wait(model, timeout=120, out=buf) != 0 or "'Yes, all 3'" not in buf.getvalue():
+                errors.append("wait 2: " + buf.getvalue())
+                return
+            script = spec.parent / "stool.sculta"
+            script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
+            spec.write_text(spec.read_text().replace("diameter: 28", "diameter: 32"))
+            data = studio.rebuild(model)
+            if not data["check"]["pass"]:
+                errors.append(f"rebuild: {data['check']['problems']}")
+            studio.reply(model, "Done. Legs are now 32 mm. Checked: everything still touches, nothing floats.")
+        except Exception as e:  # noqa: BLE001 - reported to the test
+            errors.append(repr(e))
+
+
+if __name__ == "__main__":
+    unittest.main()

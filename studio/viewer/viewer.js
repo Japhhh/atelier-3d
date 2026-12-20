@@ -1,8 +1,9 @@
 // Atelier Studio viewer (milestone M2). Loads model.json + model.glb written by studio/bundle.py,
 // lets a person point at parts, measure, agree sizes and ask for changes, and turns each request
 // into an atelier.feedback/1 record (checked and saved by skill/scripts/feedback.py).
-// Records go to POST api/feedback when the Studio server is running (M3); until then they wait
-// in this browser's storage and are sent as soon as it connects.
+// With the Studio server (studio/server/studio.py, M3) records go to POST api/feedback and the
+// conversation with Claude comes back from GET api/session; without it records wait in this
+// browser's storage and are sent as soon as it connects.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -238,52 +239,158 @@ function say(who, html) {
   const m = document.createElement("div"); m.className = "msg " + (who === "you" ? "you" : "them"); m.innerHTML = html;
   t.append(w, m); t.scrollTop = t.scrollHeight; return m;
 }
+// The conversation lives on the Studio server (studio/server/studio.py) as numbered events:
+// the person's records, Claude's replies (some with answer buttons), answers and rebuilds.
+// The thread is drawn from those events, so it survives the reload after a rebuild.
+// Without the server, records wait in this browser's storage and are sent once it's back.
 const OUTBOX = () => `atelier.outbox.${M.name}`;
 const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
 function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
-let connected = false;
+let server = false, claude = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastClaude = 0;
+const localShown = new Set(), replyEls = {};
 function showConnection() {
-  const n = outbox().length;
-  $("#conn").classList.toggle("on", connected);
-  $("#conn-text").textContent = connected ? "Connected to Claude" : "Not connected";
-  $("#outbox-note").textContent = connected ? "Comments go straight to Claude."
+  const n = outbox().length, here = server && claude !== "away";
+  $("#conn").classList.toggle("on", here);
+  $("#conn-text").textContent = !server ? "Not connected" : here ? "Connected to Claude" : "Claude is away";
+  $("#conn").title = !server ? "Studio isn't running. Comments are kept here until it is."
+    : here ? "Claude is reading what you send." : "Comments are saved. Claude will reply when it's back.";
+  $("#outbox-note").textContent = here ? "Comments go straight to Claude."
+    : server ? "Comments are saved. Claude will reply when it's back."
     : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They go to Claude when Studio is connected.`
     : "Comments are kept on this computer until Studio is connected to Claude.";
 }
-async function post(rec) {
-  const r = await fetch("api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec) });
+class Refused extends Error {}
+async function postJSON(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status >= 400 && r.status < 500 && r.status !== 404) throw new Refused(data.error || String(r.status), { cause: data });
   if (!r.ok) throw new Error(String(r.status));
-  return r.json().catch(() => ({}));
-}
-async function deliver(rec) {
-  try { await post(rec); connected = true; showConnection(); return true; }
-  catch { connected = false; setOutbox([...outbox(), rec]); return false; }
+  return data;
 }
 async function flush() {
   const list = outbox(); if (!list.length) return;
   const left = [];
-  for (const rec of list) { try { await post(rec); connected = true; } catch { left.push(rec); connected = false; } }
+  for (const rec of list) {
+    try { await postJSON("api/feedback", rec); }
+    catch (e) { if (!(e instanceof Refused)) left.push(rec); }  // a refused record would never go through
+  }
   setOutbox(left);
 }
 window.atelierOutbox = () => outbox();           // read by the browser test and for developers
 
-function addPin() {
+// ---------- thread ----------
+const pinAt = (mm) => new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000);
+function addPin(point) {
   pins += 1;
-  if (hit) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, hit.point, "pin"); }
+  if (point) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, point, "pin"); }
   return pins;
 }
-async function send(rec, summary) {
-  const n = addPin();
-  const where = pickedGroup ? M.groups[pickedGroup].title : partName(picked);
-  say("you", `<b>${n} · ${esc(where)}</b>${summary ? "<br>" + summary : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
-  const ok = await deliver(rec);
-  if (!ok) say("studio", "Saved on this computer. Claude isn't connected yet, so this goes to Claude as soon as Studio is.");
+function summary(rec) {
+  const [, key] = String(rec.edit?.param || "").split(".");
+  if (rec.kind === "change") return `${sizeName(key)} ${rec.edit.from} → ${rec.edit.to} mm`;
+  if (rec.kind === "keep") return `${sizeName(key)} ${rec.edit.from} mm is right`;
+  if (rec.kind === "measure") return `Measured ${rec.measure.distance_mm} mm`;
+  return "";
 }
+function showMine(rec) {
+  const point = rec.build === M.build && rec.point_mm ? pinAt(rec.point_mm) : null;
+  const n = addPin(point);
+  const where = rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : M.title;
+  const s = summary(rec);
+  say("you", `<b>${n} · ${esc(where)}</b>${s ? "<br>" + s : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
+}
+const paragraphs = (t) => esc(t).replace(/\n/g, "<br>");
+function showReply(e) {
+  const m = say("claude", paragraphs(e.text));
+  if (!e.options?.length) return;
+  const row = document.createElement("div"); row.className = "actions";
+  e.options.forEach((label, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "pill" + (i === 0 ? " main" : ""); b.textContent = label;
+    b.addEventListener("click", () => answer(e.id, label, row));
+    row.append(b);
+  });
+  m.append(row); replyEls[e.id] = m;
+}
+function markAnswer(id, choice) {
+  const m = replyEls[id]; if (!m || m.querySelector(".chose")) return;
+  m.querySelector(".actions")?.remove();
+  const c = document.createElement("div"); c.className = "chose"; c.textContent = `You chose “${choice}”`; m.append(c);
+}
+async function answer(id, choice, row) {
+  row.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  try { await postJSON("api/answer", { to: id, choice }); markAnswer(id, choice); refresh(); }
+  catch (e) {
+    if (e instanceof Refused && e.message === "Already answered.") return refresh();
+    row.querySelectorAll("button").forEach((b) => (b.disabled = false));
+    say("studio", "Couldn't send your answer. Is Studio still running?");
+  }
+}
+function render(e) {
+  if (e.seq <= lastSeq) return;
+  lastSeq = e.seq;
+  if (e.who === "person") lastPerson = e.seq; else lastClaude = e.seq;
+  if (e.type === "feedback") {
+    if (!localShown.has(e.record?.created)) showMine(e.record || {});
+    if ((e.warnings || []).some((w) => w.startsWith("stale"))) say("studio", "This comment was made on an older version. Claude will check it still applies.");
+  } else if (e.type === "reply") showReply(e);
+  else if (e.type === "answer") markAnswer(e.to, e.choice);
+  else if (e.type === "rebuilt") say("studio", e.check?.pass ? `Updated to the new version. Checked: all parts touch, nothing floats.`
+    : `Updated, but the check found ${e.check?.problems?.length || "some"} problem${e.check?.problems?.length === 1 ? "" : "s"}. Claude will look at ${e.check?.problems?.length === 1 ? "it" : "them"}.`);
+}
+function showTyping() {
+  const on = server && claude !== "away" && lastPerson > lastClaude && delivered >= lastPerson;
+  let t = $("#typing");
+  if (on && !t) { t = say("claude", '<span class="spinner"></span>Reading this…'); t.id = "typing"; t.previousElementSibling.id = "typing-who"; }
+  if (!on && t) { t.remove(); $("#typing-who")?.remove(); }
+  if (on && t && t !== $("#thread").lastElementChild) { const w = $("#typing-who"); $("#thread").append(w, t); }
+}
+function apply(data) {
+  const wasServer = server;
+  server = true; claude = data.claude; delivered = data.delivered || 0;
+  if (stamp === null) stamp = data.stamp;
+  else if (data.stamp && data.stamp !== stamp) {           // rebuilt: load the new version, showing what changed
+    sessionStorage.setItem(`atelier.showBefore.${M.name}`, "1"); location.reload(); return false;
+  }
+  $("#typing")?.remove(); $("#typing-who")?.remove();
+  for (const e of data.events) render(e);
+  showTyping(); showConnection();
+  if (!wasServer) flush();
+  return true;
+}
+async function refresh() {
+  try { const r = await fetch(`api/session?since=${lastSeq}`); if (r.ok) apply(await r.json()); } catch { /* the poll loop reports it */ }
+}
+async function pollLoop() {
+  for (;;) {
+    try {
+      const r = await fetch(`api/session?since=${lastSeq}&wait=1&stamp=${encodeURIComponent(stamp ?? "")}`);
+      if (!r.ok) throw new Error(String(r.status));
+      if (!apply(await r.json())) return;
+    } catch {
+      if (server) { server = false; showConnection(); }
+      await new Promise((res) => setTimeout(res, 3000));
+    }
+  }
+}
+
+async function send(rec) {
+  if (server) {
+    try { await postJSON("api/feedback", rec); return refresh(); }
+    catch (e) {
+      if (e instanceof Refused) { say("studio", "Studio couldn't send this, because it doesn't match the model as it is now. Select the part again and retry.").title = (e.cause?.errors || []).join("\n"); return; }
+      server = false;
+    }
+  }
+  localShown.add(rec.created); showMine(rec);
+  setOutbox([...outbox(), rec]);
+  say("studio", "Saved on this computer. Claude isn't connected yet, so this goes to Claude as soon as Studio is.");
+}
+
 function agree(key) {
   if (!picked) return;
   const cur = sizes(picked).find(([k]) => k === key);
   const rec = record("keep", { edit: { param: `${picked}.${key}`, from: cur[1], to: cur[1] } });
-  send(rec, `${sizeName(key)} ${cur[1]} mm is right`);
+  send(rec);
 }
 $("#fb").addEventListener("submit", (e) => {
   e.preventDefault(); if (!picked) return;
@@ -293,7 +400,7 @@ $("#fb").addEventListener("submit", (e) => {
   if (kind === "change" && !(to > 0)) return warn("Type the new size first.");
   const cur = sizes(picked).find(([k]) => k === key);
   const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to } }) : record("comment", { text });
-  send(rec, kind === "change" ? `${sizeName(key)} ${cur[1]} → ${to} mm` : "");
+  send(rec);
   $("#fb").reset(); updateForm();
 });
 
@@ -352,13 +459,16 @@ async function main() {
   Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.01, far: span * 8 }); sun.shadow.camera.updateProjectionMatrix();
   buildGrid(span); goHome(); buildParts(); showConnection();
   await loadPrevious().catch(() => {});
-  flush();
+  const before = `atelier.showBefore.${M.name}`;
+  if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
+  try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
+  pollLoop();
   window.atelierReady = true;
   // Hooks for studio/tests/viewer.e2e.mjs: where a model point (mm, Z up) appears on screen, and what's loaded.
   window.atelierTest = {
     project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
-    parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length,
+    parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
   };
 }
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
