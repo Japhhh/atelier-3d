@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 VIEWER = Path(__file__).resolve().parent / "viewer"
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import check_spec as cs  # noqa: E402
+from decisions import broken  # noqa: E402
 from feedback import build_id  # noqa: E402
 
 VIEWER_FILES = ("index.html", "viewer.css", "viewer.js")
@@ -111,6 +112,8 @@ def bundle(spec_path, out=None):
     check, error = run_check(spec, script, new_glb)
     if error:
         raise RuntimeError(f"Sculta build failed: {error}")
+    check["problems"] += broken(spec_path)       # agreed values must still hold
+    check["pass"] = not check["problems"]
 
     data = model_data(spec, spec_path.parent, build, check)
     if old and old.get("build") != build and (out / "model.glb").exists():

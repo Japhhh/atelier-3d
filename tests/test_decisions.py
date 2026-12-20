@@ -1,0 +1,122 @@
+"""decisions.py: locked values hold, can't be changed without --change, rounds are recorded,
+diffs and commit messages come from git, and the build check fails when an agreed value moved.
+Run: python3 -m unittest discover tests
+"""
+import contextlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "studio"))
+import decisions  # noqa: E402
+from test_studio import copy_stool  # noqa: E402
+
+
+def run(*args):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = decisions.main([str(a) for a in args])
+    return code, buf.getvalue()
+
+
+class SettingsTest(unittest.TestCase):
+    def test_script_settings(self):
+        s = decisions.script_settings('units("mm")\npivot("base")  # origin\nseat_height = 300\nchord_tolerance = 0.2\n'
+                                      'finish = "oak"\n_helper = 4\nleg_length = _seat_bottom\n  indented = 3\n')
+        self.assertEqual(s, {"pivot": "base", "seat_height": 300, "chord_tolerance": 0.2, "finish": "oak"})
+
+    def test_values_follow_same_as_and_contacts(self):
+        spec = {"overall": {"height": 300}, "parts": {"leg_1": {"shape": "rod", "diameter": 28}, "leg_2": {"same_as": "leg_1"}},
+                "contacts": [{"a": "leg_2.top", "b": "seat.bottom", "inset_from_edge": 35, "inset_to": "outer_face"}]}
+        v = decisions.values(spec, "seat_height = 300\n")
+        self.assertEqual((v["overall.height"], v["leg_2.diameter"], v["leg_2.inset_to"], v["seat_height"]),
+                         (300, 28, "outer_face", 300))
+        self.assertNotIn("leg_2.diameter", decisions.values(spec, "", expand=False))
+
+
+class DecisionsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.spec = copy_stool(self.tmp / "models" / "stool")
+        self.script = self.spec.parent / "stool.sculta"
+        self.dec = self.spec.parent / "decisions.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def locked(self):
+        return json.loads(self.dec.read_text())["locked"]
+
+    def test_stool_holds(self):
+        code, out = run("check", self.spec)
+        self.assertEqual((code, out.strip()), (0, "OK 9 locked values hold"))
+
+    def test_moved_value_is_broken(self):
+        self.script.write_text(self.script.read_text().replace("chord_tolerance = 0.2", "chord_tolerance = 0.5"))
+        self.spec.write_text(self.spec.read_text().replace("diameter: 28", "diameter: 32"))
+        code, out = run("check", self.spec)
+        self.assertEqual(code, 1)
+        self.assertIn("BROKEN locked leg_1.diameter = 28 was agreed, but it is now 32", out)
+        self.assertIn("BROKEN locked chord_tolerance = 0.2", out)
+
+    def test_lock_unlock_and_change(self):
+        self.assertEqual(run("lock", self.spec, "seat.edge_fillet")[1].strip(), "LOCKED seat.edge_fillet = 0")
+        self.assertEqual(self.locked()["seat.edge_fillet"], 0)
+        self.assertIn("already locked", run("lock", self.spec, "seat.edge_fillet")[1])
+        code, out = run("lock", self.spec, "leg_1.diameter", "32")       # the spec still says 28
+        self.assertEqual(code, 2)
+        self.assertIn("make the edit first", out)
+        self.spec.write_text(self.spec.read_text().replace("diameter: 28", "diameter: 32"))
+        code, out = run("lock", self.spec, "leg_1.diameter", "32")       # agreed: needs --change
+        self.assertEqual(code, 2)
+        self.assertIn("needs the person's yes", out)
+        code, out = run("lock", self.spec, "leg_1.diameter", "32", "--change")
+        self.assertEqual((code, out.strip()), (0, "CHANGED leg_1.diameter 28 -> 32 (agreed again)"))
+        self.assertEqual(self.locked()["leg_1.diameter"], 32)
+        self.assertEqual(run("check", self.spec)[0], 0)
+        self.assertEqual(run("unlock", self.spec, "leg_1.diameter")[1].strip(), "UNLOCKED leg_1.diameter (was 32)")
+        self.assertNotIn("leg_1.diameter", self.locked())
+        self.assertEqual(run("lock", self.spec, "no_such.thing")[0], 2)
+
+    def test_accept_round(self):
+        code, out = run("accept", self.spec, "--edit", "seat.edge_fillet 0 -> 8")
+        self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))
+        self.assertEqual(json.loads(self.dec.read_text())["history"][-1],
+                         {"round": 3, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": True})
+        self.spec.write_text(self.spec.read_text().replace("thickness: 25", "thickness: 30"))
+        code, out = run("accept", self.spec)
+        self.assertEqual(code, 1)                                         # a broken agreement blocks it
+        self.assertIn("seat.thickness", out)
+
+    def test_diff_and_message_from_git(self):
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run(["git", "init", "-q"], cwd=self.tmp, check=True)
+        subprocess.run(git + ["add", "-A"], cwd=self.tmp, check=True)
+        subprocess.run(git + ["commit", "-qm", "r2"], cwd=self.tmp, check=True)
+        self.assertIn("no value changes", run("diff", self.spec)[1])
+        self.spec.write_text(self.spec.read_text().replace("edge_fillet: 0", "edge_fillet: 8"))
+        self.script.write_text(self.script.read_text().replace("leg_count = 3", "leg_count = 4"))
+        code, out = run("diff", self.spec)
+        self.assertEqual(out.splitlines(), ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8 mm"])
+        self.assertEqual(run("diff", self.spec, "--message")[1].strip(), "stool: leg_count 3 -> 4, seat.edge_fillet 0 -> 8 mm")
+        self.assertEqual(run("accept", self.spec, "--from-git", "HEAD")[0], 0)
+        self.assertEqual(json.loads(self.dec.read_text())["history"][-1]["edits"], ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8"])
+
+    def test_build_check_fails_on_broken_agreement(self):
+        import bundle
+        self.script.write_text(self.script.read_text().replace("chord_tolerance = 0.2", "chord_tolerance = 0.3"))
+        _, data = bundle.bundle(self.spec, self.tmp / "out")
+        self.assertFalse(data["check"]["pass"])
+        self.assertTrue(any("locked chord_tolerance" in p for p in data["check"]["problems"]), data["check"]["problems"])
+
+
+if __name__ == "__main__":
+    unittest.main()

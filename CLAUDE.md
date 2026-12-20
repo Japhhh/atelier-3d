@@ -87,7 +87,7 @@ skill/            the installable skill (folder name = skill name "atelier")
   reference/      sculta language notes (to be written)
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
                   compare.py (render beside the source image), feedback.py (check and save
-                  Studio feedback records), decisions.py (to be written)
+                  Studio feedback records), decisions.py (locked values, rounds, diffs)
 studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
@@ -112,9 +112,9 @@ To use the skill in Claude Code while developing, symlink it once:
 
 1. **Skill only** (current). SKILL.md enforcing spec → script → check → render → export with
    Sculta. Test on 2–3 real objects (start with a low stool, a mug, a small enclosure).
-2. **Spec checker + decision log.** `skill/scripts/check_spec.py` compares Sculta's measured
-   bounding boxes and contacts against `spec.yaml`; `decisions.py` manages locked values and
-   shows before/after diffs.
+2. **Spec checker + decision log** (built). `skill/scripts/check_spec.py` compares Sculta's measured
+   bounding boxes and contacts against `spec.yaml`, and fails when a locked value moved;
+   `decisions.py` locks values, closes rounds and writes before/after diffs and commit messages.
 3. **Studio, read-only** (viewer built: `studio/viewer/`, design `studio/design/viewer-draft-2.3.html`).
    Click a part or group to see its sizes and what's agreed, measure, agree sizes, ask for changes,
    pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`).

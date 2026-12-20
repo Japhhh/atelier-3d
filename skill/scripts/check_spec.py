@@ -13,7 +13,8 @@ Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) an
     touching on the named faces, at the spec inset,
   - floor contacts sit at z = 0,
   - no parts intersect unless a contact says `overlap: true`,
-  - every part touches something unless it is marked `free_standing: true`.
+  - every part touches something unless it is marked `free_standing: true`,
+  - every value locked in decisions.json still holds in the spec and script (decisions.py).
 
 Before building it reads the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
 every value needs a source of given, derived, image or assumed; an `image:` spec must have one;
@@ -479,6 +480,8 @@ def main(argv=None):
             return 2
         origins = glb_origins(glb, UNIT_PER_M[unit])
     fails = check(spec, result, origins)
+    from decisions import broken            # agreed values must still hold (decisions.json)
+    fails += broken(args.spec)
     if proc.returncode:
         fails.insert(0, f"sculta eval exit {proc.returncode} (3 = strict manifold check failed)")
     print(f"{'PASS' if not fails else 'FAIL'} {spec.get('name')}: {len(result['parts'])} parts")

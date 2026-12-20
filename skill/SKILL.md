@@ -380,22 +380,33 @@ Comments sent while Studio wasn't running wait in the browser and arrive when it
 
 ### 6. Decisions
 
-When the user accepts a value or a whole round, record it in `decisions.json`:
+Agreed values live in `decisions.json` (`locked`, plus the `history` of rounds). Manage it with
+`decisions.py`, not by hand:
 
-```json
-{
-  "locked": { "seat.diameter": 300, "seat_height": 450, "leg_1.inset_from_edge": 35 },
-  "history": [
-    { "round": 2, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": true }
-  ]
-}
+```bash
+python3 <skill dir>/scripts/decisions.py lock   models/<name>/spec.yaml seat.edge_fillet       # agree the current value
+python3 <skill dir>/scripts/decisions.py lock   models/<name>/spec.yaml leg_1.diameter 32 --change   # after a yes
+python3 <skill dir>/scripts/decisions.py check  models/<name>/spec.yaml       # also part of check_spec
+python3 <skill dir>/scripts/decisions.py diff   models/<name>/spec.yaml [--message]   # what changed since HEAD
+python3 <skill dir>/scripts/decisions.py accept models/<name>/spec.yaml --from-git HEAD   # close the round
 ```
 
-When the user confirms an `image` or `assumed` value (or measures it), set its source to
-`given` in `spec.yaml` and drop its `uncertainty` line. Lock `image` and `assumed` values only when the user has accepted
-them.
+Keys are `<part>.<size>`, `overall.<size>`, `<part>.inset_from_edge` / `<part>.inset_to` (the
+contact whose `a` is that part), or a script setting: a top-level `name = <number or "text">`
+line (`seat_height`, `chord_tolerance`), or `pivot`.
 
-Then suggest a git commit whose message lists the edits.
+- Lock a value when the person agrees it: they say so, or press **Agree** in Studio (a `keep`
+  record). Then rebuild Studio (`studio.py rebuild`) so it shows "Agreed", and say so in one line.
+- `check_spec.py` and Studio's build check fail when a locked value no longer holds. Never get
+  round that by unlocking. Changing an agreed value needs the person's explicit yes; then make
+  the edit and `lock ... --change`, so it's agreed at its new value.
+- When the person accepts the round, run `accept` (it refuses while an agreement is broken), then
+  suggest a git commit with `diff --message` as the message, e.g.
+  `stool: leg_1.diameter 28 -> 32 mm`.
+
+When the user confirms an `image` or `assumed` value (or measures it), set its source to
+`given` in `spec.yaml` and drop its `uncertainty` line. Lock `image` and `assumed` values only
+when the user has accepted them.
 
 ### 7. Export
 

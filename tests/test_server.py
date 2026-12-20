@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "studio" / "server"))
 sys.path.insert(0, str(ROOT / "studio"))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
+import decisions  # noqa: E402
 import session  # noqa: E402
 import studio  # noqa: E402
 from feedback import build_id  # noqa: E402
@@ -227,6 +228,8 @@ class FullRoundTest(unittest.TestCase):
             script = spec.parent / "stool.sculta"
             script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
             spec.write_text(spec.read_text().replace("diameter: 28", "diameter: 32"))
+            if decisions.main(["lock", str(spec), "leg_1.diameter", "32", "--change"]) != 0:
+                errors.append("lock --change refused")
             data = studio.rebuild(model)
             if not data["check"]["pass"]:
                 errors.append(f"rebuild: {data['check']['problems']}")
