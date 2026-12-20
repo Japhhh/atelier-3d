@@ -12,7 +12,9 @@ Usage:
 A KEY is what decisions.json uses:
   <part>.<size>          a spec size (seat.diameter; leg_2.diameter follows same_as to leg_1)
   overall.<size>         the spec's overall sizes
-  <part>.inset_from_edge, <part>.inset_to    a contact setting of the contact whose `a` is that part
+  <part>.inset_from_edge, .inset_to, .inset_x, .inset_y, .max_depth
+                         a contact setting of the contact whose `a` is that part
+  checks.<key>           a value of the spec's checks block (checks.capacity_ml)
   <name>                 a script setting: a top-level `name = <number or "text">` line in the
                          .sculta script (seat_height, chord_tolerance), or `pivot` for pivot("...")
 
@@ -37,7 +39,7 @@ from check_spec import load_spec  # noqa: E402
 
 SETTING = re.compile(r'^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|"[^"]*")\s*(?:#.*)?$')
 PIVOT = re.compile(r'^pivot\(\s*"([a-z]+)"\s*\)')
-CONTACT_KEYS = ("inset_from_edge", "inset_to")
+CONTACT_KEYS = ("inset_from_edge", "inset_to", "inset_x", "inset_y", "max_depth")
 
 
 def _num(text):
@@ -77,6 +79,8 @@ def values(spec, script_text, expand=True):
             part, _, face = str(c.get("a", "")).partition(".")
             twice = sum(1 for d in having if str(d.get("a", "")).partition(".")[0] == part) > 1
             out[f"{part}.{face}.{k}" if twice else f"{part}.{k}"] = c[k]
+    for k, v in (spec.get("checks") or {}).items():        # checks.capacity_ml and friends
+        out[f"checks.{k}"] = v
     for k, v in script_settings(script_text).items():
         out.setdefault(k, v)
     return out

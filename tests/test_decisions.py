@@ -100,6 +100,13 @@ class DecisionsTest(unittest.TestCase):
         self.assertEqual((v["a.top.inset_from_edge"], v["a.side.inset_from_edge"]), (5, 9))
         self.assertNotIn("a.inset_from_edge", v)
 
+    def test_new_contact_settings_and_checks_lockable(self):
+        spec = {"parts": {"post_1": {}, "base": {}}, "checks": {"capacity_ml": 350},
+                "contacts": [{"a": "post_1.bottom", "b": "base.inner_bottom", "inset_x": 0, "inset_y": 0},
+                             {"a": "handle.side", "b": "body.side", "overlap": True, "max_depth": 2.5}]}
+        v = decisions.values(spec, "")
+        self.assertEqual((v["post_1.inset_x"], v["handle.max_depth"], v["checks.capacity_ml"]), (0, 2.5, 350))
+
     def test_last_assignment_counts_and_exponents(self):
         self.assertEqual(decisions.script_settings("x = 2\nx = 3\ny = 1e3\n"), {"x": 3, "y": 1000.0})
 
