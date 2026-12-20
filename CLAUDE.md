@@ -117,24 +117,26 @@ To use the skill in Claude Code while developing, symlink it once:
 
 ## Roadmap
 
-1. **Skill only** (current). SKILL.md enforcing spec → script → check → render → export with
-   Sculta. Test on 2–3 real objects (start with a low stool, a mug, a small enclosure).
+1. **Skill only** (built). SKILL.md enforcing spec → script → check → render → export with
+   Sculta. Tested on three real objects: `models/stool`, `models/mug`, `models/enclosure`.
 2. **Spec checker + decision log** (built). `skill/scripts/check_spec.py` compares Sculta's measured
-   bounding boxes and contacts against `spec.yaml`, and fails when a locked value moved;
-   `decisions.py` locks values, closes rounds and writes before/after diffs and commit messages.
+   sizes and contacts against `spec.yaml` (hollow `cup` / `open_box` walls and floors included),
+   and fails when a locked value moved; `decisions.py` locks values, closes rounds (recording the
+   accepted build) and writes before/after diffs and commit messages.
 3. **Studio, read-only** (viewer built: `studio/viewer/`, design `studio/design/viewer-draft-2.3.html`).
    Click a part or group to see its sizes and what's agreed, measure, agree sizes, ask for changes,
-   pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`).
-   Photo compare (M4, built): the source photo beside the model from the photo's view, or faded
-   over it (lined up from the spec's `image_box`); comments become `compare` records, with the
-   spot clicked on the photo as `photo_point`.
+   pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`) with a
+   picture of the view. Earlier rounds can be looked at from Versions. Photo compare (M4, built):
+   the source photo beside the model from the photo's view, or faded over it (lined up from the
+   spec's `image_box`); comments become `compare` records, with the spot clicked on the photo as
+   `photo_point`. Download makes 3MF / STEP / GLB / STL in the page.
    Users are non-technical: plain words on screen, Apple-like design, laptop/desktop only.
-4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
-   rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous
-   version, section plane, reference objects for scale. Built so far: the section plane ("Cut":
-   across / front to back / side to side, filled cut faces that can be picked and measured) and
-   reference objects ("Size": coin, phone, hand, A4 paper, person), tested by
-   `studio/tests/live.e2e.mjs` via `tests/test_live.py`.
+4. **Studio, live** (mostly built). Sculta's browser engine (`sculta-3d` `edge.mjs` + `sculta.wasm`,
+   copied into each bundle) runs in the page: "Try sizes" (`liveui.js`, `live.js`) rebuilds in a
+   few ms with plain-words checks and sends a change record with `live`; the section plane ("Cut":
+   across / front to back / side to side, filled cut faces that can be picked and measured);
+   reference objects ("Size": coin, phone, hand, A4 paper, person); ghost overlay of the previous
+   version ("Before"). Still to do: drag handles recorded as intents.
 5. **Closed loop** (server built: `studio/server/`). "Send" delivers feedback straight to Claude
    (`wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
    reloads after the rebuild with the previous version shown (`rebuild`).
