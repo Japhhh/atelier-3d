@@ -1,0 +1,57 @@
+{
+  "id": "std_soda_can_355ml",
+  "object": "US 12 fl oz (355 ml) standard aluminium beverage can, 211 body / 202 end x 413 height (Diet Sierra Mist, 2011)",
+  "image_path": "tests/image_cases/std_soda_can_355ml/image.jpg",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Can_of_Diet_Sierra_Mist_lemon-lime_soda%2C_2011.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Can_of_Diet_Sierra_Mist_lemon-lime_soda,_2011.jpg",
+  "license": "CC0 1.0 (public domain dedication)",
+  "author": "DimiTalen (Wikimedia Commons user)",
+  "image_kind": "straight_photos",
+  "closest_view": "front",
+  "image_notes": "1343x2041 JPEG portrait, no EXIF orientation tag. Side view of an upright can from slightly above (top lid visible as a thin ellipse with the tab), mild perspective; can fills most of the frame, standing on driftwood. Label reads '12 FL OZ (355 mL)'.",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 122.2,
+    "description": "it's a standard 12 oz can, 122.2 mm tall"
+  },
+  "targets": [
+    {
+      "key": "body.diameter",
+      "description": "outer diameter of the straight cylindrical body",
+      "truth_mm": 66.1,
+      "truth_source": "Crown 12oz/355ml Standard product page: 'Imperial Diameter 211, Metric Diameter 66mm'; American Canning aTULC 12oz 211/202 spec sheet: 'C Body Diameter 2.601\" REF' (66.07 mm)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "base.stand_diameter",
+      "description": "diameter of the ring the can stands on (bottom foot)",
+      "truth_mm": 48.0,
+      "truth_source": "American Canning aTULC 12oz 211/202 spec sheet: 'D Stand Diameter 1.890\" REF' (48.0 mm). Single maker's REF value; the pictured can is from a different maker",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "base.dome_depth",
+      "description": "depth of the domed recess in the bottom",
+      "truth_mm": 11.8,
+      "truth_source": "American Canning aTULC 12oz 211/202 spec sheet: 'H Bottom Sink 0.463\" +/- 0.004' (11.76 mm). Single maker's value",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "scale_truth_source": "Crown 12oz/355ml Standard: 'Imperial Height 413, Metric Height 122.22mm'; American Canning aTULC: 'E Finished Can Height 4.811\" +/- 0.008' (122.20 mm)",
+  "visible_parts": [
+    "body",
+    "neck/shoulder taper",
+    "top end (lid) with tab",
+    "bottom edge"
+  ],
+  "hidden_parts": [
+    "bottom dome",
+    "stand ring",
+    "back of can"
+  ],
+  "confidence": "High for overall height (122.2) and body diameter (66.1): two independent can-maker specs agree to 0.02 mm and 0.07 mm, and these are industry-standard for the US 211x413 12 oz can. Note the nominal '211' code means 68 mm but the actual body is 66 mm; a measurer quoting 68 is wrong. Stand diameter and dome depth come from one maker (American Canning) and may differ by ~1 mm on other makers' cans; used only as not-visible targets. This case has only one visible non-scale target because no authoritative source gives the seamed lid diameter or shoulder profile across makers."
+}

@@ -1,0 +1,78 @@
+{
+  "id": "prd_edsbruk_frame",
+  "object": "IKEA EDSBRUK picture frame, white, 50x70 cm (article 604.273.30), with white mount",
+  "image_path": "/Users/japh/Documents/GitHub/atelier-3d/tests/image_cases/prd_edsbruk_frame/image.jpg",
+  "image_url": "https://www.ikea.com/gb/en/images/p/f3cc167192d835f/edsbruk-frame-white/PE725889.jpg",
+  "page_url": "https://www.ikea.com/gb/en/p/edsbruk-frame-white-60427330/",
+  "license": "copyright Inter IKEA Systems B.V., local test use only",
+  "author": "IKEA (manufacturer product photo)",
+  "image_kind": "straight_photos",
+  "closest_view": "front",
+  "image_notes": "Straight-on front elevation, studio render/photo on white, 1400x1440 px JPEG, no EXIF orientation tag. Portrait frame with profiled white moulding, white mount and grey placeholder in the mount opening. 1400 px is the largest size IKEA serves. Pixel check: frame outer 828x1120 px (ratio 1.353 vs spec 1.351); mount opening 564x709 px = 38.8x48.8 cm at the spec scale, so the photo matches the 50x70 size.",
+  "scale": {
+    "key": "frame.width",
+    "value_mm": 570,
+    "description": "the frame is 57 cm wide (outer edge of the moulding, left to right)"
+  },
+  "targets": [
+    {
+      "key": "frame.height",
+      "description": "overall outer height of the frame, top edge to bottom edge of the moulding",
+      "truth_mm": 770,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Frame height 77 cm\"; measurement illustration https://www.ikea.com/se/en/images/products/edsbruk-frame-white__1203551_pe906350_s5.jpg labels \"77 cm (30 1/4\")\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "mount_opening.width",
+      "description": "width of the window cut in the mount (the grey area)",
+      "truth_mm": 390,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Mount opening, width 39 cm\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "mount_opening.height",
+      "description": "height of the window cut in the mount (the grey area)",
+      "truth_mm": 490,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Mount opening, height 49 cm\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "frame.depth",
+      "description": "front-to-back depth of the frame",
+      "truth_mm": 25,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Frame, depth 2.5 cm\"; illustration side view \"2.5 cm (1\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "picture_without_mount.width",
+      "description": "width of the largest picture the frame takes with the mount removed (the size of the sheet under the moulding lip)",
+      "truth_mm": 500,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Picture without mount, width 50 cm\"; illustration \"50 cm (19 3/4\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "picture_without_mount.height",
+      "description": "height of the largest picture the frame takes with the mount removed",
+      "truth_mm": 700,
+      "truth_source": "IKEA product page measurements (gb and se pages agree): \"Picture without mount, height 70 cm\"; illustration \"70 cm (27 1/2\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "frame moulding (front face)",
+    "mount",
+    "mount opening"
+  ],
+  "hidden_parts": [
+    "frame depth / side",
+    "backing board",
+    "picture/mount outer edge under the moulding lip"
+  ],
+  "confidence": "High. Every value is stated on IKEA's own product page (identical on the gb and se pages) and repeated on IKEA's measurement illustration for the same article. Photo checked against spec: frame aspect and mount-opening size agree within 0.5%. Only caveat: these are nominal catalogue sizes, not caliper measurements, and the image is 1400 px (IKEA's maximum), slightly under the 1500 px target."
+}

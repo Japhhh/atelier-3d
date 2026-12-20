@@ -1,0 +1,102 @@
+{
+  "id": "drw_rack_19_inch",
+  "object": "19-inch equipment rack front (EIA-310 mounting rails), 3U section, with a 10-inch rack overlaid for comparison",
+  "image_path": "tests/image_cases/drw_rack_19_inch/image.png",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/19_inch_vs_10_inch_correct_rack_dimensions.svg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:19_inch_vs_10_inch_correct_rack_dimensions.svg",
+  "license": "CC BY-SA 4.0",
+  "author": "TomVocke and Cvdr (Wikimedia Commons)",
+  "image_kind": "technical_drawing",
+  "closest_view": "front",
+  "image_notes": "Front elevation, to scale, of a 3U stretch of rack rails: a 10-inch rack (black) and a 19-inch rack (red, right rail) share the left edge. Dimensions written in mm and inches. Commons PNG render of the SVG at 3840x1432, RGBA, no EXIF orientation. SVG kept as source.svg.",
+  "scale": {
+    "key": "rack19.panel_width",
+    "value_mm": 482.6,
+    "description": "a 19-inch rack panel is 482.6 mm wide"
+  },
+  "targets": [
+    {
+      "key": "rack19.hole_spacing",
+      "description": "centre-to-centre distance between the left and right mounting holes of the 19-inch rack",
+      "truth_mm": 465.12,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"465.12 mm [18.312\"]\"; Wikipedia: hole pair centre distance 464.2-465.8 mm (EIA-310 nominal 18.312 in)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "rack19.opening_width",
+      "description": "clear opening between the 19-inch rack rails",
+      "truth_mm": 450.85,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"450.85 mm [17.75\"]\"; Wikipedia \"19-inch rack\": posts \"0.625 in (15.88 mm) wide ... separated by a gap of 17.75 in (450.85 mm), giving an overall rack width of 19 in (482.60 mm)\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "rail.width",
+      "description": "width of one mounting rail (post)",
+      "truth_mm": 15.875,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"15.875 mm [0.625\"]\"; Wikipedia \"19-inch rack\": posts \"0.625 in (15.88 mm) wide ... separated by a gap of 17.75 in (450.85 mm), giving an overall rack width of 19 in (482.60 mm)\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "rack_unit.height",
+      "description": "height of one rack unit (1U)",
+      "truth_mm": 44.45,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"44.45 mm [1.75\"]\"; Wikipedia: regions \"44.45 mm\" in height",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "hole_pitch.long",
+      "description": "larger centre-to-centre hole spacing within a rack unit",
+      "truth_mm": 15.875,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"15.875 mm [0.625\"]\"; Wikipedia: holes at 6.35, 22.25, 38.1 mm from the U boundary (22.225-6.35 = 15.875)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "hole_pitch.short",
+      "description": "hole spacing across the boundary between two rack units",
+      "truth_mm": 12.7,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"12.70 mm [0.5\"]\"; 2 x 6.35 per Wikipedia",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "hole.offset_from_unit_boundary",
+      "description": "distance from a rack-unit boundary to the nearest hole centre",
+      "truth_mm": 6.35,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"6.35 mm [0.25\"]\"; Wikipedia: \"centered at 6.35 mm ... from the top or bottom of the region\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "rack10.panel_width",
+      "description": "overall panel width of the 10-inch rack",
+      "truth_mm": 254.0,
+      "truth_source": "Commons drawing File:19_inch_vs_10_inch_correct_rack_dimensions.svg \"254.00 mm [10\"]\" (10 in by definition)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "panel_1u.height",
+      "description": "front-panel height of a piece of 1U equipment",
+      "truth_mm": 43.66,
+      "truth_source": "Wikipedia \"19-inch rack\": 1U equipment panel is 1.719 in tall, \"h = 44.45n - 0.794\" mm -> 43.656 mm for n=1 (EIA-310 1/32 in clearance); not drawn in the image",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "10-inch rack rails (2)",
+    "19-inch rack right rail",
+    "mounting holes (3 per U)",
+    "3 rack-unit regions"
+  ],
+  "hidden_parts": [
+    "equipment panel (only the rack is drawn)",
+    "rack depth / posts in side view"
+  ],
+  "confidence": "High. All visible values are printed on the drawing and agree with EIA-310 figures quoted on Wikipedia's 19-inch rack article (19 in, 17.75 in, 0.625 in, 18.312 in, 1.75 in, 6.35/22.25/38.1 mm). Note EIA-310 itself only sets a 450 mm minimum opening; 450.85 is the nominal 17.75 in used by the drawing and Wikipedia. The 10-inch values are not EIA-310 and only rack10.panel_width is scored. Hidden target 43.66 is derived from the documented formula."
+}

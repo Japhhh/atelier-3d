@@ -1,0 +1,99 @@
+{
+  "id": "drw_eur_pallet",
+  "object": "EUR / EPAL 1 wooden pallet (1200 x 800 mm)",
+  "image_path": "tests/image_cases/drw_eur_pallet/image.png",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/30/Plan_palette-europe.svg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Plan_palette-europe.svg",
+  "license": "CC BY-SA 3.0",
+  "author": "WhiteTimberwolf (Wikimedia Commons)",
+  "image_kind": "technical_drawing",
+  "closest_view": "top",
+  "image_notes": "Three-view drawing: side view of the 800 mm end (top left), side view of the 1200 mm side (top right), plan view (bottom right), plus EPAL/EUR logos. Dimensions in mm written on the drawing, decimal comma (227,5 / 382,5). Commons PNG render of the SVG at 3840x2459, RGBA with transparent background, no EXIF orientation. SVG kept as source.svg.",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 1200,
+    "description": "the pallet is 1200 mm long"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall pallet width (short side)",
+      "truth_mm": 800,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"800\"; Wikipedia EUR-pallet: \"800 x 1200 x 144 mm\" citing epal-pallets.org",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "overall.height",
+      "description": "overall pallet height",
+      "truth_mm": 144,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"144\"; Wikipedia EUR-pallet: \"800 x 1200 x 144 mm\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "top_deck_board.thickness",
+      "description": "thickness of a top deck board",
+      "truth_mm": 22,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"22\" (three 22 layers + 78 block = 144)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "block.height",
+      "description": "height of a block (between the stringer board and the bottom board)",
+      "truth_mm": 78,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"78\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "block.length",
+      "description": "length of a block along the 1200 mm side",
+      "truth_mm": 145,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"145\" (three times on the 1200 side view; 145+382.5+145+382.5+145 = 1200)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "block_gap.length",
+      "description": "clear opening between adjacent blocks along the 1200 mm side",
+      "truth_mm": 382.5,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"382,5\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "outer_top_board.width",
+      "description": "width of an outer top deck board",
+      "truth_mm": 145,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"145\" (800 side view)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "inner_top_board.width",
+      "description": "width of one of the narrower top deck boards",
+      "truth_mm": 100,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"100\" (800 side view)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "top_board_gap.inner",
+      "description": "gap between a narrow top deck board and the centre top deck board",
+      "truth_mm": 40,
+      "truth_source": "Commons drawing File:Plan_palette-europe.svg (WhiteTimberwolf), dimension text in the SVG \"40\"",
+      "visible": true,
+      "labelled_in_image": true
+    }
+  ],
+  "visible_parts": [
+    "top deck boards (5)",
+    "stringer boards (3)",
+    "blocks (9)",
+    "bottom boards (3)"
+  ],
+  "hidden_parts": [],
+  "confidence": "High for overall 1200 x 800 x 144 (drawing plus Wikipedia/EPAL). Component sizes come only from this Commons drawing, not an official EPAL sheet; they are internally consistent (22+78+22+22=144; 145+382.5+145+382.5+145=1200; 145+42.5+100+40+145+40+100+42.5+145=800) and match the commonly published EPAL 1 construction, but were not checked against EN 13698-1 itself. No visible:false target: the three views show every dimension, and nothing unseen has an authoritative value."
+}

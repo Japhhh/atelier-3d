@@ -81,11 +81,13 @@ skill/            the installable skill (folder name = skill name "atelier")
   SKILL.md        the workflow Claude follows
   reference/      sculta language notes (to be written)
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
-                  decisions.py (to be written)
+                  compare.py (render beside the source image), feedback.py (check and save
+                  Studio feedback records), decisions.py (to be written)
 studio/           Atelier Studio, the 3D feedback viewer (later stages)
   viewer/         three.js page
   server/         local server relaying feedback to Claude
-models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/
+models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,
+                  reference/ (images the model was made from)
 exports/          generated files, git-ignored
 tests/            checker and make_blend tests: python3 -m unittest discover tests
                   (Blender tests skip when Blender is not installed)

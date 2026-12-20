@@ -1,0 +1,85 @@
+{
+  "id": "ang_iso_20ft_container",
+  "object": "ISO 668 20 ft general-purpose dry freight container, type 22G1 (8 ft 6 in high), Beacon BMOU 224128 8",
+  "image_path": "tests/image_cases/ang_iso_20ft_container/image.jpg",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/20_tons_dry_container_leased_from_Beacon.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:20_tons_dry_container_leased_from_Beacon.jpg",
+  "license": "CC BY-SA 4.0",
+  "author": "Gazouya-japan",
+  "image_kind": "angled_photo",
+  "closest_view": "iso",
+  "image_notes": "Outdoor photo, 2908x2008 px JPEG, EXIF orientation 1 (normal), Canon PowerShot A530, Fukuoka 2009. Container on a 3-axle skeletal chassis seen from a rear corner at roughly eye level: full long side (left, with BEACON logo) and the door end (right) visible; roof not visible. Side marking reads 'BMOU 224128 8 / 22G1' and a height marking '2.6m 8'6\"'. Bottom side rail with two forklift pockets visible; bottom of the container partly occluded by chassis. Perspective converges strongly along the length.",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 6058,
+    "description": "it's a standard 20 ft container, 6058 mm long"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "external width of the container (across the door end)",
+      "truth_mm": 2438,
+      "truth_source": "ISO 668 series 1 container 1CC: width 2438 mm (0/-5); en.wikipedia Intermodal container table: 20 ft 'Width 2,438 mm (8 ft)'. Type code 22G1 on the box = 20 ft, 8 ft wide, 8 ft 6 in high, general purpose.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.height",
+      "description": "external height of the container (bottom of bottom corner fittings to top of top corner fittings)",
+      "truth_mm": 2591,
+      "truth_source": "ISO 668 1CC: height 2591 mm (8 ft 6 in, 0/-5); en.wikipedia Intermodal container: 'Height 2,591 mm (8 ft 6 in)'. Container size code 22 (second digit 2 = 8 ft 6 in).",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "corner_fitting.length",
+      "description": "external length of a corner fitting (casting), measured along the container's length",
+      "truth_mm": 178,
+      "truth_source": "ISO 1161 corner fitting external size 178 x 162 x 118 mm as stated by HZ Containers technical documentation ('Length (external) 178 mm, Width (external) 162 mm, Height (external) 118 mm') and corner-casting supplier listings citing ISO 1161.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "corner_fitting.width",
+      "description": "external width of a corner fitting, measured across the container's width (visible on the door end)",
+      "truth_mm": 162,
+      "truth_source": "ISO 1161 external size 178 x 162 x 118 mm (HZ Containers technical documentation; supplier listings).",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "corner_fitting.height",
+      "description": "external height of a corner fitting",
+      "truth_mm": 118,
+      "truth_source": "ISO 1161 external size 178 x 162 x 118 mm (HZ Containers technical documentation; supplier listings).",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "top_corner_fitting.top_aperture_width",
+      "description": "width of the oval twistlock aperture in the top face of a top corner fitting",
+      "truth_mm": 63.5,
+      "truth_source": "ISO/R 1161:1970 Fig. 2 'Top corner fitting - Dimensions in millimetres': top aperture '63.5 +1.5/0' (length 'phi 124.0 +1.5/0'); the 63.5 mm width is unchanged in later ISO 1161 editions as quoted by secondary sources.",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "side wall (corrugated)",
+    "door end with doors and locking bars",
+    "top side rail",
+    "bottom side rail",
+    "corner posts",
+    "corner fittings (door end top and bottom, front end top)",
+    "forklift pockets"
+  ],
+  "hidden_parts": [
+    "roof",
+    "top faces/apertures of corner fittings",
+    "floor and underside (behind chassis)",
+    "far side wall",
+    "front end wall"
+  ],
+  "confidence": "High for overall length/width/height: ISO 668 values, cross-checked with Wikipedia, and the box is marked 22G1 and '2.6m 8'6\"' so it is the 8 ft 6 in standard box. Medium for corner fitting 178/162/118: widely quoted ISO 1161 values (HZ Containers, suppliers) but I could not read the current ISO 1161 text; the 1970 edition does not state the outer box dimensions directly. Top aperture width 63.5 is read from the ISO/R 1161:1970 drawing. Corner fittings are only ~60 px across in the image, so they test fine-detail measurement."
+}

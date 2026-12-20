@@ -18,6 +18,7 @@ Each model lives in `models/<name>/`:
 | `<name>.sculta` | The model. Source of truth |
 | `decisions.json` | Locked, accepted values and the change history |
 | `feedback/` | Feedback received from the user or Atelier Studio |
+| `reference/` | Images the user gave (photos, sketches, drawings), when the model is made from one |
 
 Generated files go to `exports/<name>/` (git-ignored).
 
@@ -28,12 +29,43 @@ Before writing your first script in a session, read the language reference:
 
 ### 1. Spec (new models only)
 
-Don't build until sizes are agreed. Ask, in one short message:
+Don't build until sizes are agreed. If the user gave an image (photo, sketch or drawing), follow
+**From an image** below. Otherwise ask, in one short message:
 - Overall size, or one key dimension, in mm.
 - One real reference object for scale ("same height as a standard mug, 95 mm").
 - Anything that must fit or connect to something real (a screw size, a shelf depth, a phone).
 
-Make reasonable assumptions for everything else and state them. Write `spec.yaml`:
+Make reasonable assumptions for everything else and state them.
+
+#### From an image
+
+1. Copy the image into `models/<name>/reference/` and look at it. Convert HEIC first; on macOS
+   that's `sips -s format jpeg in.heic --out models/<name>/reference/<name>.jpg`.
+2. Classify it as one `image_kind`, say which, and take only what that kind can give:
+
+   | `image_kind` | What it is | What to take from it |
+   |---|---|---|
+   | `dimensioned_sketch` | Hand sketch with numbers written on it | Written numbers are `given`. Unlabelled lines are rarely to scale, so their sizes are `assumed` |
+   | `straight_photos` | Photos square-on to the object's faces (front, side, top) | Sizes along each photo's plane are `image`. Depth comes from another photo or is `assumed` |
+   | `angled_photo` | One photo at an angle, with perspective | `image` only for edges facing the camera that sit close together, at the same distance (a mug's height and its near rim width). Anything foreshortened is `assumed`. If a key size is only seen foreshortened, ask for a straight-on photo |
+   | `technical_drawing` | Orthographic views with dimensions | Dimensions are `given`. Sizes scaled off the drawing are `image` |
+   | `inspiration` | The look the user wants, not the object to copy | Parts and character only. Every size is `assumed` (from the user's numbers or real-world norms), never `image` |
+
+3. List the parts you can see, by their spec names, with what each touches. Name anything you
+   can't see that the model needs (the inside of a mug, the back legs) and say what you'll assume.
+4. Set the scale. An image alone has no size. Ask for one real measurement (ideally the largest
+   size, taken with a ruler) or a known object in the image: a credit card (85.6 × 54 mm), an
+   A4 sheet (210 × 297 mm), a coin. Don't ask again if the user already gave one with the image,
+   or if a sketch or drawing has a dimension written on it. Record it as `scale_from`.
+5. Measure the rest as ratios to the scale value ("diameter is 0.85 of the height"), then
+   round to whole mm. From a photo, assume no better than ±5 %. Draft `spec.yaml` with the
+   image fields and a source for every value, as in the template below.
+6. Show the spec table with a Source column. Put the `assumed` values first, as questions:
+   they're guesses, not readings.
+
+#### spec.yaml
+
+Write `spec.yaml`:
 
 ```yaml
 name: stool
@@ -53,6 +85,22 @@ contacts:
   - { a: leg_2.bottom, b: floor }
   - { a: leg_3.bottom, b: floor }
 tolerance: 1.0   # mm, for size checks
+image: reference/stool.jpg   # only when made from an image; relative to this file
+image_kind: angled_photo     # dimensioned_sketch | straight_photos | angled_photo | technical_drawing | inspiration
+image_view: iso              # render view closest to the image: front | back | left | right | top | iso
+scale_from: overall.height   # a value with source given, or "credit card in the photo"
+sources:                     # where each value came from: given | image | assumed
+  overall.height: given
+  overall.width: image
+  overall.depth: image
+  seat.diameter: image
+  seat.thickness: image
+  seat.edge_fillet: assumed
+  leg_1.diameter: image
+  leg_1.length: image
+  leg_1.inset_from_edge: image
+  leg_2.inset_from_edge: image
+  leg_3.inset_from_edge: image
 ```
 
 Spec rules, because `check_spec.py` reads this file and fails on anything it can't check:
@@ -64,8 +112,19 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
 - `inset_from_edge` (only under a `disc`) needs `inset_to`: `outer_face` (rim to the part's
   nearest surface) or `center` (rim to its axis). Always state which one.
 - `free_standing: true` on a part allows it to touch nothing.
+- `sources` says where each value came from: `given` (the user said or wrote it), `image`
+  (measured off the image, scaled from `scale_from`) or `assumed` (your guess). Keys are
+  `overall.<size>`, `<part>.<property>` (a `same_as` part only for what it adds) and
+  `<a part>.inset_from_edge` for contacts. Once there's a `sources` block, every value needs
+  exactly one line, and a key that isn't a value is an error. Give it to every new spec; a spec
+  with `image` must have it.
+- Any `image` value needs `scale_from`: a value whose source is `given`, or a quoted reference
+  object in the image. `image` must be a file, and `image_kind`/`image_view` one of the listed
+  words. `check_spec.py` reports a bad source or image field as `ERROR spec` (exit 2) before it
+  builds anything.
 
-Show the spec as a short table (part, sizes, touches) and get a yes before building.
+Show the spec as a short table (part, sizes, touches, and the source of each size) and get a
+yes before building.
 
 ### 2. Script
 
@@ -135,6 +194,27 @@ Show the rendered preview image, then a short check summary:
 
 Follow it with one line on contacts ("6/6 contacts touching, no overlaps").
 
+**Made from an image:** also show the render beside the image, from the view closest to it
+(`image_view`). Sculta's views are orthographic: `front` looks from −Y with +X on the right,
+`right` looks from +X, `top` looks down, and `iso` looks down at an angle from +X, −Y. So
+in the script, put the side the camera saw at −Y and whatever is on the image's right at +X
+(a mug handle on the right of the photo goes at +X). Pick the view by which way the camera
+faces, not by its tilt: a photo square-on to one side but taken from above is still `front`
+(or `right`, ...). Use `iso` only when the photo looks at a corner, showing two sides about
+equally.
+
+```bash
+npx -y -p sculta-3d sculta eval --scene --view <image_view> --size 800 \
+  --render exports/<name>/<name>_<image_view>.png models/<name>/<name>.sculta
+python3 <skill dir>/scripts/compare.py models/<name>/spec.yaml exports/<name>/<name>_<image_view>.png
+```
+
+`compare.py` writes `exports/<name>/compare.html`: the image and the render side by side at the
+same height, then every value with its source. Open it for the user (`open` on macOS). Look
+at both images yourself first. The photo has perspective and the render doesn't, so compare
+proportions and parts, not outlines. Name each difference you see in one line (handle sits
+higher in the photo), and fix it or ask about it, before handing over.
+
 ### 5. Feedback
 
 Turn every comment into explicit addressed edits, and confirm them before rebuilding:
@@ -147,8 +227,27 @@ Turn every comment into explicit addressed edits, and confirm them before rebuil
 - Change parameters, not structure, wherever possible. Rebuild only what changed, then re-run
   step 3 in full. Show a before/after line for each edited value.
 
-Feedback from Atelier Studio arrives as JSON in `feedback/` with part, face, point (mm) and
-comment fields. Treat it the same way.
+Feedback from Atelier Studio arrives as JSON records (format `atelier.feedback/1`): what was
+clicked (`part`, `face`, `point_mm`), the person's `text`, and for a `change` or `keep` an
+`edit` (`param`, `from`, `to`). Check each one before acting on it, and save it once it's
+usable:
+
+```bash
+python3 <skill dir>/scripts/feedback.py check models/<name>/spec.yaml <record.json>
+python3 <skill dir>/scripts/feedback.py save  models/<name>/spec.yaml <record.json>   # -> feedback/r<round>-NN.json
+```
+
+`ERROR` lines (exit 2) mean the record is unusable (unknown part, a size the part doesn't
+have). Say what's wrong in plain words and ask again. `WARN` lines are things to raise before
+editing:
+- `stale`: it was made on an older build, so check it still applies.
+- `agreed`: it touches a locked value.
+- `shared`: the part copies another's sizes, so the edit changes every copy.
+- `moved`: the spec has changed since.
+
+A record's `edit` is a proposal: confirm it like any other edit. When talking to the person, use
+plain words: "Leg 2", "Diameter 28 mm", "agreed". Don't show them `leg_2.diameter` or record
+fields. Records are committed with each accepted round; pictures in `feedback/` are not.
 
 ### 6. Decisions
 
@@ -162,6 +261,10 @@ When the user accepts a value or a whole round, record it in `decisions.json`:
   ]
 }
 ```
+
+When the user confirms an `image` or `assumed` value (or measures it), set its source to
+`given` in `spec.yaml`. Lock `image` and `assumed` values only when the user has accepted
+them.
 
 Then suggest a git commit whose message lists the edits.
 

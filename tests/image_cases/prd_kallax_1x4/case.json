@@ -1,0 +1,32 @@
+{
+  "id": "prd_kallax_1x4",
+  "object": "IKEA KALLAX shelving unit, white, 1 column x 4 compartments",
+  "image_url": "https://www.ikea.com/gb/en/images/p/58d0db05d6d01030/kallax-shelving-unit-white/PE693171.jpg",
+  "page_url": "https://www.ikea.com/gb/en/p/kallax-shelving-unit-white-00275848/",
+  "license": "copyright Inter IKEA Systems B.V., local test use only",
+  "author": "IKEA (manufacturer product photo)",
+  "image": "image.jpg",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 1465,
+    "description": "the shelf unit is 146.5 cm tall"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall width of the unit across the front"
+    },
+    {
+      "key": "compartment.width",
+      "description": "clear inside width of one compartment, side panel to side panel"
+    },
+    {
+      "key": "compartment.height",
+      "description": "clear inside height of one compartment, shelf to shelf"
+    },
+    {
+      "key": "overall.depth",
+      "description": "front-to-back depth of the unit"
+    }
+  ]
+}

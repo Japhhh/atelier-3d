@@ -1,0 +1,52 @@
+{
+  "id": "drw_eur_pallet",
+  "object": "EUR / EPAL 1 wooden pallet (1200 x 800 mm)",
+  "image": "image.png",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/30/Plan_palette-europe.svg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Plan_palette-europe.svg",
+  "license": "CC BY-SA 3.0",
+  "author": "WhiteTimberwolf (Wikimedia Commons)",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 1200,
+    "description": "the pallet is 1200 mm long"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall pallet width (short side)"
+    },
+    {
+      "key": "overall.height",
+      "description": "overall pallet height"
+    },
+    {
+      "key": "top_deck_board.thickness",
+      "description": "thickness of a top deck board"
+    },
+    {
+      "key": "block.height",
+      "description": "height of a block (between the stringer board and the bottom board)"
+    },
+    {
+      "key": "block.length",
+      "description": "length of a block along the 1200 mm side"
+    },
+    {
+      "key": "block_gap.length",
+      "description": "clear opening between adjacent blocks along the 1200 mm side"
+    },
+    {
+      "key": "outer_top_board.width",
+      "description": "width of an outer top deck board"
+    },
+    {
+      "key": "inner_top_board.width",
+      "description": "width of one of the narrower top deck boards"
+    },
+    {
+      "key": "top_board_gap.inner",
+      "description": "gap between a narrow top deck board and the centre top deck board"
+    }
+  ]
+}

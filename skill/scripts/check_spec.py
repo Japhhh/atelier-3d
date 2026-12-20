@@ -15,6 +15,10 @@ Runs `sculta eval --json --critique --scene` once (exporting a temporary GLB) an
   - no parts intersect unless a contact says `overlap: true`,
   - every part touches something unless it is marked `free_standing: true`.
 
+Before building it reads the spec's provenance (exit 2 if it's wrong): with a `sources:` block,
+every value needs a source of given, image or assumed; an `image:` spec must have one, and values
+read off an image need `scale_from`: a value the user gave, or a reference object in the image.
+
 An unknown shape, contact part or inset target is a failure, never a silent pass.
 Not checked: edge fillets and other details that don't change the bounding box.
 Exit codes: 0 pass, 1 check failed, 2 bad spec or Sculta error.
@@ -30,6 +34,10 @@ from pathlib import Path
 
 SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
+SOURCES = ("given", "image", "assumed")
+IMAGE_KINDS = ("dimensioned_sketch", "straight_photos", "angled_photo", "technical_drawing",
+               "inspiration")
+VIEWS = ("front", "back", "left", "right", "top", "iso")
 UNIT_PER_M = {"m": 1, "cm": 100, "mm": 1000, "um": 1e6, "in": 1 / 0.0254, "ft": 1 / 0.3048}
 
 
@@ -107,6 +115,77 @@ def load_spec(path):
         except (ValueError, TypeError, AttributeError) as e:
             raise ValueError(f"{path}:{n}: {e}") from None
     return spec
+
+
+# --- provenance ------------------------------------------------------------
+
+def spec_values(spec):
+    """Every number in the spec that a source can describe, keyed like decisions.json.
+
+    overall.<key>, <part>.<property> (parts that use same_as have only what they add), and
+    <a part>.inset_from_edge for contacts. Returns {key: value}.
+    """
+    out = {}
+    for key, val in (spec.get("overall") or {}).items():
+        out[f"overall.{key}"] = val
+    for name, part in (spec.get("parts") or {}).items():
+        for key, val in (part or {}).items():
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                out[f"{name}.{key}"] = val
+    for c in spec.get("contacts") or []:
+        if "inset_from_edge" in c:
+            out[f"{str(c.get('a', '')).partition('.')[0]}.inset_from_edge"] = c["inset_from_edge"]
+    return out
+
+
+def check_sources(spec, spec_dir):
+    """Problems with the spec's sources, image and scale fields, as a list of strings."""
+    errors = []
+    sources = spec.get("sources")
+    image = spec.get("image")
+    if image is not None:
+        if not (Path(spec_dir) / str(image)).is_file():
+            errors.append(f"image: {image} not found (paths are relative to the spec's folder)")
+        if spec.get("image_kind") not in IMAGE_KINDS:
+            errors.append(f"image_kind must be one of {', '.join(IMAGE_KINDS)}, "
+                          f"not {spec.get('image_kind')!r}")
+        if spec.get("image_view") not in VIEWS:
+            errors.append(f"image_view must be one of {', '.join(VIEWS)} (the render view closest "
+                          f"to the image), not {spec.get('image_view')!r}")
+        if sources is None:
+            errors.append("a spec made from an image needs a sources: block")
+    if sources is None:
+        return errors
+    if not isinstance(sources, dict):
+        return errors + ["sources: must be a block of `<part>.<property>: given|image|assumed` lines"]
+
+    values = spec_values(spec)
+    for key in sorted(set(values) - set(sources)):
+        errors.append(f"sources: {key} has no source (given, image or assumed)")
+    for key, src in sorted(sources.items()):
+        if key not in values:
+            errors.append(f"sources: {key} is not a value in this spec")
+        elif src not in SOURCES:
+            errors.append(f"sources: {key} is {src!r}, must be one of {', '.join(SOURCES)}")
+
+    if "image" in sources.values():
+        scale = spec.get("scale_from")
+        if not scale:
+            errors.append("values come from the image but nothing sets its scale: add scale_from "
+                          "(a value the user gave, or a reference object in the image)")
+        elif scale in values and sources.get(scale) != "given":
+            errors.append(f"scale_from {scale} must be a value the user gave (source given), "
+                          f"not {sources.get(scale)!r}")
+    return errors
+
+
+def source_summary(spec):
+    sources = spec.get("sources")
+    if not isinstance(sources, dict):
+        return None
+    counts = ", ".join(f"{sum(v == s for v in sources.values())} {s}" for s in SOURCES)
+    scale = f"; scale from {spec['scale_from']}" if spec.get("scale_from") else ""
+    return f"sources: {counts}{scale}"
 
 
 # --- checks ----------------------------------------------------------------
@@ -304,6 +383,11 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"ERROR spec: {e}")
         return 2
+    problems = check_sources(spec, args.spec.parent)
+    if problems:
+        for problem in problems:
+            print(f"ERROR spec: {problem}")
+        return 2
     script = args.script or args.spec.parent / f"{spec.get('name')}.sculta"
     unit = spec.get("units", "mm")
     if unit not in UNIT_PER_M:
@@ -328,6 +412,8 @@ def main(argv=None):
     print(f"{'PASS' if not fails else 'FAIL'} {spec.get('name')}: {len(result['parts'])} parts")
     for f in fails:
         print(f"  - {f}")
+    if source_summary(spec):
+        print(f"  {source_summary(spec)}")
     for line in (result.get("lint") or {}).get("text", "").splitlines():
         if line.startswith("contacts:"):
             print(f"  {line}")

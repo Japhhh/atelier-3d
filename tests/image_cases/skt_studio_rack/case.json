@@ -1,0 +1,52 @@
+{
+  "id": "skt_studio_rack",
+  "object": "Hand-built studio equipment rack (double 19-inch column, 2 x 18 U) with plinth, front view sketch",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/1_Vorderansicht.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:1_Vorderansicht.jpg",
+  "license": "Public domain",
+  "author": "MarkoC.-SAE (German Wikibooks user), for the Wikibook 'Tonstudiomöbel'",
+  "scale": {
+    "key": "overall.width",
+    "value_mm": 1066,
+    "description": "the rack is 106.6 cm wide"
+  },
+  "targets": [
+    {
+      "key": "overall.height",
+      "description": "overall height from floor to top of the cabinet, including plinth"
+    },
+    {
+      "key": "cabinet.height",
+      "description": "height of the cabinet body above the plinth"
+    },
+    {
+      "key": "plinth.height",
+      "description": "height of the plinth (Sockel)"
+    },
+    {
+      "key": "plinth.width",
+      "description": "width of the plinth"
+    },
+    {
+      "key": "divider.width",
+      "description": "width of the centre divider between the two rack columns"
+    },
+    {
+      "key": "plinth.side_inset",
+      "description": "how far each end of the plinth is set in from the side of the cabinet above it"
+    },
+    {
+      "key": "overall.depth_top",
+      "description": "depth of the cabinet at the top (front-to-back)"
+    },
+    {
+      "key": "plinth.depth",
+      "description": "front-to-back depth of the plinth"
+    },
+    {
+      "key": "board.thickness",
+      "description": "thickness of the plywood boards"
+    }
+  ]
+}

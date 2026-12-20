@@ -1,0 +1,40 @@
+{
+  "id": "ang_iso_20ft_container",
+  "object": "20 ft general-purpose dry freight container (ISO series 1)",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/20_tons_dry_container_leased_from_Beacon.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:20_tons_dry_container_leased_from_Beacon.jpg",
+  "license": "CC BY-SA 4.0",
+  "author": "Gazouya-japan",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 6058,
+    "description": "it's a standard 20 ft container, 6058 mm long"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "external width of the container (across the door end)"
+    },
+    {
+      "key": "overall.height",
+      "description": "external height of the container (bottom of bottom corner fittings to top of top corner fittings)"
+    },
+    {
+      "key": "corner_fitting.length",
+      "description": "external length of a corner fitting (casting), measured along the container's length"
+    },
+    {
+      "key": "corner_fitting.width",
+      "description": "external width of a corner fitting, measured across the container's width (visible on the door end)"
+    },
+    {
+      "key": "corner_fitting.height",
+      "description": "external height of a corner fitting"
+    },
+    {
+      "key": "top_corner_fitting.top_aperture_width",
+      "description": "width of the oval twistlock aperture in the top face of a top corner fitting"
+    }
+  ]
+}

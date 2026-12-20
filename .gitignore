@@ -16,3 +16,12 @@ __pycache__/
 .venv/
 .DS_Store
 .env
+
+# Image test cases: downloaded images stay local (licences vary); case.json and truth are text
+tests/image_cases/*/image.*
+tests/image_cases/*/source.*
+tests/image_cases/_truth/*.source.*
+
+# Studio feedback: records (JSON) are committed with each accepted round, pictures are not
+models/*/feedback/*.png
+models/*/feedback/*.jpg
