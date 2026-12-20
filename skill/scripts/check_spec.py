@@ -194,6 +194,44 @@ def check_sources(spec, spec_dir):
     return errors
 
 
+def group_members(spec):
+    """{group: [parts]} from the spec's groups block (parts are space-separated)."""
+    return {g: str((v or {}).get("parts", "")).split() for g, v in (spec.get("groups") or {}).items()
+            if isinstance(v, dict)}
+
+
+def check_groups(spec):
+    """Problems with the spec's groups block, as a list of strings.
+
+    Groups are for people: they fold parts together in Studio and let a comment address a whole
+    group. The built parts stay flat and named, so groups never change what is checked.
+    """
+    groups = spec.get("groups")
+    if groups is None:
+        return []
+    if not isinstance(groups, dict):
+        return ["groups: must be a block of `<group>: { title: ..., parts: <part> <part> ... }` lines"]
+    parts = spec.get("parts") or {}
+    errors, seen = [], {}
+    for g, v in groups.items():
+        if not isinstance(v, dict):
+            errors.append(f"groups: {g} must be {{ title: ..., parts: ... }}")
+            continue
+        members = str(v.get("parts", "")).split()
+        if len(members) < 2:
+            errors.append(f"groups: {g} needs at least two parts (space-separated)")
+        if g in parts:
+            errors.append(f"groups: {g} has the same name as a part")
+        for m in members:
+            if m not in parts:
+                errors.append(f"groups: {g} lists {m!r}, which is not a part")
+            elif m in seen:
+                errors.append(f"groups: {m} is in both {seen[m]} and {g}")
+            else:
+                seen[m] = g
+    return errors
+
+
 def source_summary(spec):
     sources = spec.get("sources")
     if not isinstance(sources, dict):
@@ -398,7 +436,7 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"ERROR spec: {e}")
         return 2
-    problems = check_sources(spec, args.spec.parent)
+    problems = check_sources(spec, args.spec.parent) + check_groups(spec)
     if problems:
         for problem in problems:
             print(f"ERROR spec: {problem}")

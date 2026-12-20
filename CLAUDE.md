@@ -45,6 +45,7 @@ mkdir -p exports/<model>                         # Sculta doesn't create output 
 npx -y -p sculta-3d sculta eval --strict --critique --scene \
     --out exports/<model>/<model>.glb --render exports/<model>/<model>.png models/<model>/<model>.sculta
 python3 skill/scripts/check_spec.py models/<model>/spec.yaml   # build check (SKILL.md step 3)
+python3 studio/bundle.py models/<model>/spec.yaml --serve      # open the model in Atelier Studio
 ```
 
 The commands and output formats in `skill/SKILL.md` were checked against sculta 0.4.7 on
@@ -83,10 +84,14 @@ skill/            the installable skill (folder name = skill name "atelier")
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
                   compare.py (render beside the source image), feedback.py (check and save
                   Studio feedback records), decisions.py (to be written)
-studio/           Atelier Studio, the 3D feedback viewer (later stages)
+studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
-  viewer/         three.js page
-  server/         local server relaying feedback to Claude
+  viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
+  bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
+                  previous build, for Before) to exports/<model>/studio/; --serve opens it
+  tests/          viewer.e2e.mjs, the headless-Chrome test run by tests/test_studio.py
+                  (cd studio && npm install once; skipped without node/Chrome)
+  server/         local server relaying feedback to Claude (milestone M3, to be written)
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,
                   reference/ (images the model was made from)
 exports/          generated files, git-ignored
@@ -104,9 +109,10 @@ To use the skill in Claude Code while developing, symlink it once:
 2. **Spec checker + decision log.** `skill/scripts/check_spec.py` compares Sculta's measured
    bounding boxes and contacts against `spec.yaml`; `decisions.py` manages locked values and
    shows before/after diffs.
-3. **Studio, read-only.** three.js viewer that loads the multi-part GLB: click a part to see its
-   name and spec values, measure between two points, pin comments to a part/face/point. Exports a
-   structured feedback JSON plus an annotated image.
+3. **Studio, read-only** (viewer built: `studio/viewer/`, design `studio/design/viewer-draft-2.3.html`).
+   Click a part or group to see its sizes and what's agreed, measure, agree sizes, ask for changes,
+   pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`).
+   Users are non-technical: plain words on screen, Apple-like design, laptop/desktop only.
 4. **Studio, live.** Sculta's WASM build running in the page: editable parameter fields that
    rebuild instantly, drag handles recorded as intents, lock toggles, ghost overlay of the previous
    version, section plane, reference objects for scale.

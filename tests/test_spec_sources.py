@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skill" / "scripts"
 STOOL = ROOT / "models" / "stool"
 sys.path.insert(0, str(SCRIPTS))
-from check_spec import check_sources, load_spec, spec_values  # noqa: E402
+from check_spec import check_groups, check_sources, load_spec, spec_values  # noqa: E402
 
 STOOL_SOURCES = """
 sources:
@@ -100,6 +100,22 @@ class SourceRulesTest(unittest.TestCase):
             for expected in ("missing.jpg not found", "image_kind must be", "image_view must be",
                              "needs a sources: block"):
                 self.assertIn(expected, errors)
+
+
+class GroupsTest(unittest.TestCase):
+    def test_stool_groups_are_valid(self):
+        self.assertEqual(check_groups(load_spec(STOOL / "spec.yaml")), [])
+
+    def test_bad_groups(self):
+        base = (STOOL / "spec.yaml").read_text()
+        bad = base.replace("  legs: { title: Legs, parts: leg_1 leg_2 leg_3 }",
+                           "  legs: { title: Legs, parts: leg_1 leg_9 }\n  pair: { parts: leg_1 seat }\n  seat: { parts: leg_2 leg_3 }\n  solo: { parts: leg_2 }")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.yaml"; path.write_text(bad)
+            errors = " ".join(check_groups(load_spec(path)))
+        for expected in ("lists 'leg_9', which is not a part", "leg_1 is in both legs and pair",
+                         "seat has the same name as a part", "solo needs at least two parts"):
+            self.assertIn(expected, errors)
 
 
 class EndToEndTest(unittest.TestCase):

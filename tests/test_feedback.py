@@ -61,6 +61,11 @@ class RecordTest(unittest.TestCase):
         errors, _ = check(rec(part="leg_4"))
         self.assertIn("part 'leg_4' is not in the spec", errors[0])
 
+    def test_group_comment(self):
+        self.assertEqual(check(rec(group="legs", part="leg_1", face=None, point_mm=None, normal=None)), ([], []))
+        self.assertIn("group 'arms' is not in the spec", check(rec(group="arms"))[0][0])
+        self.assertIn("part 'seat' is not in group 'legs'", check(rec(group="legs", part="seat"))[0][0])
+
     def test_comment_needs_text(self):
         self.assertIn("a comment needs text", check(rec(text="  "))[0])
 

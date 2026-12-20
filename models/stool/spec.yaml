@@ -1,4 +1,5 @@
 name: stool
+title: Low stool
 units: mm
 reference: "low stool / footstool, ~300 mm seat height"
 overall: { height: 300, width: 300, depth: 300 }
@@ -7,6 +8,8 @@ parts:
   leg_1: { shape: rod, diameter: 28, length: 275 }
   leg_2: { same_as: leg_1 }
   leg_3: { same_as: leg_1 }
+groups:
+  legs: { title: Legs, parts: leg_1 leg_2 leg_3 }
 contacts:
   - { a: leg_1.top, b: seat.bottom, inset_from_edge: 35, inset_to: outer_face }
   - { a: leg_2.top, b: seat.bottom, inset_from_edge: 35, inset_to: outer_face }

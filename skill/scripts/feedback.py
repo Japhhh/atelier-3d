@@ -7,7 +7,7 @@ Usage:
   feedback.py build models/<name>/spec.yaml                       (prints the current build id)
 
 A record is one comment on one model, in the format "atelier.feedback/1":
-  model, build, round, kind (comment | measure | change | keep | compare), part, face,
+  model, build, round, kind (comment | measure | change | keep | compare), part, group, face,
   point_mm, normal, camera, text, edit {param, from, to}, measure {a_mm, b_mm, distance_mm},
   screenshot, created.
 
@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_spec import load_spec  # noqa: E402
+from check_spec import group_members, load_spec  # noqa: E402
 
 SCHEMA = "atelier.feedback/1"
 KINDS = ("comment", "measure", "change", "keep", "compare")
@@ -80,6 +80,13 @@ def check_record(rec, spec, current_build=None, locked=None):
     part = rec.get("part")
     if part is not None and part not in parts:
         errors.append(f"part {part!r} is not in the spec (parts: {', '.join(sorted(parts))})")
+    group = rec.get("group")
+    if group is not None:
+        members = group_members(spec)
+        if group not in members:
+            errors.append(f"group {group!r} is not in the spec (groups: {', '.join(sorted(members)) or 'none'})")
+        elif part is not None and part not in members[group]:
+            errors.append(f"part {part!r} is not in group {group!r}")
     if rec.get("face") is not None and rec.get("face") not in FACES:
         errors.append(f"face must be one of {', '.join(FACES)} or null, not {rec.get('face')!r}")
     for key in ("point_mm", "normal"):

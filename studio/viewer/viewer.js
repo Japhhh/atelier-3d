@@ -1,0 +1,366 @@
+// Atelier Studio viewer (milestone M2). Loads model.json + model.glb written by studio/bundle.py,
+// lets a person point at parts, measure, agree sizes and ask for changes, and turns each request
+// into an atelier.feedback/1 record (checked and saved by skill/scripts/feedback.py).
+// Records go to POST api/feedback when the Studio server is running (M3); until then they wait
+// in this browser's storage and are sent as soon as it connects.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const $ = (s) => document.querySelector(s);
+const ICON_CHEV = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+const ICON_FOLDER = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>';
+const ICON_CLOCK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+const ICON_CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+// ---------- plain words ----------
+export const partName = (n) => n.replace(/_(\d+)$/, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+export const sizeName = (k) => ({ edge_fillet: "Edge rounding", diameter: "Diameter", thickness: "Thickness", length: "Length",
+  width: "Width", depth: "Depth", height: "Height", base_diameter: "Base diameter", wall: "Wall", bottom_thickness: "Base thickness" }[k]
+  || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+const sideName = { top: "the top", bottom: "the underside", side: "the side" };
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ---------- state ----------
+let M = null;                       // model.json
+const meshes = {}, ghosts = [];
+let picked = null, pickedGroup = null, hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
+const open = new Set();
+
+// ---------- spec helpers ----------
+function resolved(name) { const p = M.parts[name] || {}; return p.same_as ? { ...M.parts[p.same_as], ...p } : p; }
+function sizes(name) { return Object.entries(resolved(name)).filter(([, v]) => typeof v === "number"); }
+const owner = (name, key) => { const p = M.parts[name] || {}; return p.same_as && !(key in p) ? p.same_as : name; };
+const isAgreed = (name, key) => `${name}.${key}` in M.locked || `${owner(name, key)}.${key}` in M.locked;
+const groupOf = (n) => Object.keys(M.groups).find((g) => M.groups[g].parts.includes(n));
+
+// ---------- scene ----------
+const stage = $("#stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 50);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01;
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.16 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI * 0.49;
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage); resize();
+
+// GLB is metres, Y up. The model and the records are millimetres, Z up: (x, y, z)_model = 1000 * (x, -z, y)_glb
+export const toMM = (v) => [v.x * 1000, -v.z * 1000, v.y * 1000].map((n) => Math.round(n * 10) / 10);
+const toDir = (v) => [v.x, -v.z, v.y].map((n) => Math.round(n * 1000) / 1000);
+const faceOf = (n) => (n.y > 0.9 ? "top" : n.y < -0.9 ? "bottom" : "side");
+
+// floor grid sized to the model: 10 mm lines and 100 mm squares (1 m squares for big models)
+const gridGroup = new THREE.Group(); scene.add(gridGroup);
+function gridLines(size, step, opacity) {
+  const pts = [], h = size / 2;
+  for (let v = -h; v <= h + 1e-9; v += step) pts.push(-h, 0, v, h, 0, v, v, 0, -h, v, 0, h);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8e8e93, transparent: true, opacity, depthWrite: false }));
+}
+const AX = [["X", 0xff3b30, new THREE.Vector3(1, 0, 0)], ["Y", 0x34c759, new THREE.Vector3(0, 0, -1)], ["Z", 0x0a84ff, new THREE.Vector3(0, 1, 0)]];
+function buildGrid(span) {
+  gridGroup.clear();
+  const big = span > 1.5, major = big ? 1 : 0.1, minor = big ? 0.1 : 0.01;
+  const size = Math.max(2 * major, Math.ceil((span * 3) / major) * major);
+  const a = gridLines(size, minor, 0.06), b = gridLines(size, major, 0.2);
+  a.position.y = 0.0002; b.position.y = 0.0004; gridGroup.add(a, b);
+  for (const [, col, dir] of AX) {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.0006, 0), dir.clone().multiplyScalar(span * 0.35).add(new THREE.Vector3(0, 0.0006, 0))]);
+    gridGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: col })));
+  }
+  $("#scale span").textContent = `Grid squares: ${big ? "1 m" : "10 cm"}`;
+  ground.scale.set(size, size, 1);
+}
+function drawGizmo() {
+  const q = camera.quaternion.clone().invert();
+  const items = AX.map(([label, col, dir]) => { const v = dir.clone().applyQuaternion(q);
+    return { label, col: "#" + col.toString(16).padStart(6, "0"), x: v.x * 24, y: -v.y * 24, z: v.z }; }).sort((a, b) => a.z - b.z);
+  $("#gizmo").innerHTML = "<title>Z points up. Drag the model to turn it.</title>" + items.map((a) =>
+    `<line x1="0" y1="0" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${a.col}" stroke-width="2.2" stroke-linecap="round" opacity="${a.z > 0 ? 0.45 : 1}"/>`
+    + `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="7.5" fill="${a.col}" opacity="${a.z > 0 ? 0.55 : 1}"/>`
+    + `<text x="${a.x.toFixed(1)}" y="${(a.y + 3.4).toFixed(1)}" text-anchor="middle" fill="#fff">${a.label}</text>`).join("");
+}
+
+function goHome() {
+  const v = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v) * camera.aspect);
+  const dist = home.radius * 1.15 / Math.sin(Math.min(v, hz));
+  controls.target.copy(home.target); camera.position.copy(home.target).addScaledVector(home.dir, dist); controls.update();
+}
+
+// ---------- overlays ----------
+const overlays = $("#overlays"), tracked = [];
+function addOverlay(el, point, tag) { overlays.appendChild(el); tracked.push({ el, point, tag }); }
+function placeOverlays() { const w = stage.clientWidth, h = stage.clientHeight;
+  for (const t of tracked) { const p = t.point.clone().project(camera);
+    t.el.style.left = ((p.x + 1) / 2 * w) + "px"; t.el.style.top = ((1 - p.y) / 2 * h) + "px"; t.el.style.display = p.z < 1 ? "" : "none"; } }
+
+// ---------- sidebar ----------
+const hex = (m) => "#" + m.material.color.getHexString();
+const partRow = (n, child) => `<button class="row${child ? " child" : ""}" data-part="${n}"><span class="swatch" style="background:${hex(meshes[n])}"></span>${partName(n)}${M.parts[n]?.same_as ? `<span class="meta">like ${partName(M.parts[n].same_as)}</span>` : ""}</button>`;
+function buildParts() {
+  const grouped = new Set(Object.values(M.groups).flatMap((g) => g.parts));
+  let html = "";
+  for (const [id, g] of Object.entries(M.groups)) {
+    html += `<div class="row" data-group="${id}" role="button"><button class="chev${open.has(id) ? " open" : ""}" data-chev="${id}" aria-label="Show or hide ${esc(g.title)}">${ICON_CHEV}</button>${ICON_FOLDER}${esc(g.title)}<span class="meta">${g.parts.length}</span></div>`;
+    if (open.has(id)) html += g.parts.filter((n) => meshes[n]).map((n) => partRow(n, true)).join("");
+  }
+  html += Object.keys(meshes).filter((n) => !grouped.has(n)).sort().map((n) => partRow(n, false)).join("");
+  $("#parts").innerHTML = html;
+  document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.part, null)));
+  document.querySelectorAll("[data-chev]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation();
+    open.has(b.dataset.chev) ? open.delete(b.dataset.chev) : open.add(b.dataset.chev); buildParts(); }));
+  document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", () => pickGroup(r.dataset.group)));
+  markSidebar();
+}
+function markSidebar() {
+  document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && b.dataset.part === picked);
+    b.classList.toggle("ingroup", !!pickedGroup && M.groups[pickedGroup].parts.includes(b.dataset.part)); });
+  document.querySelectorAll("[data-group]").forEach((r) => r.classList.toggle("selected", r.dataset.group === pickedGroup));
+}
+function buildVersions() {
+  const rows = M.versions.map((v) => `<div class="row">${ICON_CLOCK} Round ${v.round}${v.accepted ? '<span class="meta">agreed</span>' : ""}</div>`);
+  rows.push(`<div class="row selected">${ICON_CLOCK} Round ${M.round}<span class="meta">now</span></div>`);
+  $("#versions").innerHTML = rows.join("");
+}
+
+// ---------- selection ----------
+function highlight(names) { for (const [n, m] of Object.entries(meshes)) m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); }
+function pickGroup(id) {
+  const g = M.groups[id];
+  pick(g.parts[0], null);
+  pickedGroup = id; highlight(g.parts); markSidebar();
+  $("#p-title").textContent = g.title;
+  $("#p-where").textContent = `A group of ${g.parts.length} parts: ${g.parts.map(partName).join(", ")}.`
+    + (g.parts.every((n) => n === g.parts[0] || M.parts[n]?.same_as === g.parts[0]) ? " They share these sizes, so a change applies to all of them." : "");
+}
+function pick(name, h) {
+  picked = name; hit = h; pickedGroup = null; highlight([name]);
+  const grp = groupOf(name); if (grp && !open.has(grp)) { open.add(grp); buildParts(); }
+  markSidebar();
+  $("#p-title").textContent = partName(name);
+  const via = M.parts[name]?.same_as;
+  $("#p-where").textContent = (h ? `You clicked ${sideName[h.face]}, ${Math.round(h.point_mm[2])} mm up.` : "Selected from the sidebar.")
+    + (grp ? ` Part of ${M.groups[grp].title}.` : "") + (via ? ` Same sizes as ${partName(via)}.` : "");
+  $("#p-sizes").innerHTML = sizes(name).map(([k, v]) => {
+    const src = M.sources[`${name}.${k}`] ?? M.sources[`${owner(name, k)}.${k}`];
+    const unc = M.uncertainty[`${name}.${k}`] ?? M.uncertainty[`${owner(name, k)}.${k}`];
+    const srcTag = src === "assumed" ? '<span class="tag guess">Please check</span> '
+      : src === "image" ? `<span class="tag photo" title="Measured from your photo${unc ? `, ± ${unc} %` : ""}">From photo</span> ` : "";
+    const status = isAgreed(name, k) ? '<span class="tag agreed">Agreed</span>'
+      : `<button type="button" class="agree" data-agree="${k}" title="Happy with this size? Agree it, and Claude won't change it without asking.">${ICON_CHECK}Agree</button>`;
+    return `<tr><td>${sizeName(k)}</td><td class="v">${v} mm</td><td style="text-align:right;white-space:nowrap">${srcTag}${status}</td></tr>`;
+  }).join("");
+  $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
+  document.querySelectorAll("[data-agree]").forEach((b) => b.addEventListener("click", () => agree(b.dataset.agree)));
+  $("[name=param]").innerHTML = sizes(name).map(([k, v]) => `<option value="${k}">${sizeName(k)} · now ${v} mm</option>`).join("");
+  $("#fb").style.display = ""; updateForm();
+  $("#hint").textContent = "Say what you'd like in the inspector, then Send.";
+}
+function updateForm() {
+  const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
+  $("#size-row").style.display = kind === "comment" ? "none" : "";
+  $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
+  const msg = picked && kind === "change" && isAgreed(picked, key) ? "You agreed this size earlier. Claude will check with you before changing it." : "";
+  $("#note").textContent = msg; $("#note").style.display = msg ? "block" : "none";
+}
+$("#fb").addEventListener("change", updateForm);
+
+// ---------- tools ----------
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+  const t = b.dataset.tool;
+  if (t === "reset") return goHome();
+  if (t === "grid") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); gridGroup.visible = on; $("#scale").style.display = on ? "" : "none"; return; }
+  if (t === "ghost") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); ghosts.forEach((g) => g.visible = on); $("#key").style.display = on ? "flex" : "none"; return; }
+  if (t === "photo") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); $("#photo-card").style.display = on ? "block" : "none"; return; }
+  tool = t; measureA = null;
+  document.querySelectorAll("[data-tool=point],[data-tool=measure]").forEach((x) => x.classList.toggle("on", x === b));
+  $("#hint").textContent = t === "measure" ? "Click two points to measure between them." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+}));
+
+// ---------- picking ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function cast(e) { const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  return ray.intersectObjects(Object.values(meshes), false)[0]; }
+const tip = $("#tip");
+renderer.domElement.addEventListener("pointermove", (e) => { if (!M) return; const h = cast(e), r = stage.getBoundingClientRect();
+  stage.style.cursor = h ? "pointer" : "default";
+  if (h) { tip.style.display = "block"; tip.textContent = partName(h.object.userData.part); tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 12) + "px"; }
+  else tip.style.display = "none"; });
+let down = null;
+renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!M || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+  const h = cast(e); if (!h) return;
+  if (tool === "measure") return measure(h.point);
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n) });
+});
+let lastMeasure = null;
+function measure(p) {
+  if (!measureA) {
+    mObjs.forEach((o) => (o.isObject3D ? scene.remove(o) : o.remove())); mObjs = [];
+    for (let i = tracked.length - 1; i >= 0; i--) if (tracked[i].tag === "m") tracked.splice(i, 1);
+    measureA = p.clone(); $("#hint").textContent = "Now click the second point."; return; }
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([measureA, p]), new THREE.LineBasicMaterial({ color: 0x0071e3, depthTest: false }));
+  line.renderOrder = 20; scene.add(line); mObjs.push(line);
+  const d = Math.round(measureA.distanceTo(p) * 10000) / 10;
+  const lab = document.createElement("div"); lab.className = "overlay mlabel"; lab.textContent = `${d} mm`;
+  addOverlay(lab, measureA.clone().add(p).multiplyScalar(0.5), "m"); mObjs.push(lab);
+  lastMeasure = { a_mm: toMM(measureA), b_mm: toMM(p), distance_mm: d };
+  window.atelierLastMeasure = lastMeasure;            // read by the browser test
+  $("#hint").textContent = `${d} mm. Click two more points to measure again.`; measureA = null;
+}
+
+// ---------- records ----------
+function camRec() { return { position_mm: toMM(camera.position).map(Math.round), target_mm: toMM(controls.target).map(Math.round), fov: camera.fov }; }
+function record(kind, extra) {
+  return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, kind,
+    part: picked, group: pickedGroup, face: hit ? hit.face : null, point_mm: hit ? hit.point_mm : null, normal: hit ? hit.normal : null,
+    camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(), ...extra };
+}
+function say(who, html) {
+  $("#empty")?.remove();
+  const t = $("#thread");
+  if (who === "studio") {                 // Studio's own notices, never shown as Claude
+    const n = document.createElement("div"); n.className = "notice"; n.innerHTML = html; t.append(n); t.scrollTop = t.scrollHeight; return n;
+  }
+  const w = document.createElement("div"); w.className = "who " + (who === "you" ? "you" : ""); w.textContent = who === "you" ? "You" : "Claude";
+  const m = document.createElement("div"); m.className = "msg " + (who === "you" ? "you" : "them"); m.innerHTML = html;
+  t.append(w, m); t.scrollTop = t.scrollHeight; return m;
+}
+const OUTBOX = () => `atelier.outbox.${M.name}`;
+const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
+function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
+let connected = false;
+function showConnection() {
+  const n = outbox().length;
+  $("#conn").classList.toggle("on", connected);
+  $("#conn-text").textContent = connected ? "Connected to Claude" : "Not connected";
+  $("#outbox-note").textContent = connected ? "Comments go straight to Claude."
+    : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They go to Claude when Studio is connected.`
+    : "Comments are kept on this computer until Studio is connected to Claude.";
+}
+async function post(rec) {
+  const r = await fetch("api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec) });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json().catch(() => ({}));
+}
+async function deliver(rec) {
+  try { await post(rec); connected = true; showConnection(); return true; }
+  catch { connected = false; setOutbox([...outbox(), rec]); return false; }
+}
+async function flush() {
+  const list = outbox(); if (!list.length) return;
+  const left = [];
+  for (const rec of list) { try { await post(rec); connected = true; } catch { left.push(rec); connected = false; } }
+  setOutbox(left);
+}
+window.atelierOutbox = () => outbox();           // read by the browser test and for developers
+
+function addPin() {
+  pins += 1;
+  if (hit) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, hit.point, "pin"); }
+  return pins;
+}
+async function send(rec, summary) {
+  const n = addPin();
+  const where = pickedGroup ? M.groups[pickedGroup].title : partName(picked);
+  say("you", `<b>${n} · ${esc(where)}</b>${summary ? "<br>" + summary : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
+  const ok = await deliver(rec);
+  if (!ok) say("studio", "Saved on this computer. Claude isn't connected yet, so this goes to Claude as soon as Studio is.");
+}
+function agree(key) {
+  if (!picked) return;
+  const cur = sizes(picked).find(([k]) => k === key);
+  const rec = record("keep", { edit: { param: `${picked}.${key}`, from: cur[1], to: cur[1] } });
+  send(rec, `${sizeName(key)} ${cur[1]} mm is right`);
+}
+$("#fb").addEventListener("submit", (e) => {
+  e.preventDefault(); if (!picked) return;
+  const f = new FormData($("#fb")), kind = f.get("kind"), key = f.get("param"), text = (f.get("text") || "").trim(), to = Number(f.get("to"));
+  const warn = (s) => { $("#note").textContent = s; $("#note").style.display = "block"; };
+  if (kind === "comment" && !text) return warn("Add a note first.");
+  if (kind === "change" && !(to > 0)) return warn("Type the new size first.");
+  const cur = sizes(picked).find(([k]) => k === key);
+  const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to } }) : record("comment", { text });
+  send(rec, kind === "change" ? `${sizeName(key)} ${cur[1]} → ${to} mm` : "");
+  $("#fb").reset(); updateForm();
+});
+
+// ---------- appearance ----------
+function setTheme(t) { document.documentElement.dataset.theme = t;
+  const label = t === "dark" ? "Switch to light mode" : "Switch to dark mode"; $("#theme-btn").title = label; $("#theme-btn").setAttribute("aria-label", label); }
+setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+$("#theme-btn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+
+// ---------- load ----------
+const loader = new GLTFLoader();
+const loadGLB = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); })
+  .then((buf) => new Promise((res, rej) => loader.parse(buf, "", res, rej)));
+
+function boxKey(o) { const b = new THREE.Box3().setFromObject(o); return [...b.min.toArray(), ...b.max.toArray()].map((v) => Math.round(v * 1e5)).join(","); }
+async function loadPrevious() {
+  if (!M.previous) return;
+  const g = await loadGLB(M.previous.glb);
+  g.scene.updateMatrixWorld(true);
+  const changed = [];
+  g.scene.traverse((o) => { if (!o.isMesh) return; const name = o.name || o.parent.name;
+    if (!meshes[name] || boxKey(o) !== boxKey(meshes[name])) changed.push(o); });
+  for (const o of changed) {
+    o.material = new THREE.MeshBasicMaterial({ color: 0x0071e3, transparent: true, opacity: 0.32, depthWrite: false, depthTest: false });
+    o.renderOrder = 10; const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+    c.visible = false; scene.add(c); ghosts.push(c);
+  }
+  if (ghosts.length) { $("#ghost-btn").disabled = false; $("#ghost-btn").title = "Show the previous version in blue"; $("#key-text").textContent = "Blue: the previous version"; }
+  else $("#ghost-btn").title = "Nothing changed shape since the previous version";
+}
+
+async function main() {
+  M = await fetch("model.json").then((r) => r.json());
+  M.groups ??= {}; M.locked ??= {}; M.sources ??= {}; M.uncertainty ??= {}; M.versions ??= [];
+  document.title = `${M.title} · Atelier Studio`;
+  $("#model-title").textContent = M.title;
+  $("#round-label").textContent = `Round ${M.round}`;
+  const ok = M.check && M.check.pass;
+  $("#check-label").className = ok ? "ok" : "status-bad";
+  $("#check-label").textContent = ok ? "Checked: all parts touch, nothing floats" : `Check failed: ${(M.check?.problems || []).length} problem${(M.check?.problems || []).length === 1 ? "" : "s"}`;
+  if (!ok) $("#check-label").title = (M.check?.problems || []).join("\n");
+  for (const id of Object.keys(M.groups)) open.add(id);
+  buildVersions();
+  if (M.image) {
+    $("#photo-img").src = M.image.file; $("#photo-cap").textContent = `The photo this was made from (closest view: ${M.image.view}).`;
+    $("#photo-btn").disabled = false; $("#photo-btn").title = "Show the photo this model was made from";
+  }
+  const g = await loadGLB("model.glb");
+  scene.add(g.scene);
+  g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.roughness = 0.62; o.castShadow = true;
+    o.userData.part = o.name || o.parent.name; meshes[o.userData.part] = o; } });
+  const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const span = Math.max(size.x, size.z, size.y);
+  home = { target: c.clone(), radius: size.length() / 2, dir: new THREE.Vector3(0.85, 0.55, 1.15).normalize() };
+  sun.position.set(c.x + span * 1.2, span * 3, c.z + span * 1.8); sun.target.position.copy(c);
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 0.01, far: span * 8 }); sun.shadow.camera.updateProjectionMatrix();
+  buildGrid(span); goHome(); buildParts(); showConnection();
+  await loadPrevious().catch(() => {});
+  flush();
+  window.atelierReady = true;
+  // Hooks for studio/tests/viewer.e2e.mjs: where a model point (mm, Z up) appears on screen, and what's loaded.
+  window.atelierTest = {
+    project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
+      const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
+    parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length,
+  };
+}
+main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
+
+(function loop() { controls.update(); renderer.render(scene, camera); placeOverlays(); drawGizmo(); requestAnimationFrame(loop); })();

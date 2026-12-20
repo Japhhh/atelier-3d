@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier Studio</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<!-- Atelier Studio viewer (milestone M2). Built from studio/design/viewer-draft-2.3.html.
+     Loads model.json and model.glb from this folder; studio/bundle.py writes them. -->
+<div class="window" role="application" aria-label="Atelier Studio">
+    <div class="titlebar">
+      <div class="left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg> Atelier</div>
+      <div class="center"><div class="title" id="model-title">Loading…</div><div class="sub"><span id="round-label"></span> · <span id="check-label"></span></div></div>
+      <div class="right">
+        <button class="iconbtn" id="theme-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
+          <span class="i-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="i-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></span></button>
+        <span class="conn" id="conn" title="Comments are saved here and go to Claude when Studio is connected"><i></i><span id="conn-text">Not connected</span></span></div>
+    </div>
+    <div class="body">
+      <nav class="sidebar" aria-label="Parts and versions">
+        <div class="section-label">Parts</div>
+        <div id="parts"></div>
+        <div class="section-label" style="margin-top:12px">Versions</div>
+        <div id="versions">
+        </div>
+      </nav>
+
+      <div class="stage" id="stage">
+        <div class="tip" id="tip"></div><div id="overlays"></div>
+        <div class="ov-top">
+          <div class="ov-left">
+            <div class="scale" id="scale"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></svg> <span>Grid squares: 10 cm</span></div>
+            <div class="key" id="key"><i></i><span id="key-text">Blue: before</span></div>
+          </div>
+          <div class="ov-mid"><div class="hint" id="hint">Click a part to start. Drag to turn, pinch or scroll to zoom.</div></div>
+          <svg class="gizmo" id="gizmo" viewBox="-38 -38 76 76" aria-label="Which way is which"><title>Z points up. Drag the model to turn it.</title></svg>
+        </div>
+        <figure class="photo-card" id="photo-card"><img id="photo-img" alt="The photo this model was made from"><figcaption id="photo-cap"></figcaption></figure>
+        <div class="toolbar" role="toolbar">
+          <button class="tb on" data-tool="point" title="Point at a part"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5l12.5 7.2-5.6 1.6-2.2 5.4z"/></svg><span class="lbl">Point</span></button>
+          <button class="tb" data-tool="measure" title="Measure between two points"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="9" width="19" height="6" rx="1.5"/><path d="M6.5 9v3M10 9v2M13.5 9v3M17 9v2"/></svg><span class="lbl">Measure</span></button>
+          <div class="tb-sep"></div>
+          <button class="tb" data-tool="ghost" id="ghost-btn" disabled title="Show the previous version"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="11" height="11" rx="2.5" stroke-dasharray="2.4 2"/><rect x="10" y="4" width="11" height="11" rx="2.5"/></svg><span class="lbl">Before</span></button>
+          <button class="tb" data-tool="photo" id="photo-btn" disabled title="Only for models made from a photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="M21 16l-5-4.5-7.5 7"/></svg><span class="lbl">Photo</span></button>
+          <div class="tb-sep"></div>
+          <button class="tb on" data-tool="grid" title="Show or hide the floor grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></svg></button>
+          <button class="tb" data-tool="reset" title="Back to the starting view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5v4h4"/></svg></button>
+        </div>
+      </div>
+
+      <aside class="inspector" aria-label="Inspector">
+        <div class="card" id="picked">
+          <div class="muted" style="font-size:11px;font-weight:600">SELECTION</div>
+          <h2 id="p-title">Nothing selected</h2>
+          <div class="muted" id="p-where">Click a part in the view or the sidebar.</div>
+          <table class="sizes" id="p-sizes"></table>
+          <div class="helper" id="p-helper" style="display:none">Happy with a size? Click Agree, and Claude won't change it without asking you.</div>
+          <form id="fb" style="display:none;margin-top:14px">
+            <div class="seg" role="radiogroup">
+              <input type="radio" name="kind" value="comment" id="k1" checked><label for="k1">Comment</label>
+              <input type="radio" name="kind" value="change" id="k2"><label for="k2">Change size</label>
+            </div>
+            <div class="field" id="size-row" style="display:none">
+              <select name="param" class="select"></select>
+              <span id="to-wrap" style="display:flex;align-items:center;gap:6px"><input name="to" type="number" step="0.5" class="input" placeholder="mm"> mm</span>
+            </div>
+            <div class="note" id="note"></div>
+            <textarea name="text" class="textarea" rows="2" placeholder="Add a note (optional for a size change)"></textarea>
+            <button class="primary">Send to Claude</button>
+          </form>
+        </div>
+        <div class="thread" id="thread">
+          <div class="empty" id="empty">Your comments will appear here, with Claude\'s replies.</div>
+        </div>
+        <div class="scripted" id="outbox-note">Comments are kept on this computer until Studio is connected to Claude.</div>
+      </aside>
+    </div>
+  </div>
+
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

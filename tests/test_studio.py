@@ -1,0 +1,133 @@
+"""Studio: bundle.py writes a working viewer bundle, and the viewer (driven in headless Chrome)
+shows the real model and makes feedback records that feedback.py accepts.
+
+The browser part needs node, studio/node_modules (cd studio && npm install) and Chrome
+(or $CHROME); it is skipped when any is missing. Run: python3 -m unittest discover tests
+"""
+import functools
+import http.server
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STOOL = ROOT / "models" / "stool"
+sys.path.insert(0, str(ROOT / "studio"))
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+import bundle  # noqa: E402
+from check_spec import load_spec  # noqa: E402
+from feedback import build_id, check_record  # noqa: E402
+
+CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+E2E = ROOT / "studio" / "tests" / "viewer.e2e.mjs"
+HAVE_BROWSER = bool(shutil.which("node")) and (ROOT / "studio/node_modules/playwright-core").exists() and Path(CHROME).exists()
+
+
+def copy_stool(dest):
+    dest.mkdir(parents=True)
+    for name in ("spec.yaml", "stool.sculta", "decisions.json"):
+        shutil.copy(STOOL / name, dest)
+    return dest / "spec.yaml"
+
+
+class StudioTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.spec = copy_stool(cls.tmp / "models" / "stool")
+        cls.a, cls.data = bundle.bundle(cls.spec, cls.tmp / "a")
+        # b: bundled, then rebuilt with 32 mm legs, so it has a previous version to compare
+        cls.b = cls.tmp / "b"
+        bundle.bundle(cls.spec, cls.b)
+        script = cls.spec.parent / "stool.sculta"
+        script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
+        _, cls.rebuilt = bundle.bundle(cls.spec, cls.b)
+        script.write_text(script.read_text().replace("leg_diameter = 32", "leg_diameter = 28"))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp)
+
+    def test_bundle_contents(self):
+        for f in ("index.html", "viewer.css", "viewer.js", "model.glb", "model.json"):
+            self.assertTrue((self.a / f).is_file(), f)
+        d = self.data
+        self.assertEqual((d["title"], d["round"], d["build"]), ("Low stool", 3, build_id(STOOL / "stool.sculta")))
+        self.assertTrue(d["check"]["pass"], d["check"]["problems"])
+        self.assertEqual(d["groups"], {"legs": {"title": "Legs", "parts": ["leg_1", "leg_2", "leg_3"]}})
+        self.assertEqual(d["locked"]["leg_1.diameter"], 28)
+        self.assertIsNone(d["previous"])
+
+    def test_rebuild_keeps_previous_and_reports_failed_check(self):
+        self.assertTrue((self.b / "previous.glb").is_file())
+        self.assertEqual(self.rebuilt["previous"]["build"], self.data["build"])
+        self.assertFalse(self.rebuilt["check"]["pass"])
+        self.assertTrue(any("leg_1: size" in p for p in self.rebuilt["check"]["problems"]), self.rebuilt["check"]["problems"])
+
+    def test_bad_spec_refused(self):
+        bad = self.tmp / "bad" / "stool"
+        spec = copy_stool(bad)
+        spec.write_text(spec.read_text().replace("parts: leg_1 leg_2 leg_3", "parts: leg_1 leg_9"))
+        with self.assertRaises(ValueError):
+            bundle.bundle(spec, self.tmp / "bad_out")
+
+    @unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
+    def test_viewer_in_browser(self):
+        handler = functools.partial(bundle.ViewerHandler, directory=str(self.tmp))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            proc = subprocess.run(["node", str(E2E), f"http://127.0.0.1:{port}/a/", f"http://127.0.0.1:{port}/b/"],
+                                  capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        r = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertEqual(r["errors"], [])
+        self.assertEqual((r["title"], r["round"]), ("Low stool", "Round 3"))
+        self.assertTrue(r["check"].startswith("Checked"), r["check"])
+        self.assertEqual(r["parts"], ["leg_1", "leg_2", "leg_3", "seat"])
+        self.assertIn("Legs", r["sidebar"])
+        self.assertEqual(r["picked"], "Seat")
+
+        m = r["measure"]                      # clicked on the seat's top face, 200 mm apart
+        self.assertAlmostEqual(m["a_mm"][2], 300, delta=0.1)
+        self.assertAlmostEqual(m["b_mm"][2], 300, delta=0.1)
+        self.assertAlmostEqual(m["distance_mm"], 200, delta=1.0)
+
+        self.assertEqual(r["groupTitle"], "Legs")
+        self.assertIn("You agreed this size earlier", r["agreedNote"])
+        self.assertEqual([x["kind"] for x in r["records"]], ["change", "keep", "comment"])
+        change, keep, comment = r["records"]
+        self.assertEqual((change["group"], change["edit"]), ("legs", {"param": "leg_1.diameter", "from": 28, "to": 32}))
+        self.assertEqual(keep["edit"], {"param": "seat.edge_fillet", "from": 0, "to": 0})
+        self.assertAlmostEqual(comment["point_mm"][2], 300, delta=0.1)
+        self.assertEqual(comment["face"], "top")
+        spec = load_spec(STOOL / "spec.yaml")
+        locked = json.loads((STOOL / "decisions.json").read_text())["locked"]
+        for rec in r["records"]:
+            errors, warnings = check_record(rec, spec, build_id(STOOL / "stool.sculta"), locked)
+            self.assertEqual(errors, [], rec)
+        self.assertTrue(any(w.startswith("agreed: leg_1.diameter") for w in check_record(change, spec, None, locked)[1]))
+        self.assertEqual(r["connection"], "Not connected")
+        self.assertIn("Saved on this computer", r["lastReply"])
+        self.assertEqual(r["claudeBubbles"], 0)    # Studio's notices are never shown as coming from Claude
+        self.assertFalse(r["beforeEnabled"])
+
+        rb = r["rebuilt"]                     # only the three legs changed shape
+        self.assertEqual(rb["ghosts"], 3)
+        self.assertTrue(rb["beforeEnabled"])
+        self.assertEqual(rb["key"], "Blue: the previous version")
+        self.assertTrue(rb["keyShown"])
+
+
+if __name__ == "__main__":
+    unittest.main()

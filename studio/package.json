@@ -1,0 +1,8 @@
+{
+  "name": "atelier-studio",
+  "private": true,
+  "description": "Atelier Studio viewer. Only the browser test needs packages: npm install, then python3 -m unittest tests.test_studio",
+  "devDependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

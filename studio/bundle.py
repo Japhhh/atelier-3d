@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Build a model and write everything Atelier Studio's viewer needs into one folder.
+
+Usage: python3 studio/bundle.py models/<name>/spec.yaml [--out DIR] [--serve [--port N]]
+
+Writes DIR (default exports/<name>/studio/):
+  index.html, viewer.css, viewer.js   copied from studio/viewer/
+  model.glb                          a fresh Sculta build (--scene, named parts, pivots)
+  model.json                         title, round, build id, parts, groups, agreed (locked) values,
+                                     sources, uncertainty, versions and the check_spec result
+  previous.glb                       the last bundle's model, kept when the script has changed,
+                                     so the viewer's Before button can show what moved
+  photo.<ext>                        the spec's image, for models made from one
+
+It runs the same checks as check_spec.py and records the result (the viewer shows it in the
+title bar); a failing check still writes the bundle, so the problem can be looked at.
+--serve then serves DIR on 127.0.0.1 (read-only until the Studio server, milestone M3, exists).
+Exit codes: 0 bundle written and the check passed, 1 written but the check failed, 2 error.
+"""
+import argparse
+import functools
+import http.server
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VIEWER = Path(__file__).resolve().parent / "viewer"
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+import check_spec as cs  # noqa: E402
+from feedback import build_id  # noqa: E402
+
+VIEWER_FILES = ("index.html", "viewer.css", "viewer.js")
+
+
+def versions(decisions):
+    out = []
+    for h in decisions.get("history", []):
+        if isinstance(h, dict) and isinstance(h.get("round"), int):
+            out.append({"round": h["round"], "accepted": bool(h.get("accepted")), "edits": h.get("edits", [])})
+    return sorted(out, key=lambda v: v["round"])
+
+
+def model_data(spec, spec_dir, build, check):
+    decisions_path = spec_dir / "decisions.json"
+    decisions = json.loads(decisions_path.read_text()) if decisions_path.exists() else {}
+    vs = versions(decisions)
+    titles = {g: (v or {}).get("title") for g, v in (spec.get("groups") or {}).items()}
+    groups = {g: {"title": str(titles.get(g) or g.replace("_", " ").capitalize()), "parts": members}
+              for g, members in cs.group_members(spec).items()}
+    return {
+        "schema": "atelier.studio-model/1",
+        "name": spec.get("name"),
+        "title": spec.get("title") or str(spec.get("name", "")).replace("_", " ").capitalize(),
+        "units": spec.get("units", "mm"),
+        "build": build,
+        "round": (vs[-1]["round"] + 1) if vs else 1,
+        "versions": vs,
+        "parts": spec.get("parts") or {},
+        "groups": groups,
+        "locked": decisions.get("locked", {}),
+        "sources": spec.get("sources") or {},
+        "uncertainty": spec.get("uncertainty") or {},
+        "check": check,
+        "previous": None,
+        "image": None,
+    }
+
+
+def run_check(spec, script, glb_out):
+    """Build with Sculta into glb_out and run check_spec's checks. Returns (check dict, error)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        glb = Path(tmp) / "model.glb"
+        proc = subprocess.run([*cs.SCULTA, "eval", "--json", "--critique", "--scene", "--out", str(glb), str(script)],
+                              capture_output=True, text=True)
+        try:
+            result = json.loads(proc.stdout)
+        except json.JSONDecodeError:
+            result = {}
+        if not result.get("parts") or not glb.exists():
+            return None, (result.get("error") or proc.stderr.strip() or proc.stdout.strip() or "no GLB written")
+        origins = cs.glb_origins(glb, cs.UNIT_PER_M[spec.get("units", "mm")])
+        problems = cs.check(spec, result, origins)
+        if proc.returncode:
+            problems.insert(0, f"sculta eval exit {proc.returncode} (3 = strict manifold check failed)")
+        shutil.copy(glb, glb_out)
+    contacts = [line for line in (result.get("lint") or {}).get("text", "").splitlines() if line.startswith("contacts:")]
+    return {"pass": not problems, "problems": problems, "parts": len(result["parts"]),
+            "contacts": contacts[0] if contacts else ""}, None
+
+
+def bundle(spec_path, out=None):
+    spec_path = Path(spec_path)
+    spec = cs.load_spec(spec_path)
+    problems = cs.check_sources(spec, spec_path.parent) + cs.check_groups(spec)
+    if problems:
+        raise ValueError("; ".join(problems))
+    name = spec.get("name")
+    script = spec_path.parent / f"{name}.sculta"
+    out = Path(out) if out else ROOT / "exports" / str(name) / "studio"
+    out.mkdir(parents=True, exist_ok=True)
+    build = build_id(script)
+
+    old_json = out / "model.json"
+    old = json.loads(old_json.read_text()) if old_json.exists() else None
+    new_glb = out / "model.glb.new"
+    check, error = run_check(spec, script, new_glb)
+    if error:
+        raise RuntimeError(f"Sculta build failed: {error}")
+
+    data = model_data(spec, spec_path.parent, build, check)
+    if old and old.get("build") != build and (out / "model.glb").exists():
+        (out / "model.glb").replace(out / "previous.glb")
+        data["previous"] = {"glb": "previous.glb", "build": old.get("build"), "round": old.get("round")}
+    elif old and old.get("previous") and (out / "previous.glb").exists():
+        data["previous"] = old["previous"]          # same script as last time: keep its comparison
+    new_glb.replace(out / "model.glb")
+
+    image = spec.get("image")
+    if image and (spec_path.parent / str(image)).is_file():
+        src = spec_path.parent / str(image)
+        dest = out / f"photo{src.suffix.lower()}"
+        shutil.copy(src, dest)
+        data["image"] = {"file": dest.name, "kind": spec.get("image_kind"), "view": spec.get("image_view")}
+
+    for f in VIEWER_FILES:
+        shutil.copy(VIEWER / f, out / f)
+    (out / "model.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    return out, data
+
+
+class ViewerHandler(http.server.SimpleHTTPRequestHandler):
+    def do_POST(self):            # the Studio server (M3) will accept feedback here
+        self.send_response(503)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"error": "Studio is not connected to Claude yet"}')
+
+    def log_message(self, *args):
+        pass
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("spec", type=Path)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--serve", action="store_true", help="serve the bundle on 127.0.0.1 after writing it")
+    ap.add_argument("--port", type=int, default=8765)
+    args = ap.parse_args(argv)
+    try:
+        out, data = bundle(args.spec, args.out)
+    except (OSError, ValueError, RuntimeError) as e:
+        print(f"ERROR {e}")
+        return 2
+    check = data["check"]
+    print(f"{'PASS' if check['pass'] else 'FAIL'} {data['name']}: bundle in {out} (build {data['build']}, round {data['round']}"
+          f"{', previous round ' + str(data['previous']['round']) if data['previous'] else ''})")
+    for p in check["problems"]:
+        print(f"  - {p}")
+    if args.serve:
+        handler = functools.partial(ViewerHandler, directory=str(out))
+        with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler) as httpd:
+            print(f"Serving http://127.0.0.1:{args.port}/  (Ctrl+C to stop)", flush=True)
+            try:
+                httpd.serve_forever()
+            except KeyboardInterrupt:
+                pass
+    return 0 if check["pass"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -110,6 +110,7 @@ Write `spec.yaml`:
 
 ```yaml
 name: stool
+title: Low stool             # what people see in Studio
 units: mm
 reference: "dining chair seat height, ~450 mm"
 overall: { height: 450, width: 300, depth: 300 }
@@ -118,6 +119,8 @@ parts:
   leg_1: { shape: rod, diameter: 28, length: 425 }
   leg_2: { same_as: leg_1 }
   leg_3: { same_as: leg_1 }
+groups:                      # optional: parts people think of together
+  legs: { title: Legs, parts: leg_1 leg_2 leg_3 }
 contacts:
   - { a: leg_1.top, b: seat.bottom, inset_from_edge: 35, inset_to: outer_face }
   - { a: leg_2.top, b: seat.bottom, inset_from_edge: 35, inset_to: outer_face }
@@ -163,6 +166,11 @@ Spec rules, because `check_spec.py` reads this file and fails on anything it can
 - `inset_from_edge` (only under a `disc`) needs `inset_to`: `outer_face` (rim to the part's
   nearest surface) or `center` (rim to its axis). Always state which one.
 - `free_standing: true` on a part allows it to touch nothing.
+- `groups` (optional) fold parts together for people: Studio shows them as a folder, and a
+  comment can address the whole group. List the parts space-separated (`parts: leg_1 leg_2`); a
+  group needs two or more parts, each part may be in one group only, and a group can't share a
+  part's name. Groups don't change what's built or checked: parts stay separate and named.
+- `title` is the name people see in Studio ("Low stool"); without it Studio uses `name`.
 - `sources` says where each value came from: `given` (the user said it, or it's written on the
   image), `derived` (worked out from given values, such as an inset from two written sizes),
   `image` (measured off the image, scaled from `scale_from`) or `assumed` (your guess). Keys are
