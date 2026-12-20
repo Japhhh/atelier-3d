@@ -46,6 +46,18 @@ try {
   await page.waitForTimeout(300);
   out.afterReset = { draft: await page.evaluate(() => window.atelierDraft()), leg: await legs(),
     value: await page.locator("[data-param=leg_diameter]").inputValue() };
+  // Download: the real model's file, made in the page
+  await page.locator("[data-param=leg_diameter]").fill("33");
+  await page.waitForFunction(() => window.atelierDraft(), null, { timeout: 10000 });
+  await page.locator("#dl-btn").click();
+  out.dlNote = await page.locator("#dl-note").innerText();
+  out.dlItems = await page.locator(".dl-item b").allInnerTexts();
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator(".dl-item[data-ext='3mf']").click()]);
+  const path = await dl.path();
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(path);
+  out.download = { name: dl.suggestedFilename(), size: bytes.length, zip: bytes.subarray(0, 2).toString() === "PK" };
+  out.dlStatus = await page.locator("#dl-status").innerText();
   await page.close();
 } catch (e) {
   out.errors.push(String(e));

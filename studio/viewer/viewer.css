@@ -225,3 +225,16 @@
     .cut-label { min-width: 0; }
     .ref-bar .seg { min-width: 0; } }
   .row:disabled { cursor: default; color: var(--text); } .row:disabled:hover { background: none; }
+  /* Download menu */
+  .dl { position: relative; display: inline-flex; }
+  .dl-menu { position: absolute; right: 0; top: calc(100% + 8px); width: 300px; padding: 6px; z-index: 20; background: var(--glass);
+             backdrop-filter: saturate(180%) blur(24px); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18), inset 0 0 0 .5px var(--sep); }
+  .dl-head { font-size: 12px; font-weight: 600; color: var(--text2); padding: 6px 10px 4px; }
+  .dl-note { font-size: 12px; color: var(--orange); background: var(--orange-fill); border-radius: 7px; padding: 6px 9px; margin: 2px 4px 4px; }
+  .dl-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; border: 0; background: none; text-align: left;
+             padding: 7px 10px; border-radius: 8px; color: var(--text); }
+  .dl-item b { font-size: 13px; font-weight: 500; } .dl-item span { font-size: 11px; color: var(--text2); }
+  .dl-item:hover { background: var(--accent); color: var(--accent-text); } .dl-item:hover span { color: rgba(255,255,255,.85); }
+  .dl-status { font-size: 11px; color: var(--text2); padding: 4px 10px 2px; min-height: 14px; }
+  .titlebar { position: relative; z-index: 30; }      /* menus from the title bar open over everything */
+  .dl-menu { background: var(--window); backdrop-filter: none; }
