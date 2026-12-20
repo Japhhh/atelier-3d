@@ -143,10 +143,25 @@ function markSidebar() {
     b.classList.toggle("ingroup", !!pickedGroup && M.groups[pickedGroup].parts.includes(b.dataset.part)); });
   document.querySelectorAll("[data-group]").forEach((r) => r.classList.toggle("selected", r.dataset.group === pickedGroup));
 }
+// Earlier rounds can be looked at (read-only) when their build was kept; "now" goes back.
+let viewing = null;                 // the round shown instead of now, or null
 function buildVersions() {
-  const rows = M.versions.map((v) => `<div class="row">${ICON_CLOCK} Round ${v.round}${v.accepted ? '<span class="meta">agreed</span>' : ""}</div>`);
-  rows.push(`<div class="row selected">${ICON_CLOCK} Round ${M.round}<span class="meta">now</span></div>`);
+  const rows = M.versions.map((v) => {
+    const same = v.build === M.build, can = v.glb && !same;
+    const tip = same ? "The same as now: nothing has changed since this round." : can ? `Show round ${v.round}` : "This round wasn't kept, so it can't be shown.";
+    return `<button type="button" class="row${viewing === v.round ? " selected" : ""}" data-round="${v.round}" title="${tip}"${can ? "" : " disabled"}>${ICON_CLOCK} Round ${v.round}<span class="meta">${same ? "same as now" : v.accepted ? "agreed" : ""}</span></button>`;
+  });
+  rows.push(`<button type="button" class="row${viewing === null ? " selected" : ""}" data-round="now">${ICON_CLOCK} Round ${M.round}<span class="meta">now</span></button>`);
   $("#versions").innerHTML = rows.join("");
+  document.querySelectorAll("[data-round]").forEach((b) => b.addEventListener("click", () => viewRound(b.dataset.round)));
+}
+async function viewRound(r) {
+  if (r === "now") { viewing = null; showDraft(null); buildVersions(); return; }
+  const v = M.versions.find((x) => String(x.round) === r);
+  if (!v?.glb) return;
+  const g = await loadGLB(v.glb);
+  showDraft(g.scene); viewing = v.round; buildVersions();
+  $("#hint").textContent = `You're looking at round ${v.round}. Click Round ${M.round} to go back to now.`;
 }
 
 // ---------- selection ----------
@@ -724,6 +739,7 @@ async function pollLoop() {
 }
 
 async function send(rec) {
+  if (viewing !== null) { say("studio", `You're looking at round ${viewing}. Go back to Round ${M.round} (now) to comment on the model.`); return; }
   if (server) {
     try { await postJSON("api/feedback", { ...rec, picture: picture() }); return refresh(); }
     catch (e) {
@@ -777,6 +793,7 @@ function adoptMeshes(root) {
 }
 function dispose(root) { root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
 function showDraft(root) {
+  if (viewing !== null) { viewing = null; buildVersions(); }   // a try (or now) replaces an old round
   const next = root || realRoot;
   if (next === shownRoot) return;
   const wasCut = cut && { axis: cut.axis, mm: cut.mm, flip: cut.flip };   // the cut follows the swap
@@ -791,7 +808,8 @@ function showDraft(root) {
   stage.classList.toggle("draft", !!root);
   $("#hint").textContent = root ? "You're trying sizes. Nothing is saved until Claude makes the change." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
 }
-window.atelierDraft = () => shownRoot !== realRoot;      // read by the browser test
+window.atelierDraft = () => shownRoot !== realRoot;
+window.atelierViewing = () => viewing;      // read by the browser test
 
 // A picture of what the person sees, with the clicked point marked, sent with each comment.
 function picture() {

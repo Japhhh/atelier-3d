@@ -70,6 +70,13 @@ class StudioTest(unittest.TestCase):
         self.assertFalse(self.rebuilt["check"]["pass"])
         self.assertTrue(any("leg_1: size" in p for p in self.rebuilt["check"]["problems"]), self.rebuilt["check"]["problems"])
 
+    def test_rounds_keep_their_build(self):
+        v = {x["round"]: x for x in self.rebuilt["versions"]}
+        self.assertEqual(v[2]["build"], self.data["build"])           # round 2 is the 28 mm stool
+        self.assertEqual(v[2]["glb"], f"builds/{self.data['build']}.glb")
+        self.assertTrue((self.b / v[2]["glb"]).is_file())
+        self.assertTrue((self.b / "builds" / f"{self.rebuilt['build']}.glb").is_file())
+
     def test_bad_spec_refused(self):
         bad = self.tmp / "bad" / "stool"
         spec = copy_stool(bad)
@@ -127,6 +134,12 @@ class StudioTest(unittest.TestCase):
         self.assertTrue(rb["beforeEnabled"])
         self.assertEqual(rb["key"], "Blue: the previous version")
         self.assertTrue(rb["keyShown"])
+        self.assertAlmostEqual(rb["legNow"], 32, delta=0.2)
+        self.assertAlmostEqual(rb["legRound2"], 28, delta=0.2)
+        self.assertIn("looking at round 2", rb["hintRound2"])
+        self.assertIn("Go back to Round 3", rb["heldBack"])
+        self.assertEqual(rb["outbox"], 0)
+        self.assertAlmostEqual(rb["legBack"], 32, delta=0.2)
 
 
 if __name__ == "__main__":

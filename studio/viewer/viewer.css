@@ -224,3 +224,4 @@
     .cut-bar input[type=range] { flex: 1 1 auto; width: auto; min-width: 80px; }
     .cut-label { min-width: 0; }
     .ref-bar .seg { min-width: 0; } }
+  .row:disabled { cursor: default; color: var(--text); } .row:disabled:hover { background: none; }

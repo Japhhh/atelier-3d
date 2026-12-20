@@ -61,6 +61,20 @@ try {
       beforeEnabled: await p2.locator("#ghost-btn").isEnabled(), key: await p2.locator("#key-text").innerText() };
     await p2.locator("#ghost-btn").click();
     out.rebuilt.keyShown = await p2.locator("#key").isVisible();
+    // an earlier round can be looked at, and comments wait until you're back to now
+    const leg = () => p2.evaluate(() => window.atelierTest.legWidth());
+    out.rebuilt.legNow = await leg();
+    await p2.locator("[data-round='2']").click();
+    await p2.waitForFunction(() => window.atelierViewing() === 2, null, { timeout: 10000 });
+    out.rebuilt.legRound2 = await leg();
+    out.rebuilt.hintRound2 = await p2.locator("#hint").innerText();
+    await p2.locator("[data-part=seat]").click();
+    await p2.locator("textarea[name=text]").fill("looks good");
+    await p2.locator("#fb .primary").click();
+    out.rebuilt.heldBack = await p2.locator("#thread .notice").last().innerText();
+    out.rebuilt.outbox = await p2.evaluate(() => window.atelierOutbox().length);
+    await p2.locator("[data-round='now']").click();
+    out.rebuilt.legBack = await leg();
     await p2.close();
   }
 } catch (e) {

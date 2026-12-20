@@ -44,7 +44,8 @@ def versions(decisions):
     out = []
     for h in decisions.get("history", []):
         if isinstance(h, dict) and isinstance(h.get("round"), int):
-            out.append({"round": h["round"], "accepted": bool(h.get("accepted")), "edits": h.get("edits", [])})
+            out.append({"round": h["round"], "accepted": bool(h.get("accepted")), "edits": h.get("edits", []),
+                        "build": h.get("build"), "glb": None})
     return sorted(out, key=lambda v: v["round"])
 
 
@@ -126,6 +127,12 @@ def bundle(spec_path, out=None):
     elif old and old.get("previous") and (out / "previous.glb").exists():
         data["previous"] = old["previous"]          # same script as last time: keep its comparison
     new_glb.replace(out / "model.glb")
+    builds = out / "builds"                      # every build seen, so earlier rounds can be shown
+    builds.mkdir(exist_ok=True)
+    shutil.copy(out / "model.glb", builds / f"{build}.glb")
+    for v in data["versions"]:
+        if v.get("build") and (builds / f"{v['build']}.glb").is_file():
+            v["glb"] = f"builds/{v['build']}.glb"
 
     image = spec.get("image")
     if image and (spec_path.parent / str(image)).is_file():

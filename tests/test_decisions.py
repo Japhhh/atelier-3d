@@ -107,7 +107,8 @@ class DecisionsTest(unittest.TestCase):
         code, out = run("accept", self.spec, "--edit", "seat.edge_fillet 0 -> 8")
         self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))
         self.assertEqual(json.loads(self.dec.read_text())["history"][-1],
-                         {"round": 3, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": True})
+                         {"round": 3, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": True,
+                          "build": decisions.hashlib.sha1(self.script.read_bytes()).hexdigest()[:12]})
         self.spec.write_text(self.spec.read_text().replace("thickness: 25", "thickness: 30"))
         code, out = run("accept", self.spec)
         self.assertEqual(code, 1)                                         # a broken agreement blocks it

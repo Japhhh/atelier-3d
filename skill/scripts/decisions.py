@@ -26,6 +26,7 @@ import argparse
 import json
 import re
 import difflib
+import hashlib
 import subprocess
 import sys
 import tempfile
@@ -258,7 +259,10 @@ def main(argv=None):
             print("ERROR fix or re-agree the broken values before accepting the round")
             return 1
         rnd = m.next_round()
-        m.decisions["history"].append({"round": rnd, "edits": edits, "accepted": True})
+        entry = {"round": rnd, "edits": edits, "accepted": True}
+        if m.script.exists():                  # which build was accepted, so Studio can show it again
+            entry["build"] = hashlib.sha1(m.script.read_bytes()).hexdigest()[:12]
+        m.decisions["history"].append(entry)
         m.save()
         print(f"ACCEPTED round {rnd}: {'; '.join(edits) or 'no edits'}")
         return 0

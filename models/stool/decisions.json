@@ -19,7 +19,8 @@
         "all parts: origin world 0,0,0 -> pivot base (bottom centre)",
         "segs: fixed 32/96 -> chord_tolerance 0.2 mm (legs 20, seat 64)"
       ],
-      "accepted": true
+      "accepted": true,
+      "build": "287cfa20b297"
     }
   ]
 }
