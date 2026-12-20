@@ -3,6 +3,7 @@ answers come back once, the server only answers this computer, and one full roun
 the browser (studio/tests/loop.e2e.mjs; skipped without node, studio/node_modules or Chrome).
 Run: python3 -m unittest discover tests
 """
+import base64
 import contextlib
 import http.client
 import io
@@ -90,6 +91,23 @@ class ServerTest(unittest.TestCase):
         self.assertIn("text: 'a bit rounder at the edge'", text)
         self.assertIn("record: models/stool/feedback/r3-01.json", text)
         self.assertEqual(self.wait(timeout=0.5)[0], 3)          # each thing is handed over once
+
+    def test_picture_of_the_view_is_saved_beside_the_record(self):
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 64
+        url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+        status, body = self.req("POST", "/api/feedback", {**record(self.build), "picture": url})
+        self.assertEqual(status, 200)
+        folder = self.spec.parent / "feedback"
+        self.assertEqual((folder / "r3-01.jpg").read_bytes(), jpeg)
+        saved = json.loads((folder / "r3-01.json").read_text())
+        self.assertEqual(saved["screenshot"], "r3-01.jpg")
+        self.assertNotIn("picture", saved)
+        _, text = self.wait(timeout=2)
+        self.assertIn("picture of their view: models/stool/feedback/r3-01.jpg", text)
+        for bad in ("data:image/gif;base64,R0lGOD", "data:image/jpeg;base64,!!!",
+                    "data:image/jpeg;base64," + base64.b64encode(b"not a jpeg").decode()):
+            self.assertEqual(self.req("POST", "/api/feedback", {**record(self.build), "picture": bad})[0], 400, bad)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["r3-01.jpg", "r3-01.json"])
 
     def test_change_to_agreed_size_carries_warnings(self):
         rec = record(self.build, kind="change", part="leg_2", face="side", point_mm=[104, -60, 140], normal=[1, 0, 0],

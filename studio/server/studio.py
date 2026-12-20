@@ -22,6 +22,8 @@ bundle folder; writes only into models/<model>/feedback/ and exports/<model>/ses
 Everything said is kept in exports/<model>/session/events.jsonl (see session.py).
 """
 import argparse
+import base64
+import binascii
 import fcntl
 import http.server
 import json
@@ -44,7 +46,9 @@ import session  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import build_id, check_record, save_record  # noqa: E402
 
-MAX_BODY = 1 << 20
+MAX_BODY = 8 << 20                  # a comment with its picture of the view
+MAX_PICTURE = 5 << 20
+PICTURE_TYPES = {"image/jpeg": (".jpg", b"\xff\xd8\xff"), "image/png": (".png", b"\x89PNG\r\n\x1a\n")}
 POLL_SECONDS = 25
 DEFAULT_OPTIONS = ["Yes", "Not now"]
 
@@ -191,17 +195,47 @@ class StudioServer(http.server.ThreadingHTTPServer):
         return {"events": events, "stamp": current, "claude": seen[0], "delivered": seen[1]}
 
     def feedback(self, rec):
+        """Check and save one record. The viewer may add picture: a data: URL (JPEG or PNG) of
+        what the person saw; it's saved beside the record (git-ignored) as its screenshot."""
         m = self.model
+        if not isinstance(rec, dict):
+            return 400, {"error": "not a record"}
+        rec = dict(rec)
+        picture, err = self._picture(rec.pop("picture", None))
+        if err:
+            return 400, {"error": err}
         spec, current, locked = m.context()
         errors, warnings = check_record(rec, spec, current, locked)
         if errors:
             return 400, {"error": "This comment doesn't match the model as it is now.", "errors": errors}
         with self.lock:
             rid, path = save_record(m.dir, rec)
+            if picture:
+                ext, data = picture
+                (path.parent / f"{rid}{ext}").write_bytes(data)
+                rec["screenshot"] = f"{rid}{ext}"
+                path.write_text(json.dumps({**rec, "id": rid}, indent=2, ensure_ascii=False) + "\n")
             event = session.append(m.name, {"who": "person", "type": "feedback", "id": rid,
                                              "file": str(path.relative_to(m.root)), "record": {**rec, "id": rid},
                                              "warnings": warnings}, m.root)
         return 200, {"id": rid, "seq": event["seq"], "warnings": warnings}
+
+    @staticmethod
+    def _picture(url):
+        if url is None:
+            return None, None
+        head, sep, b64 = str(url).partition(",")
+        kind = head[5:].split(";")[0] if head.startswith("data:") and head.endswith(";base64") else None
+        if not sep or kind not in PICTURE_TYPES:
+            return None, "the picture must be a JPEG or PNG data: URL"
+        try:
+            data = base64.b64decode(b64, validate=True)
+        except (binascii.Error, ValueError):
+            return None, "the picture isn't valid base64"
+        ext, magic = PICTURE_TYPES[kind]
+        if not data.startswith(magic) or len(data) > MAX_PICTURE:
+            return None, "the picture isn't a JPEG or PNG under 5 MB"
+        return (ext, data), None
 
     def answer(self, body):
         m = self.model
@@ -305,6 +339,8 @@ def describe(event, replies):
         lines.append(f"  text: {r['text'].strip()!r}")
     lines += [f"  WARN {w}" for w in event.get("warnings", [])]
     lines.append(f"  record: {event.get('file')}")
+    if r.get("screenshot") and event.get("file"):
+        lines.append(f"  picture of their view: {Path(event['file']).parent / r['screenshot']} (look at it)")
     return lines
 
 
