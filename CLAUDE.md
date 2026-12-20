@@ -122,7 +122,8 @@ To use the skill in Claude Code while developing, symlink it once:
 ## Roadmap
 
 1. **Skill only** (built). SKILL.md enforcing spec → script → check → render → export with
-   Sculta. Tested on three real objects: `models/stool`, `models/mug`, `models/enclosure`.
+   Sculta. Tested on five real objects: `models/stool`, `models/mug`, `models/enclosure`, and
+   `models/bracket` and `models/plant_pot` (a blind test: built from the skill's instructions alone).
 2. **Spec checker + decision log** (built). `skill/scripts/check_spec.py` compares Sculta's measured
    sizes and contacts against `spec.yaml` (hollow `cup` / `open_box` walls and floors included),
    and fails when a locked value moved; `decisions.py` locks values, closes rounds (recording the
