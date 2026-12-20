@@ -36,6 +36,11 @@ try {
   await page.waitForTimeout(500);
   const fit = await page.evaluate(() => ({ s: window.atelierTest.screenBox(), r: window.atelierTest.overRect() }));
   out.over = { fit, opacity: await page.locator("#cmp-over").evaluate((e) => Number(e.style.opacity)) };
+  await page.locator("#cut-btn").click();
+  await page.waitForTimeout(400);
+  out.over.withCut = await page.evaluate(() => ({ s: window.atelierTest.screenBox(), r: window.atelierTest.overRect() }));
+  await page.locator("#cut-btn").click();
+  await page.waitForTimeout(400);
   await page.locator("#cmp-move").click();
   const r0 = await page.locator("#cmp-over").boundingBox();
   await page.mouse.move(r0.x + r0.width / 2, r0.y + r0.height / 2);

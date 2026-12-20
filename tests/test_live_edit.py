@@ -92,7 +92,7 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertEqual(r["errors"], [])
             self.assertTrue(r["bodyHidden"])
             self.assertEqual(r["labels"], ["Seat height", "Seat diameter", "Seat thickness", "Leg diameter",
-                                           "Leg inset from edge", "Number of legs"])
+                                           "Leg distance from the edge", "Number of legs"])
             # agreed by name (seat_height) or because it changes an agreed size (the rest)
             self.assertEqual(set(r["agreedRows"]), {"Seat height", "Seat diameter", "Seat thickness", "Leg diameter"})
             self.assertTrue(r["sendDisabled"])
@@ -105,6 +105,9 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertIn("Nothing is saved", r["hint"])
             self.assertIn("Diameter 28 → 36 mm", r["bubble"])
             self.assertEqual(r["afterReset"], {"draft": False, "leg": r["legBefore"], "value": "28"})
+            self.assertGreater(r["cutRangeDraft"][1], 400)           # the 450 mm draft can be cut near its top
+            self.assertLessEqual(r["leak"], 0)                         # Size on and off frees what it made
+            self.assertGreater(r["refClear"], 0)                       # the hand stays clear of a wider draft seat
             self.assertIn("not the sizes you're trying", r["dlNote"])
             self.assertEqual(r["dlItems"], ["For a 3D printer", "For CAD", "For Blender and 3D apps", "STL, one piece"])
             self.assertEqual((r["download"]["name"], r["download"]["zip"]), ("stool-round-3.3mf", True))
@@ -131,6 +134,13 @@ class LiveRecordTest(unittest.TestCase):
     def test_screenshot_must_be_a_picture_name(self):
         self.assertEqual(check_record(self.rec(screenshot="r3-01.jpg"), self.spec)[0], [])
         self.assertTrue(check_record(self.rec(screenshot="/Users/x/.ssh/id_rsa"), self.spec)[0])
+
+    def test_cut_face(self):
+        rec = self.rec(cut={"axis": "across", "at_mm": 150})
+        self.assertEqual(check_record(rec, self.spec)[0], [])
+        self.assertTrue(check_record(self.rec(cut={"axis": "diagonal", "at_mm": 1}), self.spec)[0])
+        text = "\n".join(studio.describe({"type": "feedback", "id": "r3-01", "file": "f", "warnings": [], "record": rec}, {}))
+        self.assertIn("on a cut face: Studio's Cut (across at 150 mm)", text)
 
     def test_good_and_described(self):
         self.assertEqual(check_record(self.rec(), self.spec)[0], [])

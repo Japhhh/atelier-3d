@@ -6,10 +6,13 @@
 import { loadEngine, rebuild } from "./live.js";
 
 const plural = (w) => (w.endsWith("s") ? w : w + "s");
+const PLAIN = [["edge_fillet", "edge rounding"], ["bottom_thickness", "base thickness"], ["inset_from_edge", "distance from the edge"]];
 export function settingLabel(name) {
   const words = name.split("_");
   if (words[words.length - 1] === "count") return `Number of ${plural(words.slice(0, -1).join(" "))}`;
-  const t = words.join(" ");
+  let t = name;
+  for (const [k, v] of PLAIN) if (t.endsWith(k)) t = t.slice(0, -k.length) + v.replace(/ /g, "_");
+  t = t.split("_").join(" ");
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 const unitOf = (name) => (name.endsWith("_count") ? "" : "mm");
@@ -23,10 +26,10 @@ export function initLive(ctx) {
       <span class="chev">${ctx.icons.chev}</span><span>Try sizes</span><span class="muted live-sub">see a change straight away</span></button>
     <div class="live-body" id="live-body" hidden>
       <div class="muted live-intro">Change a size to see it at once. Nothing is saved: send it to Claude if you like it.</div>
-      <table class="sizes live-rows">${M.live.params.map((p) => `<tr data-row="${esc(p.name)}">
+      <div class="live-scroll"><table class="sizes live-rows">${M.live.params.map((p) => `<tr data-row="${esc(p.name)}">
         <td>${esc(settingLabel(p.name))}</td>
         <td class="v"><span class="stepper"><button type="button" data-step="-1" aria-label="Less">−</button><input type="number" class="input" data-param="${esc(p.name)}" value="${p.value}" step="${p.step}" aria-label="${esc(settingLabel(p.name))}"><button type="button" data-step="1" aria-label="More">+</button></span> ${unitOf(p.name)}</td>
-        <td class="live-tag" data-tag="${esc(p.name)}"></td></tr>`).join("")}</table>
+        <td class="live-tag" data-tag="${esc(p.name)}"></td></tr>`).join("")}</table></div>
       <div class="live-status" id="live-status"></div>
       <textarea class="textarea" id="live-note" rows="2" placeholder="Add a note (optional)"></textarea>
       <div class="live-actions"><button type="button" class="primary" id="live-send" disabled>Ask Claude for this</button>

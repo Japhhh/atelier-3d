@@ -31,6 +31,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 // ---------- state ----------
 let M = null;                       // model.json
 const meshes = {}, ghosts = [];
+let lastLift = 0;                   // how far the floating bars lift the view (px)
 let cmp = null;                     // compare-with-photo state, null when off
 let cut = null;                     // cut-through (section plane) state, null when off
 let ref = null;                     // the familiar object shown for size, null when off
@@ -81,8 +82,9 @@ function gridLines(size, step, opacity) {
 }
 const AX = [["X", 0xff3b30, new THREE.Vector3(1, 0, 0)], ["Y", 0x34c759, new THREE.Vector3(0, 0, -1)], ["Z", 0x0a84ff, new THREE.Vector3(0, 1, 0)]];
 // `cover`: how far from the middle the floor must reach (for a size reference beside the model)
+function disposeAll(root) { root.traverse((o) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m?.dispose()); }); }
 function buildGrid(span, cover = 0) {
-  gridGroup.clear();
+  disposeAll(gridGroup); gridGroup.clear();
   const big = span > 1.5, major = big ? 1 : 0.1, minor = big ? 0.1 : 0.01;
   const size = Math.max(2 * major, Math.ceil(Math.max(span * 3, cover * 2.3) / major) * major);
   const a = gridLines(size, minor, 0.06), b = gridLines(size, major, 0.2);
@@ -219,6 +221,7 @@ document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("clic
   if (t === "grid") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); gridGroup.visible = on; $("#scale").style.display = on ? "" : "none"; return; }
   if (t === "ghost") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); ghosts.forEach((g) => g.visible = on); $("#key").style.display = on ? "flex" : "none"; return; }
   if (t === "photo") return compare(!b.classList.contains("on"));
+  if ((t === "cut" || t === "ref") && !modelBox) return;     // the model isn't in yet
   if (t === "cut") return setCut(!cut);
   if (t === "ref") return setRef(ref ? null : defaultRef());
   tool = t; measureA = null;
@@ -242,8 +245,13 @@ function applyOffset() {
   const w = stage.clientWidth, h = stage.clientHeight;
   const bars = [...document.querySelectorAll("#floatbars > *")].filter((b) => b.style.display && b.style.display !== "none").length;
   lift = bars ? Math.round(($("#floatbars").offsetHeight + 8) / 2) : 0;
+  const before = lastLift; lastLift = lift;
   if (cmp?.mode === "side" || lift) camera.setViewOffset(w, h, cmp?.mode === "side" ? -w / 4 : 0, lift, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
+  // the faded photo moves with the model: fitted again, or (moved by hand) shifted by the same lift
+  if (cmp?.mode === "over" && cmp.rect && lift !== before) {
+    if (cmp.moving || cmp.placedByHand) { cmp.rect.y -= lift - before; placeOver(); } else requestAnimationFrame(lineUp);
+  }
 }
 function photoView() {
   frame(photoDir(), cmp?.mode === "side" ? camera.aspect / 2 : camera.aspect);
@@ -279,6 +287,7 @@ function lineUp() {
   } else {          // no box: assume the object fills most of the photo's height
     k = mh / (0.8 * nh); cx = nw * k / 2; cy = nh * k / 2;
   }
+  cmp.placedByHand = false;
   cmp.rect = { x: (s.x0 + s.x1) / 2 - cx, y: (s.y0 + s.y1) / 2 - cy, w: nw * k, h: nh * k };
   placeOver();
 }
@@ -343,12 +352,12 @@ $("#cmp-view").addEventListener("click", photoView);
 $("#cmp-move").addEventListener("click", () => setMoving(!cmp.moving));
 let drag = null;
 $("#cmp-over").addEventListener("pointerdown", (e) => { if (!cmp?.moving) return; drag = [e.clientX, e.clientY, cmp.rect.x, cmp.rect.y]; e.target.setPointerCapture(e.pointerId); });
-$("#cmp-over").addEventListener("pointermove", (e) => { if (!drag) return; cmp.rect.x = drag[2] + e.clientX - drag[0]; cmp.rect.y = drag[3] + e.clientY - drag[1]; placeOver(); });
+$("#cmp-over").addEventListener("pointermove", (e) => { if (!drag) return; cmp.placedByHand = true; cmp.rect.x = drag[2] + e.clientX - drag[0]; cmp.rect.y = drag[3] + e.clientY - drag[1]; placeOver(); });
 $("#cmp-over").addEventListener("pointerup", () => { drag = null; });
 $("#cmp-over").addEventListener("wheel", (e) => {
   if (!cmp?.moving) return; e.preventDefault();
   const r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, f = Math.exp(-e.deltaY * 0.0015), c = cmp.rect;
-  cmp.rect = { x: px - (px - c.x) * f, y: py - (py - c.y) * f, w: c.w * f, h: c.h * f }; placeOver();
+  cmp.placedByHand = true; cmp.rect = { x: px - (px - c.x) * f, y: py - (py - c.y) * f, w: c.w * f, h: c.h * f }; placeOver();
 }, { passive: false });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && cmp?.moving) setMoving(false); });
 
@@ -503,9 +512,9 @@ function refObject(kind) {
   obj.traverse((o) => { o.raycast = () => {}; });
   return obj;
 }
-function setRef(kind) {
+function setRef(kind, reframe = true) {
   if (ref) {
-    scene.remove(ref.obj); ref.obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    scene.remove(ref.obj); disposeAll(ref.obj);
     ref.label.remove(); const i = tracked.findIndex((t) => t.tag === "ref"); if (i >= 0) tracked.splice(i, 1);
   }
   ref = null;
@@ -528,7 +537,7 @@ function setRef(kind) {
   // floor and shadows reach the reference too
   const cover = Math.max(...[fitBox.min.x, fitBox.max.x, fitBox.min.z, fitBox.max.z].map(Math.abs));
   buildGrid(modelSpan, cover); fitShadow(fitBox);
-  if (!cmp) frame(camera.position.clone().sub(controls.target).normalize(), camera.aspect, ref ? ref.fit : home);
+  if (!cmp && reframe) frame(camera.position.clone().sub(controls.target).normalize(), camera.aspect, ref ? ref.fit : home);
 }
 function fitShadow(box) {
   const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), span = Math.max(s.x, s.y, s.z);
@@ -580,7 +589,8 @@ function camRec() { return { position_mm: toMM(camera.position).map(Math.round),
 function record(kind, extra) {
   return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, kind,
     part: picked, group: pickedGroup, face: hit ? hit.face : null, point_mm: hit ? hit.point_mm : null, normal: hit ? hit.normal : null,
-    camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(), ...extra };
+    camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(),
+    ...(hit?.cutFace && cut ? { cut: { axis: { z: "across", x: "front_to_back", y: "side_to_side" }[cut.axis], at_mm: Math.round(cut.mm) } } : {}), ...extra };
 }
 function say(who, html) {
   $("#empty")?.remove();
@@ -801,8 +811,14 @@ function showDraft(root) {
   if (wasCut) setCut(false);
   scene.remove(shownRoot); if (shownRoot !== realRoot) dispose(shownRoot);
   scene.add(next); shownRoot = next; adoptMeshes(next); buildParts();
+  // Cut and Size measure what's shown (the framing stays on the real model, so the view doesn't jump)
+  next.updateMatrixWorld(true);
+  modelBox = new THREE.Box3().setFromObject(next);
+  const sz = modelBox.getSize(new THREE.Vector3()); modelSpan = Math.max(sz.x, sz.y, sz.z);
+  if (ref) setRef(ref.kind, false); else { buildGrid(modelSpan); fitShadow(modelBox); }
   if (wasCut) {
     setCut(true); $(`[name=cut][value=${wasCut.axis}]`).checked = true; setCutAxis(wasCut.axis);
+    const s = $("#cut-at"); wasCut.mm = Math.min(Number(s.max), Math.max(Number(s.min), wasCut.mm));
     cut.mm = wasCut.mm; cut.flip = wasCut.flip; $("#cut-at").value = wasCut.mm; $("#cut-flip").classList.toggle("on", wasCut.flip); placeCut();
   }
   if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
@@ -884,6 +900,7 @@ async function main() {
     project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
+    geometries: () => renderer.info.memory.geometries, cutRange: () => [Number($("#cut-at").min), Number($("#cut-at").max)],
     screenBox: () => screenBox(),
     legWidth: () => Math.round(new THREE.Box3().setFromObject(meshes.leg_1).getSize(new THREE.Vector3()).x * 10000) / 10, overRect: () => cmp?.rect && { ...cmp.rect },
     // studio/tests/live.e2e.mjs: the cut, the size reference, and what's under a screen point

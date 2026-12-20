@@ -341,6 +341,10 @@ def describe(event, replies):
     if r.get("face"):
         head += f", {r['face']} at {_fmt_point(r.get('point_mm'))}"
     lines = [head + f" · build {r.get('build')} round {r.get('round')}"]
+    if isinstance(r.get("cut"), dict):
+        c = r["cut"]
+        lines.append(f"  on a cut face: Studio's Cut ({str(c.get('axis')).replace('_', ' ')} at {c.get('at_mm')} mm) "
+                     "showed the inside of the part; the point is inside it, not on its surface")
     if r.get("edit"):
         e = r["edit"]
         lines.append(f"  edit: {e.get('param')} {e.get('from')} -> {e.get('to')}")

@@ -12,7 +12,8 @@ A record is one comment on one model, in the format "atelier.feedback/1":
   screenshot, created; and when sent while comparing with the photo, compare {mode: side | over,
   opacity} and photo_point [across, down] (fractions of the photo from its top-left corner);
   and when the person tried sizes live in Studio, live {settings: {script setting: value},
-  changes: [{param, from, to}]}: what they set and every promised size it changed.
+  changes: [{param, from, to}]}: what they set and every promised size it changed; and cut
+  {axis, at_mm} when they clicked a face made by Studio's Cut (inside the part, not its surface).
 
 Errors (exit 2) make a record unusable: wrong format, unknown model or part, an edit naming a
 size the part doesn't have, a change with no new size, a measurement that doesn't add up.
@@ -106,6 +107,10 @@ def check_record(rec, spec, current_build=None, locked=None):
 
     errors += _check_compare(rec, spec)
     errors += _check_live(rec.get("live"))
+    cut = rec.get("cut")
+    if cut is not None and not (isinstance(cut, dict) and cut.get("axis") in ("across", "front_to_back", "side_to_side")
+                                and _number(cut.get("at_mm"))):
+        errors.append("cut must be {axis: across | front_to_back | side_to_side, at_mm}: the cut face that was clicked")
     shot = rec.get("screenshot")
     if shot is not None and not (isinstance(shot, str) and re.fullmatch(r"r\d+-\d+\.(jpg|png)", shot)):
         errors.append("screenshot must be null or a picture's file name in feedback/ (r3-01.jpg)")

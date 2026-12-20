@@ -46,6 +46,25 @@ try {
   await page.waitForTimeout(300);
   out.afterReset = { draft: await page.evaluate(() => window.atelierDraft()), leg: await legs(),
     value: await page.locator("[data-param=leg_diameter]").inputValue() };
+  // Cut and Size measure the draft: a taller seat can be cut through, the hand moves aside
+  await page.locator("[data-param=leg_diameter]").fill("28");
+  await page.locator("[data-param=seat_height]").fill("450");
+  await page.waitForFunction(() => document.querySelector("#live-status").textContent.includes("→ 425 mm"), null, { timeout: 10000 });
+  await page.locator("#cut-btn").click();
+  out.cutRangeDraft = await page.evaluate(() => window.atelierTest.cutRange());
+  await page.locator("#ref-btn").click();
+  const g0 = await page.evaluate(() => window.atelierTest.geometries());
+  for (let i = 0; i < 6; i++) await page.locator("#ref-btn").click();
+  out.leak = (await page.evaluate(() => window.atelierTest.geometries())) - g0;
+  await page.locator("[data-param=seat_diameter]").fill("420");
+  await page.waitForFunction(() => document.querySelector("#live-status").textContent.includes("420"), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  out.refClear = await page.evaluate(() => { const r = window.atelierTest.reference(), m = window.atelierTest.modelBox();
+    return r.box.min[0] - m.max[0]; });
+  await page.locator("#ref-btn").click(); await page.locator("#cut-btn").click();
+  for (const p of ["seat_height", "seat_diameter"]) await page.locator(`[data-param=${p}]`).fill(p === "seat_height" ? "300" : "300");
+  await page.waitForTimeout(300);
+
   // Download: the real model's file, made in the page
   await page.locator("[data-param=leg_diameter]").fill("33");
   await page.waitForFunction(() => window.atelierDraft(), null, { timeout: 10000 });

@@ -154,6 +154,8 @@ class CompareStudioTest(unittest.TestCase):
         self.assertAlmostEqual(cx, (sb["x0"] + sb["x1"]) / 2, delta=2)
         self.assertAlmostEqual(cy, (sb["y0"] + sb["y1"]) / 2, delta=2)
         self.assertAlmostEqual((box["bottom"] - box["top"]) * rect["h"], sb["y1"] - sb["y0"], delta=0.15 * (sb["y1"] - sb["y0"]))
+        wc = o["withCut"]                                       # Cut's bar lifts the view: the photo follows
+        self.assertAlmostEqual(wc["r"]["y"] + (box["top"] + box["bottom"]) / 2 * wc["r"]["h"], (wc["s"]["y0"] + wc["s"]["y1"]) / 2, delta=2)
         self.assertAlmostEqual(o["moved"]["x"] - rect["x"], 40, delta=2)
         self.assertAlmostEqual(o["moved"]["y"] - rect["y"], 25, delta=2)
         self.assertAlmostEqual(o["refit"]["x"], rect["x"], delta=1)

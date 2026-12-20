@@ -238,3 +238,5 @@
   .dl-status { font-size: 11px; color: var(--text2); padding: 4px 10px 2px; min-height: 14px; }
   .titlebar { position: relative; z-index: 30; }      /* menus from the title bar open over everything */
   .dl-menu { background: var(--window); backdrop-filter: none; }
+  .inspector:has(#live) { grid-template-rows: auto auto minmax(0, 1fr) auto; }   /* Try sizes sits between the selection and the thread */
+  .live-scroll { max-height: 32vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
