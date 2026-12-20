@@ -129,8 +129,7 @@ export function initLive(ctx) {
       ? ctx.record("change", { part: first.owner, group: null, face: null, point_mm: null, normal: null, text,
           edit: { param: `${first.owner}.${first.key}`, from: first.from, to: first.to }, live })
       : ctx.record("comment", { text: [note, `I tried: ${settings}.`].filter(Boolean).join(" "), live });
-    ctx.send(rec, `Tried: ${settings}`);
-    $("#live-note").value = "";
+    Promise.resolve(ctx.send(rec, `Tried: ${settings}`)).then((sent) => { if (sent !== false) $("#live-note").value = ""; });
   });
   // For the drag handles (handles.js): read and set settings as if typed here.
   const values = () => Object.fromEntries(inputs.map((i) => [i.dataset.param, i.value === "" ? original[i.dataset.param] : Number(i.value)]));

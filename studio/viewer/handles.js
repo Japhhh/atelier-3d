@@ -201,7 +201,7 @@ export function initHandles(ctx) {
       const values = live.values(), key = st.picked + "|" + JSON.stringify(values);
       if (key !== shown.key && key !== wanted) {
         wanted = key;
-        facesFor(st.picked, values).then((faces) => { if (wanted !== key || drag) return; shown = { key, faces }; draw(faces); })
+        facesFor(st.picked, values).then((faces) => { if (wanted !== key) return; if (drag) { wanted = null; return; } shown = { key, faces }; draw(faces); })
           .catch(() => { if (wanted === key) { shown = { key, faces: [] }; draw([]); } });
       }
     }

@@ -754,7 +754,7 @@ async function pollLoop() {
 }
 
 async function send(rec) {
-  if (viewing !== null) { say("studio", `You're looking at round ${viewing}. Go back to Round ${M.round} (now) to comment on the model.`); return; }
+  if (viewing !== null) { say("studio", `You're looking at round ${viewing}. Go back to Round ${M.round} (now) to comment on the model.`); return false; }
   if (server) {
     try { await postJSON("api/feedback", { ...rec, picture: picture() }); return refresh(); }
     catch (e) {
@@ -784,6 +784,7 @@ $("#fb").addEventListener("submit", (e) => {
   const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to }, ...looking })
     : record(cmp ? "compare" : "comment", { text, ...looking });
   send(rec);
+  if (viewing !== null) return;            // held back: keep what they typed for when they're back to now
   $("#fb").reset(); if (cmp) setPhotoPoint(null); updateForm();
 });
 
@@ -893,7 +894,7 @@ async function main() {
   await loadPrevious().catch(() => {});
   const live = initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
-  initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null });
+  initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null, viewingRound: () => viewing });
   liveApi = live;
   handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
