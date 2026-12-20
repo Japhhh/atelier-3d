@@ -25,3 +25,6 @@ tests/image_cases/_truth/*.source.*
 # Studio feedback: records (JSON) are committed with each accepted round, pictures are not
 models/*/feedback/*.png
 models/*/feedback/*.jpg
+
+# Lavish review pages (working copies; approved designs are saved in studio/design/)
+.lavish/

@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier Studio: viewer design 2</title>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --page: #f5f5f7; --window: #ffffff; --chrome: rgba(246,246,248,.82); --sidebar: rgba(238,238,242,.78);
+    --text: #1d1d1f; --text2: #6e6e73; --text3: #a1a1a6; --sep: rgba(0,0,0,.09); --fill: rgba(120,120,128,.12);
+    --fill2: rgba(120,120,128,.2); --accent: #0071e3; --accent-text: #fff; --green: #248a3d; --green-fill: rgba(52,199,89,.14);
+    --orange: #b25000; --orange-fill: rgba(255,149,0,.16); --blue-fill: rgba(0,113,227,.12);
+    --bubble-them: #e9e9eb; --stage-top: #fbfbfd; --stage-bottom: #eceef2; --shadow: 0 20px 60px rgba(0,0,0,.14), 0 2px 8px rgba(0,0,0,.06);
+    --glass: rgba(255,255,255,.72);
+  }
+  :root[data-theme=dark] {
+    --page: #000; --window: #1c1c1e; --chrome: rgba(40,40,43,.82); --sidebar: rgba(36,36,39,.78);
+    --text: #f5f5f7; --text2: #a1a1a6; --text3: #6e6e73; --sep: rgba(255,255,255,.1); --fill: rgba(120,120,128,.24);
+    --fill2: rgba(120,120,128,.36); --accent: #0a84ff; --green: #30d158; --green-fill: rgba(48,209,88,.16);
+    --orange: #ff9f0a; --orange-fill: rgba(255,159,10,.18); --blue-fill: rgba(10,132,255,.18);
+    --bubble-them: #2c2c2e; --stage-top: #2a2a2d; --stage-bottom: #19191b; --shadow: 0 20px 60px rgba(0,0,0,.6);
+    --glass: rgba(44,44,46,.72);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--page); color: var(--text); font: 13px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .page { max-width: 1380px; margin: 0 auto; padding: 40px 32px 80px; }
+  .eyebrow { font-size: 12px; font-weight: 600; color: var(--text2); letter-spacing: .02em; }
+  h1 { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; margin: 6px 0 10px; }
+  .lead { font-size: 17px; color: var(--text2); max-width: 760px; margin: 0 0 28px; }
+
+  /* window */
+  .window { background: var(--window); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; height: 800px;
+            display: grid; grid-template-rows: 52px minmax(0, 1fr); border: .5px solid var(--sep); }
+  .titlebar { display: grid; grid-template-columns: 240px 1fr 360px; align-items: center; background: var(--chrome);
+              backdrop-filter: saturate(180%) blur(20px); border-bottom: .5px solid var(--sep); }
+  .titlebar .left { padding-left: 16px; display: flex; align-items: center; gap: 8px; color: var(--text2); font-weight: 600; }
+  .titlebar .center { text-align: center; line-height: 1.15; }
+  .titlebar .title { font-weight: 600; font-size: 13px; }
+  .titlebar .sub { font-size: 11px; color: var(--text2); }
+  .titlebar .sub .ok { color: var(--green); }
+  .titlebar .right { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-right: 16px; color: var(--text2); font-size: 12px; }
+  .body { display: grid; grid-template-columns: 240px minmax(0, 1fr) 360px; min-height: 0; }
+
+  /* sidebar */
+  .sidebar { background: var(--sidebar); backdrop-filter: saturate(180%) blur(20px); border-right: .5px solid var(--sep); padding: 14px 10px; overflow-y: auto; }
+  .section-label { font-size: 11px; font-weight: 600; color: var(--text3); padding: 10px 10px 4px; }
+  .row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 7px; border: 0; background: none;
+         text-align: left; cursor: default; }
+  .row:hover { background: var(--fill); }
+  .row.selected { background: var(--accent); color: var(--accent-text); }
+  .row.selected .meta { color: rgba(255,255,255,.8); }
+  .row .swatch { width: 11px; height: 11px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+  .row .meta { margin-left: auto; font-size: 11px; color: var(--text3); }
+  .row.child { padding-left: 34px; }
+  .row .chev { width: 14px; height: 14px; flex: none; transition: transform .15s; color: var(--text3); border: 0; background: none; padding: 0; display: grid; place-items: center; }
+  .row .chev.open { transform: rotate(90deg); }
+  .row.selected .chev { color: rgba(255,255,255,.85); }
+  .row.ingroup { background: var(--blue-fill); }
+  .gizmo { flex: none; width: 68px; height: 68px; border-radius: 50%; background: var(--glass);
+           backdrop-filter: blur(20px); box-shadow: inset 0 0 0 .5px var(--sep), 0 4px 14px rgba(0,0,0,.08); }
+  .gizmo text { font: 600 10px var(--font); }
+  .scale { font-size: 11px; color: var(--text2); background: var(--glass); backdrop-filter: blur(20px);
+           padding: 4px 10px; border-radius: 20px; box-shadow: inset 0 0 0 .5px var(--sep); display: flex; align-items: center; gap: 6px; }
+
+  /* stage */
+  .stage { position: relative; background: linear-gradient(var(--stage-top), var(--stage-bottom)); overflow: hidden; cursor: default; }
+  .stage canvas { display: block; }
+  .toolbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 2px; padding: 5px;
+             background: var(--glass); backdrop-filter: saturate(180%) blur(24px); border-radius: 14px;
+             box-shadow: 0 6px 24px rgba(0,0,0,.12), inset 0 0 0 .5px var(--sep); }
+  .tb { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--text); }
+  .tb:hover:not(:disabled) { background: var(--fill); }
+  .tb.on, .tb.on:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+  .tb:disabled { color: var(--text3); }
+  .tb-sep { width: .5px; background: var(--sep); margin: 6px 4px; }
+  .stage { container-type: inline-size; }
+  @container (max-width: 600px) { .tb .lbl { display: none; } .tb { padding: 0 9px; } }
+  .ov-top { position: absolute; left: 16px; right: 16px; top: 16px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .ov-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: none; }
+  .ov-mid { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+  .hint { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text2);
+          background: var(--glass); backdrop-filter: blur(20px); padding: 5px 12px; border-radius: 20px; box-shadow: inset 0 0 0 .5px var(--sep); white-space: nowrap; }
+  .key { font-size: 12px; background: var(--glass); backdrop-filter: blur(20px);
+         padding: 5px 10px; border-radius: 20px; display: none; align-items: center; gap: 6px; box-shadow: inset 0 0 0 .5px var(--sep); }
+  .key i { width: 10px; height: 10px; border-radius: 3px; background: rgba(0,113,227,.5); display: inline-block; }
+  .tip { position: absolute; pointer-events: none; font-size: 12px; font-weight: 500; padding: 3px 8px; border-radius: 6px;
+         background: rgba(30,30,32,.86); color: #fff; display: none; white-space: nowrap; }
+  .overlay { position: absolute; pointer-events: none; transform: translate(-50%, -50%); }
+  .pin { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600;
+         display: grid; place-items: center; box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgba(0,0,0,.3); }
+  .mlabel { background: rgba(30,30,32,.86); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 8px; white-space: nowrap; }
+
+  /* inspector */
+  .inspector { border-left: .5px solid var(--sep); background: var(--window); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+  .card { padding: 16px 18px; border-bottom: .5px solid var(--sep); }
+  .card h2 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; margin: 2px 0 2px; }
+  .muted { color: var(--text2); }
+  .sizes { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .sizes td { padding: 6px 0; border-top: .5px solid var(--sep); }
+  .sizes td.v { text-align: right; font-variant-numeric: tabular-nums; padding-right: 8px; }
+  .tag { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+  .tag.agreed { color: var(--green); background: var(--green-fill); }
+  .tag.guess { color: var(--orange); background: var(--orange-fill); }
+  .tag.photo { color: var(--accent); background: var(--blue-fill); }
+  .agree { border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 500; padding: 1px 4px; border-radius: 6px; }
+  .agree:hover { background: var(--blue-fill); }
+  .agree svg { vertical-align: -2px; margin-right: 2px; }
+  .helper { font-size: 11px; color: var(--text3); margin-top: 6px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--fill); border-radius: 8px; padding: 2px; }
+  .seg input { display: none; }
+  .iconbtn { width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--text2); display: grid; place-items: center; }
+  .iconbtn:hover { background: var(--fill); color: var(--text); }
+  .i-sun { display: none; } :root[data-theme=dark] .i-sun { display: block; } :root[data-theme=dark] .i-moon { display: none; }
+  .seg label { text-align: center; padding: 4px 6px; border-radius: 6px; font-size: 12px; font-weight: 500; }
+  .seg input:checked + label { background: var(--window); box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+  .field { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .select, .input, .textarea { background: var(--window); border: .5px solid var(--fill2); border-radius: 7px; padding: 5px 8px; outline: none; }
+  .select:focus, .input:focus, .textarea:focus { box-shadow: 0 0 0 3px var(--blue-fill); border-color: var(--accent); }
+  .select { flex: 1; min-width: 0; } .input { width: 70px; text-align: right; }
+  .textarea { width: 100%; resize: none; margin-top: 10px; }
+  .note { margin-top: 8px; font-size: 12px; color: var(--orange); background: var(--orange-fill); border-radius: 7px; padding: 6px 9px; display: none; }
+  .primary { width: 100%; margin-top: 10px; height: 30px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .primary:active { filter: brightness(.92); }
+  .thread { overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+  .msg { max-width: 82%; padding: 7px 12px; border-radius: 17px; font-size: 13px; line-height: 1.35; animation: pop .18s ease-out; }
+  .msg.you { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 5px; }
+  .msg.them { align-self: flex-start; background: var(--bubble-them); border-bottom-left-radius: 5px; }
+  .who { font-size: 11px; color: var(--text3); margin: 8px 6px 0; }
+  .who.you { align-self: flex-end; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pill { border: 0; border-radius: 14px; padding: 4px 12px; font-size: 12px; font-weight: 600; background: var(--window); color: var(--accent); }
+  .pill.main { background: var(--accent); color: #fff; }
+  .chose { font-size: 11px; color: var(--text2); margin-top: 6px; }
+  .spinner { display: inline-block; width: 11px; height: 11px; border: 1.6px solid var(--text3); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } }
+  .switch { position: relative; width: 30px; height: 18px; display: inline-block; }
+  .switch input { display: none; }
+  .switch span { position: absolute; inset: 0; background: var(--fill2); border-radius: 10px; transition: .2s; }
+  .switch span::after { content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: .2s; }
+  .switch input:checked + span { background: #34c759; }
+  .switch input:checked + span::after { transform: translateX(12px); }
+  .scripted { font-size: 11px; color: var(--text3); padding: 8px 18px 12px; border-top: .5px solid var(--sep); }
+
+  /* notes below */
+  .notes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-top: 36px; }
+  .tile { background: var(--window); border-radius: 18px; padding: 22px 24px; box-shadow: 0 1px 3px rgba(0,0,0,.06), inset 0 0 0 .5px var(--sep); }
+  .tile h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .tile p, .tile li { color: var(--text2); font-size: 14px; line-height: 1.45; }
+  .tile ul { margin: 0; padding-left: 18px; }
+  .tile strong { color: var(--text); font-weight: 600; }
+  .wide { grid-column: 1 / -1; }
+  .decided { display: inline-block; font-size: 12px; font-weight: 600; color: var(--green); background: var(--green-fill); border-radius: 10px; padding: 2px 9px; margin-right: 6px; }
+  table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.plain th { text-align: left; font-weight: 600; color: var(--text2); font-size: 12px; padding: 6px 12px 6px 0; }
+  table.plain td { padding: 8px 12px 8px 0; border-top: .5px solid var(--sep); color: var(--text2); vertical-align: top; }
+  table.plain td:first-child { color: var(--text); font-weight: 500; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">ATELIER STUDIO · VIEWER · DESIGN DRAFT 2.3</div>
+  <h1>Designed like a Mac app.</h1>
+  <p class="lead">Same working viewer, now in Apple's design language: a sidebar, an inspector, a floating toolbar, and calm system
+  colours, in light or dark. Try a full round on a leg. Claude's replies are scripted for the design.</p>
+
+  <div class="window" role="application" aria-label="Atelier Studio">
+    <div class="titlebar">
+      <div class="left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg> Atelier</div>
+      <div class="center"><div class="title">Low stool</div><div class="sub"><span id="round-label">Round 3</span> · <span class="ok" id="check-label">Checked: all parts touch</span></div></div>
+      <div class="right">
+        <button class="iconbtn" id="theme-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
+          <span class="i-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="i-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></span></button>
+        <span style="margin-left:6px">Offline demo</span><label class="switch"><input type="checkbox" id="offline"><span></span></label></div>
+    </div>
+    <div class="body">
+      <nav class="sidebar" aria-label="Parts and versions">
+        <div class="section-label">Parts</div>
+        <div id="parts"></div>
+        <div class="section-label" style="margin-top:12px">Versions</div>
+        <div id="versions">
+          <div class="row"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg> Round 1</div>
+          <div class="row"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg> Round 2 <span class="meta">agreed</span></div>
+          <div class="row selected" id="v-now"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg> Round 3 <span class="meta">now</span></div>
+        </div>
+      </nav>
+
+      <div class="stage" id="stage">
+        <div class="tip" id="tip"></div><div id="overlays"></div>
+        <div class="ov-top">
+          <div class="ov-left">
+            <div class="scale" id="scale"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></svg> <span>Grid squares: 10 cm</span></div>
+            <div class="key" id="key"><i></i><span id="key-text">Blue: before</span></div>
+          </div>
+          <div class="ov-mid"><div class="hint" id="hint">Click a part to start. Drag to turn, pinch or scroll to zoom.</div></div>
+          <svg class="gizmo" id="gizmo" viewBox="-38 -38 76 76" aria-label="Which way is which"><title>Z points up. Drag the model to turn it.</title></svg>
+        </div>
+        <div class="toolbar" role="toolbar">
+          <button class="tb on" data-tool="point" title="Point at a part"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5l12.5 7.2-5.6 1.6-2.2 5.4z"/></svg><span class="lbl">Point</span></button>
+          <button class="tb" data-tool="measure" title="Measure between two points"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="9" width="19" height="6" rx="1.5"/><path d="M6.5 9v3M10 9v2M13.5 9v3M17 9v2"/></svg><span class="lbl">Measure</span></button>
+          <div class="tb-sep"></div>
+          <button class="tb" data-tool="ghost" id="ghost-btn" disabled title="Show the previous version"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="11" height="11" rx="2.5" stroke-dasharray="2.4 2"/><rect x="10" y="4" width="11" height="11" rx="2.5"/></svg><span class="lbl">Before</span></button>
+          <button class="tb" disabled title="Only for models made from a photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="M21 16l-5-4.5-7.5 7"/></svg><span class="lbl">Photo</span></button>
+          <div class="tb-sep"></div>
+          <button class="tb on" data-tool="grid" title="Show or hide the floor grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17"/></svg></button>
+          <button class="tb" data-tool="reset" title="Back to the starting view"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5v4h4"/></svg></button>
+        </div>
+      </div>
+
+      <aside class="inspector" aria-label="Inspector">
+        <div class="card" id="picked">
+          <div class="muted" style="font-size:11px;font-weight:600">SELECTION</div>
+          <h2 id="p-title">Nothing selected</h2>
+          <div class="muted" id="p-where">Click a part in the view or the sidebar.</div>
+          <table class="sizes" id="p-sizes"></table>
+          <div class="helper" id="p-helper" style="display:none">Happy with a size? Click Agree, and Claude won't change it without asking you.</div>
+          <form id="fb" style="display:none;margin-top:14px">
+            <div class="seg" role="radiogroup">
+              <input type="radio" name="kind" value="comment" id="k1" checked><label for="k1">Comment</label>
+              <input type="radio" name="kind" value="change" id="k2"><label for="k2">Change size</label>
+            </div>
+            <div class="field" id="size-row" style="display:none">
+              <select name="param" class="select"></select>
+              <span id="to-wrap" style="display:flex;align-items:center;gap:6px"><input name="to" type="number" step="0.5" class="input" placeholder="mm"> mm</span>
+            </div>
+            <div class="note" id="note"></div>
+            <textarea name="text" class="textarea" rows="2" placeholder="Add a note (optional for a size change)"></textarea>
+            <button class="primary">Send to Claude</button>
+          </form>
+        </div>
+        <div class="thread" id="thread">
+          <div class="who">Claude</div>
+          <div class="msg them">Here's round 3 of your stool. Point at anything you'd like changed.</div>
+        </div>
+        <div class="scripted">Claude's replies on this page are scripted for the design.</div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="tile wide"><h3>Decided</h3>
+      <p><span class="decided">Laptop and desktop</span> Mouse or trackpad; no phone layout in v1.
+      <span class="decided" style="margin-left:14px">Apple-like look</span> Apple's design language, with Atelier's own name and icons. No Apple logo or product names.</p></div>
+    <div class="tile"><h3>What changed from draft 1</h3><ul>
+      <li><strong>Sidebar</strong> holds parts and versions, like a Finder or Notes list. Each part shows its colour swatch.</li>
+      <li><strong>Floating glass toolbar</strong> over the model, so the model gets the whole centre.</li>
+      <li><strong>Inspector</strong> on the right: the selection, then what you want, then the conversation, as message bubbles.</li>
+      <li><strong>Agree on the size itself</strong> (draft 2.1): each size has its own Agree button instead of an "It's right" tab.</li>
+      <li><strong>Appearance</strong> (draft 2.3): one sun/moon button in the title bar.</li>
+      <li><strong>Grid and axes</strong> (draft 2.2): 10 cm floor squares with 1 cm lines, the origin's X/Y/Z, a corner gizmo that turns with the view, and a Grid toggle.</li>
+      <li><strong>Groups</strong> (draft 2.2): the sidebar is a tree. Click a group to pick all its parts; open it to pick one.</li>
+      <li><strong>Title bar</strong> carries the model, round and check result, centred.</li></ul></div>
+    <div class="tile"><h3>Apple details used</h3><ul>
+      <li>System font, 13 pt body, tight headline tracking.</li>
+      <li>Translucent sidebar and toolbar (vibrancy), hairline separators.</li>
+      <li>Segmented control, toggle switch, pill buttons, system blue.</li>
+      <li>Soft shadow under the model, so it sits on the ground.</li>
+      <li>Light and dark: starts like your Mac, then the sun/moon button switches.</li></ul></div>
+    <div class="tile"><h3>Kept from draft 1</h3><ul>
+      <li>Plain words: "Leg 2", "32 mm across", "agreed".</li>
+      <li>Nothing changes without a yes; agreed sizes warn before sending.</li>
+      <li>The previous version in blue after a rebuild.</li>
+      <li>A comment is never lost when Claude is offline.</li></ul></div>
+  </div>
+</div>
+
+<script type="application/json" id="payload">{"model": {"name": "stool", "title": "Low stool", "round": 3, "parts": {"seat": {"shape": "disc", "diameter": 300, "thickness": 25, "edge_fillet": 0}, "leg_1": {"shape": "rod", "diameter": 28, "length": 275}, "leg_2": {"same_as": "leg_1"}, "leg_3": {"same_as": "leg_1"}}, "locked": {"seat_height": 300, "seat.diameter": 300, "seat.thickness": 25, "leg_1.diameter": 28, "leg_1.length": 275, "leg_1.inset_from_edge": 35, "leg_1.inset_to": "outer_face", "pivot": "base", "chord_tolerance": 0.2}, "sources": {}}, "glb": "Z2xURgIAAAB0SgAAmBAAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgwLCJtYXgiOlswLjAxNDAwMDAwMDQzMjEzMzY3NiwwLjI3NTAwMDAwNTk2MDQ2NDUsMC4wMTQwMDAwMDA0MzIxMzM2NzZdLCJtaW4iOlstMC4wMTQwMDAwMDA0MzIxMzM2NzYsMC4wLC0wLjAxNDAwMDAwMDQzMjEzMzY3Nl0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6ODAsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoyLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MjI4LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6ODAsIm1heCI6WzAuMDE0MDAwMDAwNDMyMTMzNjc2LDAuMjc1MDAwMDA1OTYwNDY0NSwwLjAxNDAwMDAwMDQzMjEzMzY3Nl0sIm1pbiI6Wy0wLjAxNDAwMDAwMDQzMjEzMzY3NiwwLjAsLTAuMDE0MDAwMDAwNDMyMTMzNjc2XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjQsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo4MCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjUsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50IjoyMjgsInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo4MCwibWF4IjpbMC4wMTQwMDAwMDA0MzIxMzM2NzYsMC4yNzUwMDAwMDU5NjA0NjQ1LDAuMDE0MDAwMDAwNDMyMTMzNjc2XSwibWluIjpbLTAuMDE0MDAwMDAwNDMyMTMzNjc2LDAuMCwtMC4wMTQwMDAwMDA0MzIxMzM2NzZdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgwLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6OCwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjIyOCwidHlwZSI6IlNDQUxBUiJ9LHsiYnVmZmVyVmlldyI6OSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI1NiwibWF4IjpbMC4xNTAwMDAwMDU5NjA0NjQ0OCwwLjAyNTAwMDAwMDM3MjUyOTAzLDAuMTUwMDAwMDA1OTYwNDY0NDhdLCJtaW4iOlstMC4xNTAwMDAwMDU5NjA0NjQ0OCwwLjAsLTAuMTUwMDAwMDA1OTYwNDY0NDhdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTAsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNTYsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMSwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjc1NiwidHlwZSI6IlNDQUxBUiJ9XSwiYXNzZXQiOnsiZXh0cmFzIjp7InNjdWx0YV91bml0IjoibW0iLCJzY3VsdGFfdmVyc2lvbiI6IjAuNC43Iiwic2N1bHRhX3l1cCI6dHJ1ZX0sImdlbmVyYXRvciI6InNjdWx0YS1jb3JlIDAuNC43IiwidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo5NjAsImJ5dGVPZmZzZXQiOjAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo5NjAsImJ5dGVPZmZzZXQiOjk2MCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6MTkyMCwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6MjM3NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6MzMzNiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6NDI5NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6NDc1MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6NTcxMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6NjY3MiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjMwNzIsImJ5dGVPZmZzZXQiOjcxMjgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjozMDcyLCJieXRlT2Zmc2V0IjoxMDIwMCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjE1MTIsImJ5dGVPZmZzZXQiOjEzMjcyLCJ0YXJnZXQiOjM0OTYzfV0sImJ1ZmZlcnMiOlt7ImJ5dGVMZW5ndGgiOjE0Nzg0fV0sIm1hdGVyaWFscyI6W3sibmFtZSI6ImxlZ18xIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4xMDA0ODE1MTAxNjIzNTM1MiwwLjA1MDg3NjA4ODQ0MDQxODI0LDAuMDI3MjExNzg1MzE2NDY3Mjg1LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoibGVnXzIiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JGYWN0b3IiOlswLjEzMjg2ODMzNDY1MDk5MzM1LDAuMDYzNzIzODAyNTY2NTI4MzIsMC4wMzMxMDQ3NjI0MzQ5NTk0MSwxLjBdLCJtZXRhbGxpY0ZhY3RvciI6MC4wLCJyb3VnaG5lc3NGYWN0b3IiOjAuNX19LHsibmFtZSI6ImxlZ18zIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4wNzMyMzg5Njg4NDkxODIxMywwLjAzOTY4MTkxNTE5Mzc5NjE2LDAuMDIxOTgwOTQ4NzQ2MjA0Mzc2LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoic2VhdCIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuNDc2OTk5ODQ5MDgxMDM5NDMsMC4yMzMwMjIwMzQxNjgyNDM0LDAuMDgzNTM1MTE5ODkxMTY2NjksMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fV0sIm1lc2hlcyI6W3sibmFtZSI6ImxlZ18xIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjEsIlBPU0lUSU9OIjowfSwiaW5kaWNlcyI6MiwibWF0ZXJpYWwiOjAsIm1vZGUiOjR9XX0seyJuYW1lIjoibGVnXzIiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6NCwiUE9TSVRJT04iOjN9LCJpbmRpY2VzIjo1LCJtYXRlcmlhbCI6MSwibW9kZSI6NH1dfSx7Im5hbWUiOiJsZWdfMyIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjo3LCJQT1NJVElPTiI6Nn0sImluZGljZXMiOjgsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19LHsibmFtZSI6InNlYXQiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTAsIlBPU0lUSU9OIjo5fSwiaW5kaWNlcyI6MTEsIm1hdGVyaWFsIjozLCJtb2RlIjo0fV19XSwibm9kZXMiOlt7ImV4dHJhcyI6eyJzY3VsdGEiOnsiY29tcG9uZW50cyI6MSwibm9uX21hbmlmb2xkX2VkZ2VzIjowLCJwaXZvdCI6ImJhc2UiLCJzaXplIjpbMjguMCwyOC4wLDI3NS4wXSwidHJpcyI6NzYsIndhdGVydGlnaHQiOnRydWV9fSwibWVzaCI6MCwibmFtZSI6ImxlZ18xIiwidHJhbnNsYXRpb24iOlswLjEwMTAwMDAwMzUxNjY3NDA0LDAuMCwtMC4wXX0seyJleHRyYXMiOnsic2N1bHRhIjp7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AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAQACAAAAAgADAAEABAAFAAEABQACAAQABgAHAAQABwAFAAYACAAJAAYACQAHAAgACgALAAgACwAJAAoADAANAAoADQALAAwADgAPAAwADwANAA4AEAARAA4AEQAPABAAEgATABAAEwARABIAFAAVABIAFQATABQAFgAXABQAFwAVABYAGAAZABYAGQAXABgAGgAbABgAGwAZABoAHAAdABoAHQAbABwAHgAfABwAHwAdAB4AIAAhAB4AIQAfACAAIgAjACAAIwAhACIAJAAlACIAJQAjACQAJgAnACQAJwAlACYAKAApACYAKQAnACgAKgArACgAKwApACoALAAtACoALQArACwALgAvACwALwAtAC4AMAAxAC4AMQAvADAAMgAzADAAMwAxADIANAA1ADIANQAzADQANgA3ADQANwA1ADYAOAA5ADYAOQA3ADgAOgA7ADgAOwA5ADoAPAA9ADoAPQA7ADwAPgA/ADwAPwA9AD4AQABBAD4AQQA/AEAAQgBDAEAAQwBBAEIARABFAEIARQBDAEQARgBHAEQARwBFAEYASABJAEYASQBHAEgASgBLAEgASwBJAEoATABNAEoATQBLAEwATgBPAEwATwBNAE4AUABRAE4AUQBPAFAAUgBTAFAAUwBRAFIAVABVAFIAVQBTAFQAVgBXAFQAVwBVAFYAWABZAFYAWQBXAFgAWgBbAFgAWwBZAFoAXABdAFoAXQBbAFwAXgBfAFwAXwBdAF4AYABhAF4AYQBfAGAAYgBjAGAAYwBhAGIAZABlAGIAZQBjAGQAZgBnAGQAZwBlAGYAaABpAGYAaQBnAGgAagBrAGgAawBpAGoAbABtAGoAbQBrAGwAbgBvAGwAbwBtAG4AcABxAG4AcQBvAHAAcgBzAHAAcwBxAHIAdAB1AHIAdQBzAHQAdgB3AHQAdwB1AHYAeAB5AHYAeQB3AHgAegB7AHgAewB5AHoAfAB9AHoAfQB7AHwAfgB/AHwAfwB9AH4AAAADAH4AAwB/AIAAgQCCAIAAggCDAIAAgwCEAIAAhACFAIAAhQCGAIAAhgCHAIAAhwCIAIAAiACJAIAAiQCKAIAAigCLAIAAiwCMAIAAjACNAIAAjQCOAIAAjgCPAIAAjwCQAIAAkACRAIAAkQCSAIAAkgCTAIAAkwCUAIAAlACVAIAAlQCWAIAAlgCXAIAAlwCYAIAAmACZAIAAmQCaAIAAmgCbAIAAmwCcAIAAnACdAIAAnQCeAIAAngCfAIAAnwCgAIAAoAChAIAAoQCiAIAAogCjAIAAowCkAIAApAClAIAApQCmAIAApgCnAIAApwCoAIAAqACpAIAAqQCqAIAAqgCrAIAAqwCsAIAArACtAIAArQCuAIAArgCvAIAArwCwAIAAsACxAIAAsQCyAIAAsgCzAIAAswC0AIAAtAC1AIAAtQC2AIAAtgC3AIAAtwC4AIAAuAC5AIAAuQC6AIAAugC7AIAAuwC8AIAAvAC9AIAAvQC+AL4AvwCAAMAAwQDCAMAAwgDDAMAAwwDEAMAAxADFAMAAxQDGAMAAxgDHAMAAxwDIAMAAyADJAMAAyQDKAMAAygDLAMAAywDMAMAAzADNAMAAzQDOAMAAzgDPAMAAzwDQAMAA0ADRAMAA0QDSAMAA0gDTAMAA0wDUAMAA1ADVAMAA1QDWAMAA1gDXAMAA1wDYAMAA2ADZAMAA2QDaAMAA2gDbAMAA2wDcAMAA3ADdAMAA3QDeAMAA3gDfAMAA3wDgAMAA4ADhAMAA4QDiAMAA4gDjAMAA4wDkAMAA5ADlAMAA5QDmAMAA5gDnAMAA5wDoAMAA6ADpAMAA6QDqAMAA6gDrAMAA6wDsAMAA7ADtAMAA7QDuAMAA7gDvAMAA7wDwAMAA8ADxAMAA8QDyAMAA8gDzAMAA8wD0AMAA9AD1AMAA9QD2AMAA9gD3AMAA9wD4AMAA+AD5AMAA+QD6AMAA+gD7AMAA+wD8AMAA/AD9AMAA/QD+AP4A/wDAAA=="}</script>
+<script type="module">
+  import * as THREE from "three";
+  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+  import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+  const data = JSON.parse(document.getElementById("payload").textContent);
+  const M = data.model;
+  const $ = (s) => document.querySelector(s);
+
+  const partName = (n) => n.replace(/_(\d+)$/, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const sizeName = (k) => ({ edge_fillet: "Edge rounding", diameter: "Diameter", thickness: "Thickness", length: "Length",
+    width: "Width", depth: "Depth", height: "Height" }[k] || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+  const sideName = { top: "the top", bottom: "the underside", side: "the side" };
+  const sizeWord = (k, v) => ({ diameter: `${v} mm across`, length: `${v} mm long`, thickness: `${v} mm thick`, width: `${v} mm wide`,
+    height: `${v} mm tall`, depth: `${v} mm deep` }[k] || `${v} mm`);
+  const plural = (n) => n.replace(/ \d+$/, "").toLowerCase() + "s";
+
+  const live = JSON.parse(JSON.stringify(M.parts));
+  const agreedKeys = new Set(Object.keys(M.locked));
+  const owner = (name, key) => { const p = live[name] || {}; return p.same_as && !(key in p) ? p.same_as : name; };
+  function sizes(name) { const p = live[name] || {}, base = p.same_as ? live[p.same_as] : {};
+    return Object.entries({ ...base, ...p }).filter(([k, v]) => typeof v === "number"); }
+  const isAgreed = (name, key) => agreedKeys.has(`${name}.${key}`) || agreedKeys.has(`${owner(name, key)}.${key}`);
+  const sharers = (src) => Object.keys(live).filter((n) => n === src || live[n].same_as === src);
+
+  // scene
+  const stage = $("#stage");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(window.devicePixelRatio); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  stage.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.005, 50);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0aa, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.0); sun.position.set(0.6, 1.6, 0.9); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 6; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.01; Object.assign(sun.shadow.camera, { left: -0.5, right: 0.5, top: 0.5, bottom: -0.5, near: 0.1, far: 4 });
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.ShadowMaterial({ opacity: 0.16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  // floor grid: 10 cm squares with 1 cm lines, plus the origin's axes (Sculta: X right, Y away, Z up)
+  const gridGroup = new THREE.Group(); scene.add(gridGroup);
+  function gridLines(size, step, opacity) {
+    const pts = []; const h = size / 2;
+    for (let v = -h; v <= h + 1e-9; v += step) { pts.push(-h, 0, v, h, 0, v, v, 0, -h, v, 0, h); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8e8e93, transparent: true, opacity, depthWrite: false }));
+  }
+  const minor = gridLines(2.0, 0.01, 0.06), major = gridLines(2.0, 0.1, 0.2);
+  minor.position.y = 0.0002; major.position.y = 0.0004; gridGroup.add(minor, major);
+  const AX = [["X", 0xff3b30, new THREE.Vector3(1, 0, 0)], ["Y", 0x34c759, new THREE.Vector3(0, 0, -1)], ["Z", 0x0a84ff, new THREE.Vector3(0, 1, 0)]];
+  for (const [, col, dir] of AX) {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.0006, 0), dir.clone().multiplyScalar(0.12).add(new THREE.Vector3(0, 0.0006, 0))]);
+    gridGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, linewidth: 2 })));
+  }
+  const originDot = new THREE.Mesh(new THREE.SphereGeometry(0.003, 16, 12), new THREE.MeshBasicMaterial({ color: 0x8e8e93 }));
+  originDot.position.y = 0.0006; gridGroup.add(originDot);
+  function drawGizmo() {
+    const q = camera.quaternion.clone().invert();
+    const items = AX.map(([label, col, dir]) => { const v = dir.clone().applyQuaternion(q); return { label, col: "#" + col.toString(16).padStart(6, "0"), x: v.x * 24, y: -v.y * 24, z: v.z }; })
+      .sort((a, b) => a.z - b.z);
+    $("#gizmo").innerHTML = "<title>Z points up. Drag the model to turn it.</title>" + items.map((a) =>
+      `<line x1="0" y1="0" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${a.col}" stroke-width="2.2" stroke-linecap="round" opacity="${a.z > 0 ? 0.45 : 1}"/>`
+      + `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="7.5" fill="${a.col}" opacity="${a.z > 0 ? 0.55 : 1}"/>`
+      + `<text x="${a.x.toFixed(1)}" y="${(a.y + 3.4).toFixed(1)}" text-anchor="middle" fill="#fff">${a.label}</text>`).join("");
+  }
+  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(stage); resize();
+
+  const toMM = (v) => [v.x * 1000, -v.z * 1000, v.y * 1000];
+  const faceOf = (n) => (n.y > 0.9 ? "top" : n.y < -0.9 ? "bottom" : "side");
+  const meshes = {}, ghosts = []; let home = null;
+  const glb = Uint8Array.from(atob(data.glb), (c) => c.charCodeAt(0)).buffer;
+  new GLTFLoader().parse(glb, "", (g) => {
+    scene.add(g.scene);
+    g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.roughness = 0.62; o.castShadow = true; o.receiveShadow = false;
+      o.userData.part = o.name || o.parent.name; meshes[o.userData.part] = o; } });
+    const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()).length();
+    home = { target: c.clone(), radius: s / 2, dir: new THREE.Vector3(0.85, 0.55, 1.15).normalize() };
+    goHome(); buildParts();
+  }, (e) => { $("#hint").textContent = "Couldn't load the model: " + (e.message || e); });
+  function goHome() {
+    const v = THREE.MathUtils.degToRad(camera.fov) / 2, hz = Math.atan(Math.tan(v) * camera.aspect);
+    const dist = home.radius * 1.15 / Math.sin(Math.min(v, hz));
+    controls.target.copy(home.target); camera.position.copy(home.target).addScaledVector(home.dir, dist); controls.update();
+  }
+
+  // overlays
+  const overlays = $("#overlays"), tracked = [];
+  function addOverlay(el, point, tag) { overlays.appendChild(el); tracked.push({ el, point, tag }); }
+  function placeOverlays() { const w = stage.clientWidth, h = stage.clientHeight;
+    for (const t of tracked) { const p = t.point.clone().project(camera);
+      t.el.style.left = ((p.x + 1) / 2 * w) + "px"; t.el.style.top = ((1 - p.y) / 2 * h) + "px"; t.el.style.display = p.z < 1 ? "" : "none"; } }
+
+  // selection
+  let tool = "point", picked = null, hit = null, pins = 0, measureA = null, mObjs = [];
+  const hex = (m) => "#" + m.material.color.getHexString();
+  // Groups. Real models get them from Sculta's group(...) (nested objects in the GLB); for this design the stool's legs are grouped.
+  const GROUPS = { legs: { title: "Legs", parts: ["leg_1", "leg_2", "leg_3"] } };
+  const groupOf = (n) => Object.keys(GROUPS).find((g) => GROUPS[g].parts.includes(n));
+  const open = new Set(["legs"]); let pickedGroup = null;
+  const partRow = (n, child) => `<button class="row${child ? " child" : ""}" data-part="${n}"><span class="swatch" style="background:${hex(meshes[n])}"></span>${partName(n)}${live[n].same_as ? `<span class="meta">like ${partName(live[n].same_as)}</span>` : ""}</button>`;
+  function buildParts() {
+    const grouped = new Set(Object.values(GROUPS).flatMap((g) => g.parts));
+    let html = "";
+    for (const [id, g] of Object.entries(GROUPS)) {
+      html += `<div class="row" data-group="${id}" role="button"><button class="chev${open.has(id) ? " open" : ""}" data-chev="${id}" aria-label="Show or hide ${g.title}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`
+        + `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>${g.title}<span class="meta">${g.parts.length}</span></div>`;
+      if (open.has(id)) html += g.parts.map((n) => partRow(n, true)).join("");
+    }
+    html += Object.keys(meshes).filter((n) => !grouped.has(n)).sort().map((n) => partRow(n, false)).join("");
+    $("#parts").innerHTML = html;
+    document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.part, null)));
+    document.querySelectorAll("[data-chev]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation();
+      open.has(b.dataset.chev) ? open.delete(b.dataset.chev) : open.add(b.dataset.chev); buildParts(); markSidebar(); }));
+    document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", () => pickGroup(r.dataset.group)));
+    markSidebar();
+  }
+  function markSidebar() {
+    document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && b.dataset.part === picked);
+      b.classList.toggle("ingroup", !!pickedGroup && GROUPS[pickedGroup].parts.includes(b.dataset.part)); });
+    document.querySelectorAll("[data-group]").forEach((r) => r.classList.toggle("selected", r.dataset.group === pickedGroup));
+  }
+  function highlight(names) { for (const [n, m] of Object.entries(meshes)) m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); }
+  function pickGroup(id) {
+    const g = GROUPS[id];
+    pick(g.parts[0], null);              // sizes and requests go through the group's first part, which the others copy
+    pickedGroup = id; highlight(g.parts); markSidebar();
+    $("#p-title").textContent = g.title;
+    $("#p-where").textContent = `A group of ${g.parts.length} parts: ${g.parts.map(partName).join(", ")}. They share these sizes, so a change applies to all of them.`;
+  }
+  function pick(name, h) {
+    picked = name; hit = h; pickedGroup = null; highlight([name]);
+    const grp = groupOf(name); if (grp && !open.has(grp)) { open.add(grp); buildParts(); }
+    markSidebar();
+    $("#p-title").textContent = partName(name);
+    const via = live[name].same_as;
+    $("#p-where").textContent = (h ? `You clicked ${sideName[h.face]}, ${Math.round(h.mm[2])} mm up.` : "Selected from the sidebar.")
+      + (grp ? ` Part of ${GROUPS[grp].title}.` : "") + (via ? ` Same sizes as ${partName(via)}.` : "");
+    $("#p-sizes").innerHTML = sizes(name).map(([k, v]) => {
+      const src = M.sources[`${name}.${k}`];
+      const src_tag = src === "assumed" ? '<span class="tag guess">Please check</span> ' : src === "image" ? '<span class="tag photo">From photo</span> ' : "";
+      const status = isAgreed(name, k) ? '<span class="tag agreed">Agreed</span>'
+        : `<button type="button" class="agree" data-agree="${k}" title="Happy with this size? Agree it, and Claude won't change it without asking.">`
+          + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Agree</button>';
+      return `<tr><td>${sizeName(k)}</td><td class="v">${v} mm</td><td style="text-align:right;white-space:nowrap">${src_tag}${status}</td></tr>`; }).join("");
+    $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
+    document.querySelectorAll("[data-agree]").forEach((b) => b.addEventListener("click", () => agree(b.dataset.agree)));
+    $("[name=param]").innerHTML = sizes(name).map(([k, v]) => `<option value="${k}">${sizeName(k)} · now ${v} mm</option>`).join("");
+    $("#fb").style.display = ""; updateForm();
+    $("#hint").textContent = "Say what you'd like in the inspector, then Send.";
+  }
+  function updateForm() {
+    const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
+    $("#size-row").style.display = kind === "comment" ? "none" : "";
+    $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
+    let msg = "";
+    if (picked && kind === "change" && isAgreed(picked, key)) msg = "You agreed this size earlier. Claude will check with you before changing it.";
+    $("#note").textContent = msg; $("#note").style.display = msg ? "block" : "none";
+  }
+  $("#fb").addEventListener("change", updateForm);
+
+  // tools
+  document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.tool;
+    if (t === "reset") return goHome();
+    if (t === "grid") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); gridGroup.visible = on; $("#scale").style.display = on ? "" : "none"; return; }
+    if (t === "ghost") { const on = !b.classList.contains("on"); b.classList.toggle("on", on); ghosts.forEach((g) => g.visible = on); $("#key").style.display = on ? "flex" : "none"; return; }
+    tool = t; measureA = null;
+    document.querySelectorAll("[data-tool=point],[data-tool=measure]").forEach((x) => x.classList.toggle("on", x === b));
+    $("#hint").textContent = t === "measure" ? "Click two points to measure between them." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+  }));
+
+  // picking
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+  function cast(e) { const r = renderer.domElement.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+    return ray.intersectObjects(Object.values(meshes), false)[0]; }
+  const tip = $("#tip");
+  renderer.domElement.addEventListener("pointermove", (e) => { const h = cast(e), r = stage.getBoundingClientRect();
+    stage.style.cursor = h ? "pointer" : "default";
+    if (h) { tip.style.display = "block"; tip.textContent = partName(h.object.userData.part); tip.style.left = (e.clientX - r.left + 14) + "px"; tip.style.top = (e.clientY - r.top + 12) + "px"; }
+    else tip.style.display = "none"; });
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    const h = cast(e); if (!h) return;
+    if (tool === "measure") return measure(h.point);
+    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), mm: toMM(h.point) });
+  });
+  function measure(p) {
+    if (!measureA) {
+      mObjs.forEach((o) => (o.isObject3D ? scene.remove(o) : o.remove())); mObjs = [];
+      for (let i = tracked.length - 1; i >= 0; i--) if (tracked[i].tag === "m") tracked.splice(i, 1);
+      measureA = p.clone(); $("#hint").textContent = "Now click the second point."; return; }
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([measureA, p]), new THREE.LineBasicMaterial({ color: 0x0071e3, depthTest: false }));
+    line.renderOrder = 20; scene.add(line); mObjs.push(line);
+    const d = (measureA.distanceTo(p) * 1000).toFixed(1);
+    const lab = document.createElement("div"); lab.className = "overlay mlabel"; lab.textContent = `${d} mm`;
+    addOverlay(lab, measureA.clone().add(p).multiplyScalar(0.5), "m"); mObjs.push(lab);
+    $("#hint").textContent = `${d} mm. Click two more points to measure again.`; measureA = null;
+  }
+
+  // conversation (scripted)
+  function say(who, html, buttons) {
+    const t = $("#thread");
+    const w = document.createElement("div"); w.className = "who " + (who === "you" ? "you" : ""); w.textContent = who === "you" ? "You" : "Claude";
+    const m = document.createElement("div"); m.className = "msg " + (who === "you" ? "you" : "them"); m.innerHTML = html;
+    if (buttons) { const row = document.createElement("div"); row.className = "actions";
+      buttons.forEach(([label, fn, main]) => { const b = document.createElement("button"); b.className = "pill" + (main ? " main" : ""); b.textContent = label;
+        b.addEventListener("click", () => { row.outerHTML = `<div class="chose">You chose: ${label}</div>`; fn(); }); row.appendChild(b); });
+      m.appendChild(row); }
+    t.append(w, m); t.scrollTop = t.scrollHeight;
+    return m;
+  }
+  const later = (fn, ms = 900) => setTimeout(fn, ms);
+
+  $("#fb").addEventListener("submit", (e) => {
+    e.preventDefault(); if (!picked) return;
+    const f = new FormData($("#fb")), kind = f.get("kind"), key = f.get("param"), text = (f.get("text") || "").trim(), to = Number(f.get("to"));
+    const cur = sizes(picked).find(([k]) => k === key);
+    const warn = (s) => { $("#note").textContent = s; $("#note").style.display = "block"; };
+    if (kind === "comment" && !text) return warn("Add a note first.");
+    if (kind === "change" && !(to > 0)) return warn("Type the new size first.");
+    pins += 1;
+    if (hit) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, hit.point, "pin"); }
+    const what = kind === "change" ? `${sizeName(key)} ${cur[1]} → ${to} mm` : "";
+    const label = pickedGroup ? GROUPS[pickedGroup].title : partName(picked);
+    say("you", `<b>${pins} · ${label}</b>${what ? "<br>" + what : ""}${text ? "<br>" + text : ""}`);
+    $("#fb").reset(); updateForm();
+    if ($("#offline").checked) return later(() => say("them", "Saved. Claude is offline right now and will reply when it's back. Nothing is lost."), 300);
+    const part = picked, wholeGroup = !!pickedGroup;
+    later(() => {
+      if (kind === "comment") return say("them", `Noted on ${partName(part)} (pin ${pins}). To change a size, choose <b>Change size</b>, or tell me roughly how it should look and I'll suggest one.`);
+      const src = owner(part, key), group = sharers(src), note = isAgreed(part, key) ? ` You agreed ${cur[1]} mm in round 2, so I'm checking first.` : "";
+      if (group.length > 1) say("them", `All ${group.length} ${plural(partName(src))} share one size. Make them ${sizeWord(key, to)}?${note}`,
+        [["Yes, all " + group.length, () => rebuild(group, key, cur[1], to, src), true], ...(wholeGroup ? [] : [["Only " + partName(part), () => rebuild([part], key, cur[1], to, part)]]), ["Not now", () => say("them", "OK, nothing changed.")]]);
+      else say("them", `Make ${partName(part)} ${sizeWord(key, to)}?${note}`,
+        [["Yes", () => rebuild([part], key, cur[1], to, part), true], ["Not now", () => say("them", "OK, nothing changed.")]]);
+    });
+  });
+
+  function agree(key) {
+    if (!picked) return;
+    const part = picked, cur = sizes(part).find(([k]) => k === key);
+    pins += 1;
+    if (hit) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, hit.point, "pin"); }
+    say("you", `<b>${pins} · ${partName(part)}</b><br>${sizeName(key)} ${cur[1]} mm is right`);
+    if ($("#offline").checked) return later(() => say("them", "Saved. Claude is offline right now and will reply when it's back. Nothing is lost."), 300);
+    later(() => { agreedKeys.add(`${owner(part, key)}.${key}`); if (picked === part) pick(part, hit);
+      const shared = sharers(owner(part, key)).length > 1 ? ` That goes for all ${sharers(owner(part, key)).length} ${plural(partName(owner(part, key)))}.` : "";
+      say("them", `Agreed: ${partName(part)}'s ${sizeName(key).toLowerCase()} stays ${cur[1]} mm, and I won't change it without asking.${shared}`); });
+  }
+
+  let round = M.round;
+  function rebuild(names, key, from, to, src) {
+    const m = say("them", '<span class="spinner"></span>Rebuilding and checking…');
+    later(() => {
+      const label = m.previousElementSibling; m.remove(); if (label) label.remove();
+      ghosts.forEach((g) => scene.remove(g)); ghosts.length = 0;
+      for (const n of names) { const g = meshes[n].clone(); g.castShadow = false;
+        g.material = new THREE.MeshBasicMaterial({ color: 0x0071e3, transparent: true, opacity: 0.32, depthWrite: false, depthTest: false }); g.renderOrder = 10; scene.add(g); ghosts.push(g); }
+      for (const n of names) { const mesh = meshes[n];
+        if (key === "diameter") { mesh.scale.x *= to / from; mesh.scale.z *= to / from; } else if (key === "thickness" || key === "length") mesh.scale.y *= to / from;
+        if (live[n].same_as) { live[n] = { ...live[live[n].same_as], ...live[n] }; delete live[n].same_as; }
+        live[n][key] = to; }
+      if (names.length > 1) for (const n of names) if (n !== src) live[n] = { same_as: src };
+      round += 1; $("#round-label").textContent = `Round ${round}`;
+      const now = $("#v-now"); now.classList.remove("selected"); now.querySelector(".meta").remove(); now.removeAttribute("id");
+      const v = document.createElement("div"); v.className = "row selected"; v.id = "v-now"; v.innerHTML = now.innerHTML.replace(/Round \d+/, `Round ${round}`) + ' <span class="meta">now</span>';
+      $("#versions").appendChild(v);
+      const gb = $("#ghost-btn"); gb.disabled = false; gb.classList.add("on"); $("#key").style.display = "flex"; $("#key-text").textContent = `Blue: round ${round - 1}`;
+      const who = names.length > 1 ? `All ${names.length} ${plural(partName(names[0]))} are` : `${partName(names[0])} is`;
+      say("them", `Done. ${who} now ${sizeWord(key, to)}. Checked: everything still touches, nothing floats. Round ${round - 1} is shown in blue.`);
+      const was = pickedGroup; buildParts(); if (was) pickGroup(was); else if (picked) pick(picked, hit);
+    }, 1400);
+  }
+
+  // Light or dark only. Starts in the Mac's current appearance, then the button decides.
+  function setTheme(t) { const root = document.documentElement; root.dataset.theme = t;
+    const label = t === "dark" ? "Switch to light mode" : "Switch to dark mode"; $("#theme-btn").title = label; $("#theme-btn").setAttribute("aria-label", label); }
+  setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  $("#theme-btn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+
+  (function loop() { controls.update(); renderer.render(scene, camera); placeOverlays(); drawGizmo(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

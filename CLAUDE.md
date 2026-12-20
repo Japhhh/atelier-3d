@@ -84,6 +84,7 @@ skill/            the installable skill (folder name = skill name "atelier")
                   compare.py (render beside the source image), feedback.py (check and save
                   Studio feedback records), decisions.py (to be written)
 studio/           Atelier Studio, the 3D feedback viewer (later stages)
+  design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         three.js page
   server/         local server relaying feedback to Claude
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,
