@@ -1,8 +1,12 @@
 {
   "name": "atelier-studio",
   "private": true,
-  "description": "Atelier Studio viewer. Only the browser test needs packages: npm install, then python3 -m unittest tests.test_studio",
+  "description": "Atelier Studio viewer. sculta-3d is the engine Studio runs in the page for live edits (bundle.py copies it into each bundle); playwright-core is for the browser tests. npm install once.",
   "devDependencies": {
     "playwright-core": "1.49.1"
-  }
+  },
+  "dependencies": {
+    "sculta-3d": "0.4.7"
+  },
+  "type": "module"
 }

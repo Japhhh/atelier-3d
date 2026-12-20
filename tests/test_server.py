@@ -3,6 +3,7 @@ answers come back once, the server only answers this computer, and one full roun
 the browser (studio/tests/loop.e2e.mjs; skipped without node, studio/node_modules or Chrome).
 Run: python3 -m unittest discover tests
 """
+import contextlib
 import http.client
 import io
 import json
@@ -228,7 +229,9 @@ class FullRoundTest(unittest.TestCase):
             script = spec.parent / "stool.sculta"
             script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
             spec.write_text(spec.read_text().replace("diameter: 28", "diameter: 32"))
-            if decisions.main(["lock", str(spec), "leg_1.diameter", "32", "--change"]) != 0:
+            with contextlib.redirect_stdout(io.StringIO()):
+                relocked = decisions.main(["lock", str(spec), "leg_1.diameter", "32", "--change"])
+            if relocked != 0:
                 errors.append("lock --change refused")
             data = studio.rebuild(model)
             if not data["check"]["pass"]:

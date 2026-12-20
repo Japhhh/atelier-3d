@@ -292,6 +292,12 @@ def describe(event, replies):
         c = r["compare"]
         how = "side by side" if c.get("mode") == "side" else f"faded over the model at {round(100 * (c.get('opacity') or 0))}%"
         lines.append(f"  comparing with the photo ({how})")
+    if r.get("live"):
+        lv = r["live"]
+        lines.append("  tried live: " + ", ".join(f"{k} = {v:g}" for k, v in lv.get("settings", {}).items())
+                     + " (script settings)")
+        for c in lv.get("changes", []):
+            lines.append(f"    which changes {c['param']} {c['from']:g} -> {c['to']:g}")
     if r.get("photo_point"):
         u, v = r["photo_point"]
         lines.append(f"  photo point: {100 * u:.1f}% across, {100 * v:.1f}% down (from the photo's top-left corner)")

@@ -10,7 +10,9 @@ A record is one comment on one model, in the format "atelier.feedback/1":
   model, build, round, kind (comment | measure | change | keep | compare), part, group, face,
   point_mm, normal, camera, text, edit {param, from, to}, measure {a_mm, b_mm, distance_mm},
   screenshot, created; and when sent while comparing with the photo, compare {mode: side | over,
-  opacity} and photo_point [across, down] (fractions of the photo from its top-left corner).
+  opacity} and photo_point [across, down] (fractions of the photo from its top-left corner);
+  and when the person tried sizes live in Studio, live {settings: {script setting: value},
+  changes: [{param, from, to}]}: what they set and every promised size it changed.
 
 Errors (exit 2) make a record unusable: wrong format, unknown model or part, an edit naming a
 size the part doesn't have, a change with no new size, a measurement that doesn't add up.
@@ -102,6 +104,7 @@ def check_record(rec, spec, current_build=None, locked=None):
         errors.append("camera needs position_mm and target_mm, three numbers each")
 
     errors += _check_compare(rec, spec)
+    errors += _check_live(rec.get("live"))
 
     if kind in ("comment", "compare") and not (rec.get("text") or "").strip():
         errors.append(f"a {kind} needs text")
@@ -180,6 +183,21 @@ def _check_compare(rec, spec):
                                   and all(_number(v) and 0 <= v <= 1 for v in point)):
         errors.append("photo_point must be two fractions from 0 to 1 (across, down)")
     return errors
+
+
+def _check_live(live):
+    if live is None:
+        return []
+    if not isinstance(live, dict) or not isinstance(live.get("settings"), dict) or not live["settings"]:
+        return ["live needs settings {name: value}: what the person set"]
+    if not all(isinstance(k, str) and _number(v) for k, v in live["settings"].items()):
+        return ["live.settings values must be numbers"]
+    changes = live.get("changes", [])
+    if not isinstance(changes, list) or not all(
+            isinstance(c, dict) and isinstance(c.get("param"), str) and _number(c.get("from")) and _number(c.get("to"))
+            for c in changes):
+        return ["live.changes must be a list of {param, from, to}"]
+    return []
 
 
 def _check_measure(m):

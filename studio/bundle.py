@@ -32,10 +32,12 @@ ROOT = Path(__file__).resolve().parent.parent
 VIEWER = Path(__file__).resolve().parent / "viewer"
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import check_spec as cs  # noqa: E402
-from decisions import broken  # noqa: E402
+from decisions import broken, script_settings  # noqa: E402
 from feedback import build_id  # noqa: E402
 
-VIEWER_FILES = ("index.html", "viewer.css", "viewer.js")
+VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js")
+SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
+NOT_LIVE = {"chord_tolerance"}        # build quality, not a size a person would try
 
 
 def versions(decisions):
@@ -67,8 +69,10 @@ def model_data(spec, spec_dir, build, check):
         "sources": spec.get("sources") or {},
         "uncertainty": spec.get("uncertainty") or {},
         "check": check,
+        "contacts": spec.get("contacts") or [],
         "previous": None,
         "image": None,
+        "live": None,
     }
 
 
@@ -131,10 +135,33 @@ def bundle(spec_path, out=None):
         data["image"] = {"file": dest.name, "kind": spec.get("image_kind"), "view": spec.get("image_view"),
                          "box": spec.get("image_box")}
 
+    data["live"] = add_live(script, out, data["locked"])
     for f in VIEWER_FILES:
         shutil.copy(VIEWER / f, out / f)
     (out / "model.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return out, data
+
+
+def add_live(script, out, locked):
+    """Copy the Sculta engine and the script into the bundle, for live edits in the page.
+    Returns model.json's "live" entry, or None without the engine (cd studio && npm install)."""
+    edge, wasm = SCULTA_PKG / "lib" / "edge.mjs", SCULTA_PKG / "wasm" / "sculta.wasm"
+    if not (edge.is_file() and wasm.is_file()):
+        return None
+    vendor = out / "vendor" / "sculta"
+    vendor.mkdir(parents=True, exist_ok=True)
+    for f in (edge, wasm):
+        if not (vendor / f.name).exists() or (vendor / f.name).stat().st_size != f.stat().st_size:
+            shutil.copy(f, vendor / f.name)
+    shutil.copy(script, out / "model.sculta")
+    version = json.loads((SCULTA_PKG / "package.json").read_text()).get("version")
+    params = []
+    for name, value in script_settings(script.read_text()).items():
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and name not in NOT_LIVE:
+            params.append({"name": name, "value": value, "step": 1 if isinstance(value, int) else 0.1,
+                           "locked": name in locked})
+    return {"engine": "vendor/sculta/edge.mjs", "wasm": "vendor/sculta/sculta.wasm", "script": "model.sculta",
+            "version": version, "params": params}
 
 
 class ViewerHandler(http.server.SimpleHTTPRequestHandler):
