@@ -85,6 +85,10 @@ Known Sculta facts that matter here:
   SKILL.md step 2), not a fixed 32.
 - `inst()` instances are left out of `eval --json`'s `parts`; check_spec fails any it finds in
   the export, so build every part as a named part.
+- `revolve` always closes the profile to the axis: a ring profile comes out as a solid disc. For a
+  ring or a hole on the axis, revolve from r = 0 and `cut` a cylinder; check genus.
+- `lint` is in `eval --json` only with `--critique`, and plain-text eval prints no contacts: read
+  contacts from `check_spec.py`. Full notes: `skill/reference/sculta.md`.
 
 ## Repo layout
 
