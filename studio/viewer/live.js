@@ -19,8 +19,10 @@ export function override(src, params) {
   let out = src;
   for (const [name, value] of Object.entries(params)) {
     const re = new RegExp(`^(${esc(name)}\\s*=\\s*)(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)(.*)$`, "m");
-    if (!re.test(out)) throw new Error(`no setting ${name} in the script`);
-    out = out.replace(re, (_, a, _v, c) => `${a}${value}${c}`);
+    const all = [...out.matchAll(new RegExp(re.source, "gm"))];
+    if (!all.length) throw new Error(`no setting ${name} in the script`);
+    const m = all[all.length - 1];                 // the last assignment is the one that counts
+    out = out.slice(0, m.index) + `${m[1]}${value}${m[3]}` + out.slice(m.index + m[0].length);
   }
   return out;
 }
@@ -80,7 +82,9 @@ export function problems(M, built, lint) {
       continue;
     }
     const b = c.b.split(".")[0], k = kind[[a, b].sort().join("|")];
-    if (k !== "FlushContact" && k !== "NearGap" && !(c.overlap && k === "Intersecting")) out.push(`${partName(a)} no longer touches ${partName(b)}.`);
+    // the same rule as check_spec.py: flush contact, or an overlap the spec allows
+    if (k !== (c.overlap ? "Intersecting" : "FlushContact")) out.push(k === "Intersecting"
+      ? `${partName(a)} and ${partName(b)} run into each other.` : `${partName(a)} no longer touches ${partName(b)}.`);
   }
   return [...new Set(out)];
 }

@@ -138,7 +138,9 @@ def bundle(spec_path, out=None):
     data["live"] = add_live(script, out, data["locked"])
     for f in VIEWER_FILES:
         shutil.copy(VIEWER / f, out / f)
-    (out / "model.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    tmp = out / "model.json.tmp"                 # viewers reload when model.json changes: never half-written
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(out / "model.json")
     return out, data
 
 
@@ -151,7 +153,7 @@ def add_live(script, out, locked):
     vendor = out / "vendor" / "sculta"
     vendor.mkdir(parents=True, exist_ok=True)
     for f in (edge, wasm):
-        if not (vendor / f.name).exists() or (vendor / f.name).stat().st_size != f.stat().st_size:
+        if not (vendor / f.name).exists() or (vendor / f.name).read_bytes() != f.read_bytes():
             shutil.copy(f, vendor / f.name)
     shutil.copy(script, out / "model.sculta")
     version = json.loads((SCULTA_PKG / "package.json").read_text()).get("version")

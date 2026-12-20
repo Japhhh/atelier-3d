@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -105,6 +106,9 @@ def check_record(rec, spec, current_build=None, locked=None):
 
     errors += _check_compare(rec, spec)
     errors += _check_live(rec.get("live"))
+    shot = rec.get("screenshot")
+    if shot is not None and not (isinstance(shot, str) and re.fullmatch(r"r\d+-\d+\.(jpg|png)", shot)):
+        errors.append("screenshot must be null or a picture's file name in feedback/ (r3-01.jpg)")
 
     if kind in ("comment", "compare") and not (rec.get("text") or "").strip():
         errors.append(f"a {kind} needs text")

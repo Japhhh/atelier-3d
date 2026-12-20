@@ -28,13 +28,14 @@ import fcntl
 import http.server
 import json
 import os
+import re
 import signal
 import sys
 import threading
 import time
 import webbrowser
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -75,6 +76,13 @@ class Model:
         dec = self.dir / "decisions.json"
         locked = json.loads(dec.read_text()).get("locked", {}) if dec.exists() else {}
         return spec, (build_id(script) if script.exists() else None), locked
+
+    def build(self):
+        """The build id the bundle's model.json describes (what a fresh page would load)."""
+        try:
+            return json.loads((self.bundle_dir / "model.json").read_text()).get("build")
+        except (OSError, ValueError):
+            return None
 
     def stamp(self):
         try:
@@ -130,16 +138,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except ValueError:
                 since = 0
             return self._json(200, self.server.poll(since, q.get("stamp", [""])[0], q.get("wait", ["0"])[0] == "1"))
-        if url.path.startswith("/api/"):
-            return self._json(404, {"error": "unknown"})
-        if Path(url.path).name.startswith("."):
+        if url.path.startswith("/api/") or self._hidden(url.path):
             return self._json(404, {"error": "unknown"})
         return super().do_GET()
 
     def do_HEAD(self):
         if not self._allowed():
             return self._json(403, {"error": "Studio only answers this computer"})
+        if self._hidden(urlparse(self.path).path):
+            return self._json(404, {"error": "unknown"})
         return super().do_HEAD()
+
+    @staticmethod
+    def _hidden(path):
+        """Dot-files and dot-folders are never served, however the path is spelled."""
+        return any(seg.startswith(".") for seg in unquote(path).replace("\\", "/").split("/") if seg)
 
     def do_POST(self):
         if not self._allowed():
@@ -157,11 +170,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             return self._json(400, {"error": "not JSON"})
         route = urlparse(self.path).path
-        if route == "/api/feedback":
-            return self._json(*self.server.feedback(body))
-        if route == "/api/answer":
-            return self._json(*self.server.answer(body))
-        return self._json(404, {"error": "unknown"})
+        handlers = {"/api/feedback": self.server.feedback, "/api/answer": self.server.answer}
+        if route not in handlers:
+            return self._json(404, {"error": "unknown"})
+        try:
+            return self._json(*handlers[route](body))
+        except Exception as e:  # noqa: BLE001 - always answer, never drop the connection
+            self.log_error("%s failed: %r", route, e)
+            return self._json(500, {"error": "Studio had a problem with that. Try again."})
 
 
 class StudioServer(http.server.ThreadingHTTPServer):
@@ -189,10 +205,10 @@ class StudioServer(http.server.ThreadingHTTPServer):
             current = m.stamp()
             seen = (session.claude_state(m.name, m.root), session.cursor(m.name, m.root))
             first = first or seen
-            if events or (stamp and current != stamp) or seen != first or time.time() >= end:
+            if events or (stamp and current and current != stamp) or seen != first or time.time() >= end:
                 break
             time.sleep(0.25)
-        return {"events": events, "stamp": current, "claude": seen[0], "delivered": seen[1]}
+        return {"events": events, "stamp": current, "build": m.build(), "claude": seen[0], "delivered": seen[1]}
 
     def feedback(self, rec):
         """Check and save one record. The viewer may add picture: a data: URL (JPEG or PNG) of
@@ -201,6 +217,7 @@ class StudioServer(http.server.ThreadingHTTPServer):
         if not isinstance(rec, dict):
             return 400, {"error": "not a record"}
         rec = dict(rec)
+        rec.pop("screenshot", None)          # only ever set from a checked picture, below
         picture, err = self._picture(rec.pop("picture", None))
         if err:
             return 400, {"error": err}
@@ -209,6 +226,12 @@ class StudioServer(http.server.ThreadingHTTPServer):
         if errors:
             return 400, {"error": "This comment doesn't match the model as it is now.", "errors": errors}
         with self.lock:
+            # the same comment sent twice (two tabs flushing, a retry after a lost reply) is kept once
+            for e in session.read(m.name, 0, m.root):
+                if e.get("type") == "feedback" and rec.get("created") and \
+                        (e.get("record") or {}).get("created") == rec.get("created") and \
+                        (e.get("record") or {}).get("text") == rec.get("text"):
+                    return 200, {"id": e["id"], "seq": e["seq"], "warnings": e.get("warnings", []), "duplicate": True}
             rid, path = save_record(m.dir, rec)
             if picture:
                 ext, data = picture
@@ -242,6 +265,8 @@ class StudioServer(http.server.ThreadingHTTPServer):
         if not isinstance(body, dict):
             return 400, {"error": "not an answer"}
         to, choice = body.get("to"), body.get("choice")
+        if not isinstance(to, str) or not isinstance(choice, str):
+            return 400, {"error": "not an answer"}
         with self.lock:
             events = session.read(m.name, 0, m.root)
             reply = session.replies(events).get(to)
@@ -339,7 +364,7 @@ def describe(event, replies):
         lines.append(f"  text: {r['text'].strip()!r}")
     lines += [f"  WARN {w}" for w in event.get("warnings", [])]
     lines.append(f"  record: {event.get('file')}")
-    if r.get("screenshot") and event.get("file"):
+    if isinstance(r.get("screenshot"), str) and re.fullmatch(r"r\d+-\d+\.(jpg|png)", r["screenshot"]) and event.get("file"):
         lines.append(f"  picture of their view: {Path(event['file']).parent / r['screenshot']} (look at it)")
     return lines
 

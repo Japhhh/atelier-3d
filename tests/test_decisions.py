@@ -86,6 +86,23 @@ class DecisionsTest(unittest.TestCase):
         self.assertNotIn("leg_1.diameter", self.locked())
         self.assertEqual(run("lock", self.spec, "no_such.thing")[0], 2)
 
+    def test_unknown_key_refused_with_a_suggestion(self):
+        code, out = run("lock", self.spec, "leg_1.diamter", "28")
+        self.assertEqual(code, 2)
+        self.assertIn("did you mean leg_1.diameter", out)
+        self.assertNotIn("leg_1.diamter", self.locked())
+
+    def test_two_contacts_of_one_part_are_told_apart(self):
+        spec = {"parts": {"a": {}, "b": {}}, "contacts": [
+            {"a": "a.top", "b": "b.bottom", "inset_from_edge": 5, "inset_to": "center"},
+            {"a": "a.side", "b": "b.side", "inset_from_edge": 9, "inset_to": "center"}]}
+        v = decisions.values(spec, "")
+        self.assertEqual((v["a.top.inset_from_edge"], v["a.side.inset_from_edge"]), (5, 9))
+        self.assertNotIn("a.inset_from_edge", v)
+
+    def test_last_assignment_counts_and_exponents(self):
+        self.assertEqual(decisions.script_settings("x = 2\nx = 3\ny = 1e3\n"), {"x": 3, "y": 1000.0})
+
     def test_accept_round(self):
         code, out = run("accept", self.spec, "--edit", "seat.edge_fillet 0 -> 8")
         self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))

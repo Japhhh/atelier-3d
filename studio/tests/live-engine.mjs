@@ -19,4 +19,5 @@ function build(params) {
 const out = { same: build({}), thicker: build({ leg_diameter: 32 }), huge: build({ leg_diameter: 200 }),
   lifted: build({ seat_height: 320 }), bad: build({ leg_diameter: -5 }) };
 try { override(src, { nope: 1 }); out.missing = "no error"; } catch (e) { out.missing = e.message; }
+out.lastWins = override("x = 2 # a\nx = 3 # b\n", { x: 7 });
 console.log(JSON.stringify(out));

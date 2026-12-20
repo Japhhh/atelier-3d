@@ -109,6 +109,27 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/feedback", {**record(self.build), "picture": bad})[0], 400, bad)
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["r3-01.jpg", "r3-01.json"])
 
+    def test_review_fixes(self):
+        (self.model.bundle_dir / ".secret").write_text("no")
+        for path in ("/.secret", "/%2Esecret", "/%2esecret"):
+            self.assertEqual(self.req("GET", path)[0], 404, path)
+        self.assertEqual(self.req("HEAD", "/.secret")[0], 404)
+        # a screenshot path can't be smuggled in: only a checked picture sets it
+        status, body = self.req("POST", "/api/feedback", {**record(self.build), "screenshot": "/Users/x/.ssh/id_rsa"})
+        self.assertEqual(status, 200)
+        self.assertIsNone(json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text()).get("screenshot"))
+        # the same comment twice is kept once
+        status, again = self.req("POST", "/api/feedback", {**record(self.build), "screenshot": None})
+        self.assertEqual((status, again["id"], again.get("duplicate")), (200, "r3-01", True))
+        self.assertEqual(sorted(p.name for p in (self.spec.parent / "feedback").iterdir()), ["r3-01.json"])
+        # malformed answers get a refusal, not a dropped connection
+        q = studio.reply(self.model, "OK?", ask=True)
+        for bad in ({"to": [q["id"]], "choice": "Yes"}, {"to": q["id"], "choice": {"a": 1}}, ["x"]):
+            self.assertEqual(self.req("POST", "/api/answer", bad)[0], 400, bad)
+        # the poll says which build the bundle holds
+        (self.model.bundle_dir / "model.json").write_text('{"build": "abc123"}')
+        self.assertEqual(self.req("GET", "/api/session?since=0")[1]["build"], "abc123")
+
     def test_change_to_agreed_size_carries_warnings(self):
         rec = record(self.build, kind="change", part="leg_2", face="side", point_mm=[104, -60, 140], normal=[1, 0, 0],
                      edit={"param": "leg_2.diameter", "from": 28, "to": 32}, text="")

@@ -25,20 +25,22 @@ message (`stool: leg_1.diameter 28 -> 32 mm`).
 import argparse
 import json
 import re
+import difflib
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_spec import load_spec  # noqa: E402
 
-SETTING = re.compile(r'^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?|"[^"]*")\s*(?:#.*)?$')
+SETTING = re.compile(r'^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|"[^"]*")\s*(?:#.*)?$')
 PIVOT = re.compile(r'^pivot\(\s*"([a-z]+)"\s*\)')
 CONTACT_KEYS = ("inset_from_edge", "inset_to")
 
 
 def _num(text):
-    return float(text) if "." in text else int(text)
+    return float(text) if any(ch in text for ch in ".eE") else int(text)
 
 
 def script_settings(text):
@@ -66,11 +68,14 @@ def values(spec, script_text, expand=True):
         for k, v in {**src, **own}.items():
             if k not in ("same_as", "shape"):
                 out[f"{name}.{k}"] = v
-    for c in spec.get("contacts") or []:
-        part = str(c.get("a", "")).partition(".")[0]
-        for k in CONTACT_KEYS:
-            if k in c:
-                out.setdefault(f"{part}.{k}", c[k])
+    # a contact setting is <part>.<key>; when a part has it in two contacts, <part>.<face>.<key>
+    contacts = spec.get("contacts") or []
+    for k in CONTACT_KEYS:
+        having = [c for c in contacts if k in c]
+        for c in having:
+            part, _, face = str(c.get("a", "")).partition(".")
+            twice = sum(1 for d in having if str(d.get("a", "")).partition(".")[0] == part) > 1
+            out[f"{part}.{face}.{k}" if twice else f"{part}.{k}"] = c[k]
     for k, v in script_settings(script_text).items():
         out.setdefault(k, v)
     return out
@@ -145,12 +150,10 @@ def values_at(m, rev):
     spec_text = _git_show(rev, m.spec_path)
     if spec_text is None:
         return {}
-    tmp = m.dir / ".spec_at_rev.yaml"
-    try:
-        tmp.write_text(spec_text)
-        old_spec = load_spec(tmp)
-    finally:
-        tmp.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:      # outside the project, never committed
+        path = Path(tmp) / "spec.yaml"
+        path.write_text(spec_text)
+        old_spec = load_spec(path)
     return values(old_spec, _git_show(rev, m.script) or "", expand=False)
 
 
@@ -212,7 +215,12 @@ def main(argv=None):
                 value = _num(value)
             except ValueError:
                 pass
-            if args.key in now and not _same(now[args.key], value):
+            if args.key not in now:
+                close = difflib.get_close_matches(args.key, now, n=3)
+                print(f"ERROR {args.key} is in neither the spec nor the script"
+                      + (f"; did you mean {', '.join(close)}?" if close else ""))
+                return 2
+            if not _same(now[args.key], value):
                 print(f"ERROR {args.key} is {now[args.key]} in the spec or script, not {value}: "
                       "make the edit first, then lock it")
                 return 2

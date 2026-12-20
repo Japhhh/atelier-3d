@@ -65,6 +65,7 @@ class LiveBundleTest(unittest.TestCase):
         self.assertIn(("leg_1", "length", 275, 295), {(c["owner"], c["key"], c["from"], c["to"]) for c in r["lifted"]["changed"]})
         self.assertIn("error", r["bad"])
         self.assertEqual(r["missing"], "no setting nope in the script")
+        self.assertEqual(r["lastWins"], "x = 2 # a\nx = 7 # b\n")
         self.assertLess(thick["ms"], 500)
 
 
@@ -121,6 +122,10 @@ class LiveRecordTest(unittest.TestCase):
         return {"schema": "atelier.feedback/1", "model": "stool", "build": "abc", "round": 3, "kind": "change",
                 "part": "leg_1", "text": "", "edit": {"param": "leg_1.diameter", "from": 28, "to": 32},
                 "live": {"settings": {"leg_diameter": 32}, "changes": [{"param": "leg_1.diameter", "from": 28, "to": 32}]}, **kw}
+
+    def test_screenshot_must_be_a_picture_name(self):
+        self.assertEqual(check_record(self.rec(screenshot="r3-01.jpg"), self.spec)[0], [])
+        self.assertTrue(check_record(self.rec(screenshot="/Users/x/.ssh/id_rsa"), self.spec)[0])
 
     def test_good_and_described(self):
         self.assertEqual(check_record(self.rec(), self.spec)[0], [])

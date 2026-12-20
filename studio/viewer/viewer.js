@@ -61,7 +61,8 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; applyOffset(); }
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; applyOffset();
+  if (cmp?.mode === "over" && !cmp.moving) requestAnimationFrame(lineUp); }
 new ResizeObserver(resize).observe(stage); resize();
 
 // GLB is metres, Y up. The model and the records are millimetres, Z up: (x, y, z)_model = 1000 * (x, -z, y)_glb
@@ -603,14 +604,21 @@ async function postJSON(url, body) {
   if (!r.ok) throw new Error(String(r.status));
   return data;
 }
+// Send what waited in this browser. One tab at a time (they share the storage), and each comment
+// leaves the outbox as soon as it's delivered, so nothing is sent twice or dropped by another tab.
 async function flush() {
-  const list = outbox(); if (!list.length) return;
-  const left = [];
-  for (const rec of list) {
-    try { await postJSON("api/feedback", rec); }
-    catch (e) { if (!(e instanceof Refused)) left.push(rec); }  // a refused record would never go through
-  }
-  setOutbox(left);
+  const run = async () => {
+    for (const rec of outbox()) {
+      try { await postJSON("api/feedback", rec); }
+      catch (e) {
+        if (!(e instanceof Refused)) return;               // not connected after all: try again later
+        say("studio", `This comment couldn't go to Claude, because the model changed while Studio was away: “${esc(rec.text || summary(rec) || "")}”. Please send it again.`)
+          .title = (e.cause?.errors || []).join("\n");
+      }
+      setOutbox(outbox().filter((r) => r.created !== rec.created));
+    }
+  };
+  return navigator.locks ? navigator.locks.request(OUTBOX(), run) : run();
 }
 window.atelierOutbox = () => outbox();           // read by the browser test and for developers
 
@@ -684,6 +692,11 @@ function showTyping() {
 function apply(data) {
   const wasServer = server;
   server = true; claude = data.claude; delivered = data.delivered || 0;
+  const again = `atelier.reloadedFor.${M.name}`;
+  if (data.build && data.build !== M.build && sessionStorage.getItem(again) !== data.build) {
+    // the bundle was rebuilt before this page asked for the first time: load the new one
+    sessionStorage.setItem(again, data.build); sessionStorage.setItem(`atelier.showBefore.${M.name}`, "1"); location.reload(); return false;
+  }
   if (stamp === null) stamp = data.stamp;
   else if (data.stamp && data.stamp !== stamp) {           // rebuilt: load the new version, showing what changed
     sessionStorage.setItem(`atelier.showBefore.${M.name}`, "1"); location.reload(); return false;
