@@ -4,7 +4,7 @@
 Usage:
   decisions.py check  models/<name>/spec.yaml            every locked value still holds? (exit 1 if not)
   decisions.py list   models/<name>/spec.yaml            locked values, and what each is now
-  decisions.py lock   models/<name>/spec.yaml KEY [VALUE] [--change]
+  decisions.py lock   models/<name>/spec.yaml KEY [VALUE] [--change]   (or KEY KEY ...: each as it is)
   decisions.py unlock models/<name>/spec.yaml KEY
   decisions.py accept models/<name>/spec.yaml [--edit "leg_1.diameter 28 -> 32"] ... [--from-git REV]
   decisions.py diff   models/<name>/spec.yaml [--rev HEAD] [--message]
@@ -18,7 +18,9 @@ A KEY is what decisions.json uses:
   <name>                 a script setting: a top-level `name = <number or "text">` line in the
                          .sculta script (seat_height, chord_tolerance), or `pivot` for pivot("...")
 
-lock takes VALUE from the spec or script when it's left out. Changing an agreed value needs
+A spec size and the script setting named after it (seat.thickness, seat_thickness) must agree;
+check and the build check report any that don't. accept runs the build check and refuses a build
+that was already accepted. lock takes VALUE from the spec or script when it's left out. Changing an agreed value needs
 --change, which is only for after the person said yes to the change. accept closes the next round
 in history, with the edits given or worked out from git (--from-git HEAD). diff lists every spec
 size and script setting that changed since REV (default HEAD); --message prints it as a commit
@@ -114,12 +116,28 @@ class Model:
         return max(rounds, default=0) + 1
 
 
+def mismatches(m):
+    """A spec size and the script setting named after it (`seat.thickness` and `seat_thickness`)
+    must agree: the checker can't measure everything (hole positions, roundings), so this is what
+    keeps the spec, and a lock on it, true to the script."""
+    settings, out = script_settings(m.script.read_text()) if m.script.exists() else {}, []
+    for name, part in (m.spec.get("parts") or {}).items():
+        for key, val in (part or {}).items():
+            setting = f"{name}_{key}"
+            if setting in settings and isinstance(val, (int, float)) and not isinstance(val, bool) \
+                    and isinstance(settings[setting], (int, float)) and not _same(val, settings[setting]):
+                out.append(f"{name}.{key} is {val:g} in the spec but the script sets {setting} = {settings[setting]:g}")
+    return out
+
+
 def broken(spec_path):
-    """Locked values the spec or script no longer holds, as problem lines (for the build check)."""
+    """Locked values the spec or script no longer holds, and spec sizes the script contradicts,
+    as problem lines (for the build check)."""
     m = Model(spec_path)
+    out = mismatches(m)
     if not m.decisions_path.exists():
-        return []
-    now, out = m.now(), []
+        return out
+    now = m.now()
     for key, agreed in m.decisions["locked"].items():
         if key not in now:
             out.append(f"locked {key} = {agreed} is in neither the spec nor the script any more")
@@ -173,13 +191,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=("check", "list", "lock", "unlock", "accept", "diff"))
     ap.add_argument("spec", type=Path)
-    ap.add_argument("key", nargs="?")
-    ap.add_argument("value", nargs="?")
+    ap.add_argument("items", nargs="*", metavar="KEY [VALUE] | KEY KEY ...")
     ap.add_argument("--change", action="store_true", help="lock: replace an agreed value (after a yes)")
     ap.add_argument("--edit", action="append", default=[], help="accept: one edit of this round")
     ap.add_argument("--from-git", metavar="REV", help="accept: take the edits from the diff since REV")
     ap.add_argument("--rev", default="HEAD", help="diff: compare with this git revision")
     ap.add_argument("--message", action="store_true", help="diff: print as a commit message")
+    ap.add_argument("--no-check", action="store_true", help="accept: skip the build check (tests only)")
     args = ap.parse_args(argv)
     try:
         m = Model(args.spec)
@@ -187,6 +205,15 @@ def main(argv=None):
         print(f"ERROR spec: {e}")
         return 2
     now, locked = m.now(), m.decisions["locked"]
+    # lock KEY VALUE, or lock KEY KEY ... (each at its current value)
+    items = list(args.items)
+    if args.command == "lock" and len(items) > 1 and not (len(items) == 2 and items[1] not in now):
+        status = 0
+        for key in items:
+            status = max(status, main([args.command, str(args.spec), key] + (["--change"] if args.change else [])))
+        return status
+    args.key = items[0] if items else None
+    args.value = items[1] if len(items) > 1 else None
 
     if args.command == "check":
         problems = broken(args.spec)
@@ -229,7 +256,7 @@ def main(argv=None):
                 print(f"ERROR {args.key} is {now[args.key]} in the spec or script, not {value}: "
                       "make the edit first, then lock it")
                 return 2
-        if args.key in locked and not _same(locked[args.key], value):
+        if args.key in locked and not _same(locked[args.key], value):  # noqa: E501
             if not args.change:
                 print(f"ERROR {args.key} = {locked[args.key]} is agreed; changing it to {value} needs the person's "
                       "yes, then --change")
@@ -262,6 +289,18 @@ def main(argv=None):
                 print(f"BROKEN {p}")
             print("ERROR fix or re-agree the broken values before accepting the round")
             return 1
+        build = hashlib.sha1(m.script.read_bytes()).hexdigest()[:12] if m.script.exists() else None
+        done = [h for h in m.decisions["history"] if isinstance(h, dict) and build and h.get("build") == build]
+        if done:
+            print(f"ERROR this build was already accepted as round {done[-1]['round']}: nothing to accept")
+            return 1
+        if not args.no_check:                   # the round must pass the build check (step 3)
+            proc = subprocess.run([sys.executable, str(Path(__file__).with_name("check_spec.py")), str(args.spec)],
+                                  capture_output=True, text=True)
+            if proc.returncode:
+                print(proc.stdout.strip())
+                print("ERROR the build check fails: fix the model before accepting the round")
+                return 1
         rnd = m.next_round()
         entry = {"round": rnd, "edits": edits, "accepted": True}
         if m.script.exists():                  # which build was accepted, so Studio can show it again

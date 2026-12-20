@@ -98,7 +98,10 @@ export function initLive(ctx) {
     }
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(update, 60); };
-  inputs.forEach((i) => i.addEventListener("input", later));
+  inputs.forEach((i) => i.addEventListener("input", () => {
+    if (dragged && i.dataset.param !== dragged.param) dragged = null;   // the drag's face position no longer holds
+    later();
+  }));
   card.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
     const i = b.parentElement.querySelector("input");
     i.value = Math.round((Number(i.value) + Number(b.dataset.step) * Number(i.step)) * 1000) / 1000; later();

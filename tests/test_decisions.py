@@ -110,7 +110,33 @@ class DecisionsTest(unittest.TestCase):
     def test_last_assignment_counts_and_exponents(self):
         self.assertEqual(decisions.script_settings("x = 2\nx = 3\ny = 1e3\n"), {"x": 3, "y": 1000.0})
 
+    def test_spec_and_script_setting_must_agree(self):
+        self.spec.write_text(self.spec.read_text().replace("thickness: 25", "thickness: 30"))
+        self.dec.write_text('{"locked": {}, "history": []}')
+        code, out = run("check", self.spec)
+        self.assertEqual(code, 1)
+        self.assertIn("seat.thickness is 30 in the spec but the script sets seat_thickness = 25", out)
+
+    def test_lock_several_keys(self):
+        code, out = run("lock", self.spec, "seat.edge_fillet", "leg_count")
+        self.assertEqual(code, 0)
+        self.assertEqual((self.locked()["seat.edge_fillet"], self.locked()["leg_count"]), (0, 3))
+        self.assertIn("LOCKED leg_count = 3", out)
+
+    def test_accept_needs_a_passing_build_and_a_new_build(self):
+        self.assertIn("already accepted as round 2", run("accept", self.spec, "--edit", "same")[1])
+        self.script.write_text(self.script.read_text() + "# round 3\n")          # a new build
+        self.assertEqual(run("accept", self.spec, "--edit", "first")[0], 0)
+        code, out = run("accept", self.spec, "--edit", "again")
+        self.assertEqual(code, 1)
+        self.assertIn("already accepted as round 3", out)
+        self.script.write_text(self.script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
+        code, out = run("accept", self.spec, "--edit", "thicker legs")   # the spec still says 28 mm
+        self.assertEqual(code, 1)
+        self.assertIn("the build check fails", out)
+
     def test_accept_round(self):
+        self.script.write_text(self.script.read_text() + "# round 3\n")          # a new build
         code, out = run("accept", self.spec, "--edit", "seat.edge_fillet 0 -> 8")
         self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))
         self.assertEqual(json.loads(self.dec.read_text())["history"][-1],
@@ -132,7 +158,7 @@ class DecisionsTest(unittest.TestCase):
         code, out = run("diff", self.spec)
         self.assertEqual(out.splitlines(), ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8 mm"])
         self.assertEqual(run("diff", self.spec, "--message")[1].strip(), "stool: leg_count 3 -> 4, seat.edge_fillet 0 -> 8 mm")
-        self.assertEqual(run("accept", self.spec, "--from-git", "HEAD")[0], 0)
+        self.assertEqual(run("accept", self.spec, "--from-git", "HEAD", "--no-check")[0], 0)
         self.assertEqual(json.loads(self.dec.read_text())["history"][-1]["edits"], ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8"])
 
     def test_build_check_fails_on_broken_agreement(self):

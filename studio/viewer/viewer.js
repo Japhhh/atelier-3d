@@ -159,11 +159,14 @@ function buildVersions() {
   $("#versions").innerHTML = rows.join("");
   document.querySelectorAll("[data-round]").forEach((b) => b.addEventListener("click", () => viewRound(b.dataset.round)));
 }
+let viewSeq = 0, liveApi = null;
 async function viewRound(r) {
-  if (r === "now") { viewing = null; showDraft(null); buildVersions(); return; }
+  const mine = ++viewSeq;                       // a later click wins over a slow load
+  if (r === "now") { viewing = null; showDraft(null); buildVersions(); liveApi?.update(); return; }  // a try in progress comes back
   const v = M.versions.find((x) => String(x.round) === r);
   if (!v?.glb) return;
   const g = await loadGLB(v.glb);
+  if (mine !== viewSeq) return;
   showDraft(g.scene); viewing = v.round; buildVersions();
   $("#hint").textContent = `You're looking at round ${v.round}. Click Round ${M.round} to go back to now.`;
 }
@@ -891,7 +894,8 @@ async function main() {
   const live = initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
   initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null });
-  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool }) });
+  liveApi = live;
+  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }

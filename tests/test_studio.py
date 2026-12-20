@@ -140,6 +140,9 @@ class StudioTest(unittest.TestCase):
         self.assertIn("Go back to Round 3", rb["heldBack"])
         self.assertEqual(rb["outbox"], 0)
         self.assertAlmostEqual(rb["legBack"], 32, delta=0.2)
+        self.assertEqual(rb["gripsOnOld"], 0)
+        self.assertTrue(rb["tryBack"])
+        self.assertIsNone(rb["raceViewing"])
 
 
 if __name__ == "__main__":

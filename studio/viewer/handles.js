@@ -194,7 +194,7 @@ export function initHandles(ctx) {
   // ---------- each frame ----------
   function place() {
     const st = state();
-    const on = st.picked && !st.cut && !st.cmp && st.tool === "point";
+    const on = st.picked && !st.cut && !st.cmp && !st.viewing && st.tool === "point";
     if (!on) { if (shown.key !== null || wanted) { shown = { key: null, faces: [] }; wanted = null; draw([]); } layer.hidden = true; return; }
     layer.hidden = false;
     if (!drag) {

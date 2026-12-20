@@ -75,6 +75,20 @@ try {
     out.rebuilt.outbox = await p2.evaluate(() => window.atelierOutbox().length);
     await p2.locator("[data-round='now']").click();
     out.rebuilt.legBack = await leg();
+    // a try survives looking at an old round; a fast "now" beats a slow load; no handles on old rounds
+    await p2.locator("#live-toggle").click();
+    await p2.locator("[data-param=seat_thickness]").fill("40");
+    await p2.waitForFunction(() => window.atelierDraft(), null, { timeout: 10000 });
+    await p2.locator("[data-round='2']").click();
+    await p2.waitForFunction(() => window.atelierViewing() === 2, null, { timeout: 10000 });
+    await p2.locator("[data-part=seat]").click();
+    out.rebuilt.gripsOnOld = await p2.locator(".grip").count();
+    await p2.locator("[data-round='now']").click();
+    await p2.waitForTimeout(400);
+    out.rebuilt.tryBack = await p2.evaluate(() => window.atelierDraft() && window.atelierViewing() === null);
+    await p2.evaluate(() => { document.querySelector("[data-round='2']").click(); document.querySelector("[data-round='now']").click(); });
+    await p2.waitForTimeout(600);
+    out.rebuilt.raceViewing = await p2.evaluate(() => window.atelierViewing());
     await p2.close();
   }
 } catch (e) {

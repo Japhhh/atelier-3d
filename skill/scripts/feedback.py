@@ -108,6 +108,9 @@ def check_record(rec, spec, current_build=None, locked=None):
 
     errors += _check_compare(rec, spec)
     errors += _check_live(rec.get("live"))
+    drag = (rec.get("live") or {}).get("drag") if isinstance(rec.get("live"), dict) else None
+    if isinstance(drag, dict) and isinstance(drag.get("part"), str) and drag["part"] not in parts:
+        errors.append(f"live.drag.part {drag['part']!r} is not in the spec")
     cut = rec.get("cut")
     if cut is not None and not (isinstance(cut, dict) and cut.get("axis") in ("across", "front_to_back", "side_to_side")
                                 and _number(cut.get("at_mm"))):
