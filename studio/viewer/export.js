@@ -45,7 +45,7 @@ export function initExport(ctx) {
     $("#dl-status").textContent = "";
     const notes = [];
     if (isTrying?.()) notes.push("This is the real model, not the sizes you're trying.");
-    if (ctx.viewingRound?.() != null) notes.push(`This is round ${M.round} (now), not round ${ctx.viewingRound()} you're looking at.`);
+    if (ctx.viewingVersion?.() != null) notes.push(`This is version ${M.version} (now), not version ${ctx.viewingVersion()} you're looking at.`);
     if (M.check && !M.check.pass) notes.push("This version hasn't passed its checks yet.");
     $("#dl-note").textContent = notes.join(" ");
     $("#dl-note").hidden = !notes.length;
@@ -57,7 +57,7 @@ export function initExport(ctx) {
     status.textContent = "Making the file…";
     try {
       const bytes = await exportBytes(M, f.ext);
-      const name = `${M.name}-round-${M.round}.${f.ext}`;
+      const name = `${M.name}-version-${M.version}.${f.ext}`;
       const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([bytes], { type: f.mime })), download: name });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);

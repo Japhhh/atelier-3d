@@ -111,10 +111,12 @@ studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
                   (draw.js: draws only when the scene or view changes, drops shadows on slow computers; guide.js: the first-run guide;
+                  queue.js: comments wait in a queue until the person presses Send;
                   assistant.js: the assistant's name. Never write "Claude" in on-screen text: use
                   ai("Ask {ai}"), or data-ai in HTML)
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
-                  previous build, for Before) to exports/<model>/studio/; --serve opens it. Copies
+                  previous build, for Before) to exports/<model>/studio/; --serve opens it. Numbers the
+                  versions (versions.json: one more for each changed build that passes). Copies
                   three.js (pinned: THREE_VERSION, package.json) and Sculta's engine, each with its
                   licence, into vendor/, so the page needs no internet; without npm install the page
                   gets three.js from a CDN and has no Try sizes. New imports from three: add them
@@ -151,8 +153,9 @@ leads to another copy of the project. For the browser tests, run `npm install` i
    accepted build) and writes before/after diffs and commit messages.
 3. **Studio, read-only** (viewer built: `studio/viewer/`, design `studio/design/viewer-draft-2.3.html`).
    Click a part or group to see its sizes and what's agreed, measure, agree sizes, ask for changes,
-   pin comments. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`) with a
-   picture of the view. Earlier rounds can be looked at from Versions. Photo compare (M4, built):
+   pin comments. Comments, Agree and Try sizes go into a queue, sent together with one Send. Each request is an `atelier.feedback/1` record (`skill/scripts/feedback.py`) with a
+   picture of the view. Earlier versions can be looked at from the Versions tab. A version is a changed model that
+   passed its check; a round (`decisions.json`, comment ids) is one the person accepted. Photo compare (M4, built):
    the source photo beside the model from the photo's view, or faded over it (lined up from the
    spec's `image_box`); comments become `compare` records, with the spot clicked on the photo as
    `photo_point`. Download makes 3MF / STEP / GLB / STL in the page.
@@ -164,8 +167,8 @@ leads to another copy of the project. For the browser tests, run `npm install` i
    reference objects ("Size": coin, phone, hand, A4 paper, person); ghost overlay of the previous
    version ("Before"); drag handles on the selected part's faces (`handles.js`), which find the
    setting that moves that face by trying each one, and send it as `live.drag`.
-5. **Closed loop** (server built: `studio/server/`). "Send" delivers feedback straight to Claude
-   (`wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
+5. **Closed loop** (server built: `studio/server/`). The skill always opens Studio once a build passes, and
+   shows no PNG or HTML page. "Send" delivers the queued feedback to Claude as one set (`POST api/batch`, `wait`), Claude answers in the viewer with Yes / Not now buttons (`reply`), and the viewer
    reloads after the rebuild with the previous version shown (`rebuild`).
 
 Success measures per model: rounds to accept (target 2–3), floating/overlapping parts that reach

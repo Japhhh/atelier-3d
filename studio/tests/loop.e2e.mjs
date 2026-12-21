@@ -33,6 +33,19 @@ try {
   await page.locator("input[name=to]").fill("32");
   await page.locator("textarea[name=text]").fill("The legs look a bit thin");
   await page.locator("#fb .primary").click();
+  // Two more on the seat: one is reworded, one is thought better of. All of it is still there after a refresh.
+  await page.locator("[data-part=seat]").click();
+  for (const t of ["a bit rouner", "paint it blue"]) { await page.locator("textarea[name=text]").fill(t); await page.locator("#fb .primary").click(); }
+  const queued = () => page.evaluate(() => window.atelierQueue().map((r) => r.text));
+  out.queue = { three: [await queued(), await page.locator("#send-all").innerText()] };
+  await page.locator(".msg.queued").nth(1).locator(".q-edit").click();
+  await page.locator(".q-text").fill("a bit rounder");
+  await page.locator(".q-save").click();
+  await page.locator(".msg.queued").nth(2).locator(".q-remove").click();
+  await page.reload(); await ready(page);
+  await page.waitForFunction(() => document.querySelector("#conn-text").textContent === "Connected to Claude");
+  out.queue.after = [await queued(), await page.locator("#send-all").innerText()];
+  await page.locator("#send-all").click();
 
   // Claude's question arrives with answer buttons.
   await page.locator("#thread .msg.them .pill").first().waitFor();
@@ -42,12 +55,15 @@ try {
   out.outbox = await page.evaluate(() => window.atelierOutbox().length);
 
   // Yes: Claude rebuilds, and the page reloads by itself, showing what changed.
+  // Something half typed at that moment comes back with it.
+  await page.locator("[data-part=seat]").click();
+  await page.locator("#fb textarea[name=text]").fill("half a thou");
   const reloaded = page.waitForEvent("load");
   await page.locator("#thread .pill.main").click();
   await reloaded;
   await ready(page);
   await page.waitForFunction(() => document.querySelectorAll("#thread .notice").length > 0);
-  out.after = {
+  out.after = { version: await page.locator("#version-label").innerText(), draft: [await page.locator("#p-title").innerText(), await page.locator("#fb textarea[name=text]").inputValue()],
     build: await page.evaluate(() => window.atelierTest.build()),
     ghosts: await page.evaluate(() => window.atelierTest.ghosts()),
     beforeOn: await page.locator("#ghost-btn").evaluate((b) => b.classList.contains("on")),
@@ -74,6 +90,11 @@ try {
   await page.locator("#fb textarea[name=text]").fill("");
   await page.locator("#end-btn").click();
   out.end.quiet = await page.locator("#end-notes").isVisible();
+  out.end.plain = await page.locator(".end-actions button:visible").allInnerTexts();
+  await page.locator("#end-no").click();
+  await page.locator("#fb textarea[name=text]").fill("one last thing"); await page.locator("#fb .primary").click();
+  await page.locator("#end-btn").click();
+  out.end.queued = [await page.locator("#end-notes li").allInnerTexts(), await page.locator(".end-actions button:visible").allInnerTexts()];
   await page.locator("#end-yes").click();
   await page.locator("#ended").waitFor();
   out.end.page = await page.locator("#ended").innerText();

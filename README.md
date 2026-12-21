@@ -42,6 +42,7 @@ the result. You find the floating leg. You send a screenshot. The fix breaks som
 3. **It builds and checks.** Every part is measured against the list. A gap, a clash or a wrong
    size fails the check, and gets fixed before showing you.
 4. **Point and say.** Click a part in Studio and write what you'd like, in your own words.
+   Add as many comments as you like, then send them all at once.
 5. **Take the file.** Download it for a 3D printer, CAD or Blender.
 
 Step 4 is the one you'll use most. The picture above shows an example conversation, scripted for this page
@@ -85,7 +86,7 @@ with the old one in blue so you can see what moved:
   </tr>
 </table>
 
-You can also compare a model with the photo it was made from, look back at earlier rounds, and switch
+You can also compare a model with the photo it was made from, look back at earlier versions, and switch
 between light and dark.
 
 ## Made with Atelier
@@ -130,7 +131,7 @@ If Claude Code asks whether you trust this folder, say yes. In the Claude deskto
 ```
 
 There's nothing to install. The first time, Claude gets Studio ready for you, which takes about a
-minute. After that it agrees the sizes with you, builds the model, and offers to open Studio. Press
+minute. After that it agrees the sizes with you, builds the model, and opens it in Studio. Press
 **End session** in Studio when you're finished.
 
 The first time Studio opens, a short guide shows you around. The **?** button brings it back.

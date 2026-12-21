@@ -120,6 +120,7 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertAlmostEqual(r["legBefore"], 28, delta=0.2)
             self.assertAlmostEqual(r["legDraft"], 36, delta=0.2)
             self.assertIn("Nothing is saved", r["hint"])
+            self.assertEqual(r["queuedLabel"], "Send 1 comment to your assistant")
             self.assertIn("Diameter 28 → 36 mm", r["bubble"])
             self.assertEqual(r["afterReset"], {"draft": False, "leg": r["legBefore"], "value": "28"})
             self.assertGreater(r["cutRangeDraft"][1], 400)           # the 450 mm draft can be cut near its top
@@ -127,9 +128,9 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertGreater(r["refClear"], 0)                       # the hand stays clear of a wider draft seat
             self.assertIn("not the sizes you're trying", r["dlNote"])
             self.assertEqual(r["dlItems"], ["For a 3D printer", "For CAD", "For Blender and 3D apps", "STL, one piece"])
-            self.assertEqual((r["download"]["name"], r["download"]["zip"]), ("stool-round-3.3mf", True))
+            self.assertEqual((r["download"]["name"], r["download"]["zip"]), ("stool-version-1.3mf", True))
             self.assertGreater(r["download"]["size"], 10000)
-            self.assertIn("Saved stool-round-3.3mf", r["dlStatus"])
+            self.assertIn("Saved stool-version-1.3mf", r["dlStatus"])
             rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text(encoding="utf-8"))
             self.assertEqual((rec["kind"], rec["part"], rec["edit"], rec["text"]),
                              ("change", "leg_1", {"param": "leg_1.diameter", "from": 28, "to": 36}, "A bit sturdier"))

@@ -163,14 +163,15 @@ class InTheBrowser(unittest.TestCase):
         """Every place that names the assistant; `ai` as it reads inside a sentence."""
         start = ai[0].upper() + ai[1:]
         self.assertEqual(r["away"], [f"{start} is away", f"Comments are saved. {start} will reply when it's back.",
-                                     f"Comments are saved. {start} will reply when it's back."])
-        self.assertEqual(r["connected"], [f"Connected to {ai}", f"{start} is reading what you send.", f"Comments go straight to {ai}."])
+                                     f"{start} is away. What you send is saved, and answered when it's back."])
+        self.assertEqual(r["connected"], [f"Connected to {ai}", f"{start} reads what you send.", f"{start} gets your comments when you press Send."])
         self.assertEqual(r["guide"]["away"][0], f"{start} answers here")
         self.assertTrue(r["guide"]["away"][1].startswith(f"{start} isn't connected right now."), r["guide"])
         self.assertEqual(r["guide"]["connected"][0], f"{start} answers here")
         self.assertTrue(r["guide"]["connected"][1].startswith(f"{start} asks before changing anything."), r["guide"])
-        self.assertTrue(r["guide"]["send"][1].endswith(f"Then press Send to {ai}."), r["guide"])
-        self.assertEqual((r["send"], r["ask"]), (f"Send to {ai}", f"Ask {ai} for this"))
+        self.assertIn(f"Nothing goes to {ai} until you press Send.", r["guide"]["send"][1])
+        self.assertEqual((r["add"], r["ask"]), ("Add to queue", "Add to queue"))
+        self.assertEqual((r["nothing"], r["send"]), (f"Send to {ai}", f"Send 1 comment to {ai}"))
         self.assertEqual(r["agreed"], f"You agreed this size earlier. {start} will check with you before changing it.")
         self.assertEqual(r["tried"], f"This changes a size you agreed. {start} will check with you before making it.")
         self.assertEqual(r["hint"], f"You're trying sizes. Nothing is saved until {ai} makes the change.")
@@ -197,9 +198,9 @@ class InTheBrowser(unittest.TestCase):
         r = self.r["changing"]
         self.assertEqual(r["unnamed"], "Your assistant is away")
         for when, name in (("before", "Codex"), ("after", LONG)):
-            self.assertEqual({k: r[when][k] for k in ("connection", "tooltip", "below", "send", "ask")},
-                             {"connection": f"Connected to {name}", "tooltip": f"{name} is reading what you send.",
-                              "below": f"Comments go straight to {name}.", "send": f"Send to {name}", "ask": f"Ask {name} for this"})
+            self.assertEqual({k: r[when][k] for k in ("connection", "tooltip", "below", "send")},
+                             {"connection": f"Connected to {name}", "tooltip": f"{name} reads what you send.",
+                              "below": f"{name} gets your comments when you press Send.", "send": f"Send 1 comment to {name}"})
         self.assertTrue(r["samePage"])
         said = [["Claude", "Hello from long ago"], ["Your assistant", "Hello from nobody in particular"],
                 ["Codex", "Hello from the first"], [LONG, "Hello from the second"]]
@@ -221,7 +222,7 @@ class InTheBrowser(unittest.TestCase):
 
     def test_everything_fits(self):
         for case in ("named", "unnamed", "changing"):
-            for window in ("misfits", "misfitsSmall"):
+            for window in ("misfits", "misfitsSmall", *(["misfitsQueue"] if case != "changing" else [])):
                 with self.subTest(f"{case}, {window}"):
                     self.assertEqual(self.r[case][window], [])
 

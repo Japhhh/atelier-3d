@@ -9,15 +9,17 @@ Everything goes through exports/<model>/session/ (git-ignored), so the server, `
   waiting        the pid of the running `wait` (locked while it runs)
   last_wait      when the last `wait` ended, so Studio can say whether the assistant is around
   server.json    {"port", "pid"} of the running server
+  port           the port this model's Studio opens on, whenever it's free
 
 Events:
   {"who": "person", "type": "feedback", "id": "r3-01", "file": ..., "record": {...}, "warnings": [...]}
+         (sent with others: "batch": {"id": ..., "of": how many events it has})
   {"who": "person", "type": "answer", "to": "c7", "choice": "Yes"}
   {"who": "assistant", "by": "Codex", "type": "reply", "id": "c7", "text": ..., "options": ["Yes", "Not now"], "about": "r3-01"}
          (by: null when it has no name; older sessions say "who": "claude" and have no by)
   {"who": "person", "type": "end"}                       (pressed End session; the server then stops)
   {"who": "studio", "type": "started"}                   (a server started: an earlier end is history)
-  {"who": "studio", "type": "rebuilt", "build": ..., "round": ..., "check": {"pass": ..., "problems": [...]}}
+  {"who": "studio", "type": "rebuilt", "build": ..., "version": ..., "round": ..., "check": {"pass": ..., "problems": [...]}}
 Each also carries "seq" and "at" (UTC, ISO 8601).
 """
 import json
@@ -47,20 +49,60 @@ def _now():
 
 def append(model, event, root=ROOT):
     """Add one event; returns it with its seq. Safe across processes."""
+    return append_many(model, [event], root)[0]
+
+
+def append_many(model, events, root=ROOT):
+    """Add events with nothing in between; returns them with their seqs. Safe across processes."""
+    out = []
     path = folder(model, root) / "events.jsonl"
     with open(path, "a+", encoding="utf-8", newline="\n") as f:
         lock(f)
         try:
             f.seek(0)
-            seq = sum(1 for line in f if line.strip()) + 1
-            event = {"seq": seq, "at": _now(), **event}
-            if event.get("type") == "reply":
-                event.setdefault("id", f"c{seq}")
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
+            text = f.read()
+            seq = sum(1 for line in text.split("\n") if line.strip()) + 1
+            torn = text and not text.endswith("\n")       # a write that stopped halfway: start a new line after it
+            for n, event in enumerate(events, seq):
+                event = {"seq": n, "at": _now(), **event}
+                if event.get("type") == "reply":
+                    event.setdefault("id", f"c{n}")
+                out.append(event)
+            f.write(("\n" if torn else "") + "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in out))
             f.flush()
         finally:
             unlock(f)
-    return event
+    return out
+
+
+def home_port(model, first, root=ROOT):
+    """The port this model's Studio opens on, the same every time: a browser keeps unsent comments for
+    one address, port included. A new model gets the first from `first` that no other model has."""
+    def kept(p):
+        try:
+            return int(read_text(p).strip())
+        except (OSError, ValueError):
+            return None
+    mine = folder(model, root) / "port"
+    port = kept(mine)
+    if not port:
+        taken = {kept(p) for p in (Path(root) / "exports").glob("*/session/port")}
+        port = next(p for p in range(first, first + 1000) if p not in taken)
+        mine.write_text(str(port), encoding="utf-8")
+    return port
+
+
+def arriving(events, seconds):
+    """True while a batch among these is still being written: some of its events aren't here yet. After
+    `seconds` they aren't coming (something stopped halfway), and what's here has to do."""
+    here, of = {}, {}
+    since = datetime.fromtimestamp(time.time() - seconds, timezone.utc).isoformat(timespec="seconds")
+    for e in events:
+        b = e.get("batch")
+        if isinstance(b, dict) and str(e.get("at")) >= since:
+            here[b.get("id")] = here.get(b.get("id"), 0) + 1
+            of[b.get("id")] = b.get("of")
+    return any(isinstance(of[i], int) and here[i] < of[i] for i in here)
 
 
 def read(model, since=0, root=ROOT):

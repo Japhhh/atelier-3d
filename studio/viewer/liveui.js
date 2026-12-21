@@ -1,7 +1,7 @@
 // "Try sizes": the live-edit panel of Atelier Studio (roadmap stage 4). The person changes a size,
 // the Sculta engine in the page rebuilds the model in a few milliseconds and live.js checks it;
-// the try is a draft shown in place of the model until "Back to the real model". "Ask ... for
-// this" sends an ordinary change record (with what was tried under `live`), so the assistant still
+// the try is a draft shown in place of the model until "Back to the real model". "Add to
+// queue" makes an ordinary change record (with what was tried under `live`), so the assistant still
 // confirms, edits the real script and runs the real checks. Nothing here saves anything.
 import { ai } from "./assistant.js";
 import { loadEngine, pageTurn, rebuild, tooSlowToProbe } from "./live.js";
@@ -33,7 +33,7 @@ export function initLive(ctx) {
         <td class="live-tag" data-tag="${esc(p.name)}"></td></tr>`).join("")}</table></div>
       <div class="live-status" id="live-status"></div>
       <textarea class="textarea" id="live-note" rows="2" placeholder="Add a note (optional)"></textarea>
-      <div class="live-actions"><button type="button" class="primary" id="live-send" data-ai="Ask {ai} for this" disabled>${esc(ai("Ask {ai} for this"))}</button>
+      <div class="live-actions"><button type="button" class="primary" id="live-send" disabled>Add to queue</button>
         <button type="button" class="secondary" id="live-reset" disabled>Back to the real model</button></div>
     </div>`;
   $("#picked").after(card);

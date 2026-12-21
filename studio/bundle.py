@@ -8,8 +8,10 @@ Writes DIR (default exports/<name>/studio/):
   vendor/                            three.js and the Sculta engine with their licences, so Studio
                                      opens without the internet (from studio/node_modules)
   model.glb                          a fresh Sculta build (--scene, named parts, pivots)
-  model.json                         title, round, build id, parts, groups, agreed (locked) values,
-                                     sources, uncertainty, versions and the check_spec result
+  model.json                         title, version, round, build id, parts, groups, agreed (locked)
+                                     values, sources, uncertainty, versions and the check_spec result
+  versions.json                      every version so far: a new model that passed its check gets the
+                                     next number. builds/ keeps each one's model
   previous.glb                       the last bundle's model, kept when the script has changed,
                                      so the viewer's Before button can show what moved
   photo.<ext>                        the spec's image, for models made from one
@@ -27,6 +29,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,7 +41,7 @@ from feedback import build_id  # noqa: E402
 from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 
 VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "assistant.js", "end.js",
-                "draw.js", "guide.js")
+                "draw.js", "guide.js", "queue.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
 THREE_PKG = Path(__file__).resolve().parent / "node_modules" / "three"
 THREE_VERSION = "0.170.0"
@@ -51,19 +54,63 @@ THREE_FILES = ("LICENSE", "build/three.module.min.js", "examples/jsm/loaders/GLT
 NOT_LIVE = {"chord_tolerance"}        # build quality, not a size a person would try
 
 
-def versions(decisions):
+def read_decisions(spec_dir):
+    path = spec_dir / "decisions.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def rounds(decisions):
+    """The rounds closed with decisions.py accept, oldest first."""
+    out = [h for h in decisions.get("history", []) if isinstance(h, dict) and isinstance(h.get("round"), int)]
+    return sorted(out, key=lambda h: h["round"])
+
+
+def iso(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="seconds")
+
+
+def read_versions(out, decisions, failed=None):
+    """[{version, build, at}], oldest first, from versions.json. A model from before that file (or with
+    a broken one) gets it from the accepted rounds' builds that weren't kept, then the builds in
+    builds/, by age (accepted or not); failed is a build known not to have passed."""
+    try:
+        kept = json.loads((out / "versions.json").read_text(encoding="utf-8"))
+        if isinstance(kept, list) and all(isinstance(v, dict) and type(v.get("version")) is int for v in kept):
+            return [{"version": v["version"], "build": v.get("build"), "at": v.get("at")}
+                    for v in sorted(kept, key=lambda v: v["version"])]
+    except (OSError, ValueError):
+        pass
+    glbs = {p.stem: p.stat().st_mtime for p in (out / "builds").glob("*.glb")}
+    builds = [h.get("build") for h in rounds(decisions) if h.get("build") not in glbs]
+    builds += [b for b in sorted(glbs, key=glbs.get) if b != failed]
+    return [{"version": n, "build": b, "at": iso(glbs[b]) if b in glbs else None} for n, b in enumerate(builds, 1)]
+
+
+def number(listed, build, passed):
+    """This build's version number, adding it to the list when it's a new model that passed. A failed
+    build shows the next number but isn't listed, so the fix takes that number."""
+    if listed and listed[-1]["build"] == build:
+        return listed[-1]["version"]
+    n = listed[-1]["version"] + 1 if listed else 1
+    if passed:
+        listed.append({"version": n, "build": build, "at": iso(datetime.now().timestamp())})
+    return n
+
+
+def version_rows(listed, decisions, builds):
+    """The versions as the viewer shows them: whether each was accepted, and its model if it was kept."""
+    closed = {h["build"]: h for h in rounds(decisions) if h.get("build")}
     out = []
-    for h in decisions.get("history", []):
-        if isinstance(h, dict) and isinstance(h.get("round"), int):
-            out.append({"round": h["round"], "accepted": bool(h.get("accepted")), "edits": h.get("edits", []),
-                        "build": h.get("build"), "glb": None})
-    return sorted(out, key=lambda v: v["round"])
+    for v in listed:
+        h = closed.get(v["build"], {})
+        kept = v["build"] and (builds / f"{v['build']}.glb").is_file()
+        out.append({**v, "accepted": bool(h.get("accepted")), "edits": h.get("edits", []), "round": h.get("round"),
+                    "glb": f"builds/{v['build']}.glb" if kept else None})
+    return out
 
 
-def model_data(spec, spec_dir, build, check):
-    decisions_path = spec_dir / "decisions.json"
-    decisions = json.loads(decisions_path.read_text(encoding="utf-8")) if decisions_path.exists() else {}
-    vs = versions(decisions)
+def model_data(spec, decisions, build, check):
+    closed = rounds(decisions)
     titles = {g: (v or {}).get("title") for g, v in (spec.get("groups") or {}).items()}
     groups = {g: {"title": str(titles.get(g) or g.replace("_", " ").capitalize()), "parts": members}
               for g, members in cs.group_members(spec).items()}
@@ -73,8 +120,9 @@ def model_data(spec, spec_dir, build, check):
         "title": spec.get("title") or str(spec.get("name", "")).replace("_", " ").capitalize(),
         "units": spec.get("units", "mm"),
         "build": build,
-        "round": (vs[-1]["round"] + 1) if vs else 1,
-        "versions": vs,
+        "version": None,
+        "round": (closed[-1]["round"] + 1) if closed else 1,
+        "versions": [],
         "parts": spec.get("parts") or {},
         "groups": groups,
         "locked": decisions.get("locked", {}),
@@ -131,19 +179,28 @@ def bundle(spec_path, out=None):
     check["problems"] += broken(spec_path)       # agreed values must still hold
     check["pass"] = not check["problems"]
 
-    data = model_data(spec, spec_path.parent, build, check)
-    if old and old.get("build") != build and (out / "model.glb").exists():
+    decisions = read_decisions(spec_path.parent)
+    data = model_data(spec, decisions, build, check)
+    old_failed = bool(old) and not (old.get("check") or {}).get("pass")
+    # before this build joins builds/: that folder may have to say which versions there were
+    listed = read_versions(out, decisions, old.get("build") if old_failed else None)
+    was = (old.get("version") or next((v["version"] for v in reversed(listed) if v["build"] == old.get("build")), None)) if old else None
+    data["version"] = number(listed, build, check["pass"])
+    never = old_failed and all(v["build"] != old.get("build") for v in listed)     # (a version can fail later: its spec changed)
+    if never and old.get("build") != build and old.get("previous") and (out / "previous.glb").exists():
+        # a failed try was never a version: compare its fix with the version before it
+        data["previous"] = {"version": None, **old["previous"]} if old["previous"].get("build") != build else None
+    elif old and old.get("build") != build and (out / "model.glb").exists():
         replace(out / "model.glb", out / "previous.glb")
-        data["previous"] = {"glb": "previous.glb", "build": old.get("build"), "round": old.get("round")}
+        data["previous"] = {"glb": "previous.glb", "build": old.get("build"), "version": was, "round": old.get("round")}
     elif old and old.get("previous") and (out / "previous.glb").exists():
-        data["previous"] = old["previous"]          # same script as last time: keep its comparison
+        data["previous"] = {"version": None, **old["previous"]}      # same script as last time: keep its comparison
     replace(new_glb, out / "model.glb")
-    builds = out / "builds"                      # every build seen, so earlier rounds can be shown
+    builds = out / "builds"                      # every build seen, so earlier versions can be shown
     builds.mkdir(exist_ok=True)
     shutil.copy(out / "model.glb", builds / f"{build}.glb")
-    for v in data["versions"]:
-        if v.get("build") and (builds / f"{v['build']}.glb").is_file():
-            v["glb"] = f"builds/{v['build']}.glb"
+    put((json.dumps(listed, indent=2) + "\n").encode(), out / "versions.json")
+    data["versions"] = version_rows(listed, decisions, builds)
 
     image = spec.get("image")
     if image and (spec_path.parent / str(image)).is_file():
@@ -305,8 +362,8 @@ def main(argv=None):
         print(f"ERROR {e}")
         return 2
     check = data["check"]
-    print(f"{'PASS' if check['pass'] else 'FAIL'} {data['name']}: bundle in {out} (build {data['build']}, round {data['round']}"
-          f"{', previous round ' + str(data['previous']['round']) if data['previous'] else ''})")
+    print(f"{'PASS' if check['pass'] else 'FAIL'} {data['name']}: bundle in {out} (build {data['build']}, version {data['version']}"
+          f"{', previous version ' + str(data['previous']['version']) if (data['previous'] or {}).get('version') else ''})")
     for p in check["problems"]:
         print(f"  - {p}")
     if args.serve:
