@@ -89,6 +89,13 @@ export function problems(M, built, lint) {
   return [...new Set(out)];
 }
 
+// Trying every setting once (drag handles, "Agreed" marks) takes one rebuild per setting. On a model
+// with many settings and much detail that is most of a minute, so it's skipped when it would take
+// longer than this; between tries the page gets a turn, so it never looks frozen.
+export const PROBE_LIMIT_MS = 6000;
+export const tooSlowToProbe = (ms, settings) => ms * settings > PROBE_LIMIT_MS;
+export const pageTurn = () => new Promise((r) => setTimeout(r, 0));
+
 // One rebuild: { glb, built, lint, problems, changed, ms } or throws with a plain message.
 export async function rebuild(M, src, params) {
   const engine = await loadEngine(M.live);

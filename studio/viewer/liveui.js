@@ -4,7 +4,7 @@
 // this" sends an ordinary change record (with what was tried under `live`), so the assistant still
 // confirms, edits the real script and runs the real checks. Nothing here saves anything.
 import { ai } from "./assistant.js";
-import { loadEngine, rebuild } from "./live.js";
+import { loadEngine, pageTurn, rebuild, tooSlowToProbe } from "./live.js";
 
 const plural = (w) => (w.endsWith("s") ? w : w + "s");
 const PLAIN = [["edge_fillet", "edge rounding"], ["inset_from_edge", "distance from the edge"]];
@@ -49,10 +49,16 @@ export function initLive(ctx) {
     await loadEngine(M.live);
   }
   // Mark settings that would change an agreed size, by trying each once (a few ms each).
+  // On a model too heavy for that, only the settings agreed by name are marked; a try still says
+  // when it changes an agreed size.
   async function probe() {
+    const slow = tooSlowToProbe((await rebuild(M, src, {})).ms, M.live.params.length);
     for (const p of M.live.params) {
       let agreed = p.locked;
-      if (!agreed) { try { agreed = (await rebuild(M, src, { [p.name]: p.value + p.step })).changed.some((c) => c.agreed); } catch { /* not probeable */ } }
+      if (!agreed && !slow) {
+        await pageTurn();
+        try { agreed = (await rebuild(M, src, { [p.name]: p.value + p.step })).changed.some((c) => c.agreed); } catch { /* not probeable */ }
+      }
       if (agreed) card.querySelector(`[data-tag="${CSS.escape(p.name)}"]`).innerHTML = '<span class="tag agreed" title="Changing this changes a size you agreed. You\'ll be asked first.">Agreed</span>';
     }
   }
