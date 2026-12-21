@@ -111,6 +111,7 @@ class StudioTest(unittest.TestCase):
         self.assertIn("Legs", r["sidebar"])
         self.assertEqual(r["picked"], "Seat")
         self.assertEqual(r["drawnAtRest"], 0)             # an idle page draws nothing
+        self.assertEqual(r["touchedAtRest"], 0)           # nor makes the browser repaint its panels
         self.assertGreater(r["drawnTurning"], 0)
         self.assertTrue(r["turned"])
 

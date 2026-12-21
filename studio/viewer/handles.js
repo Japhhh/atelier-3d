@@ -192,11 +192,12 @@ export function initHandles(ctx) {
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && drag) { e.preventDefault(); end(true); } }, true);
 
   // ---------- each frame ----------
+  const put = (o, k, v) => { if (o[k] !== v) o[k] = v; };     // leave the page alone when nothing moved
   function place() {
     const st = state();
     const on = st.picked && !st.cut && !st.cmp && !st.viewing && st.tool === "point";
-    if (!on) { if (shown.key !== null || wanted) { shown = { key: null, faces: [] }; wanted = null; draw([]); } layer.hidden = true; return; }
-    layer.hidden = false;
+    if (!on) { if (shown.key !== null || wanted) { shown = { key: null, faces: [] }; wanted = null; draw([]); } put(layer, "hidden", true); return; }
+    put(layer, "hidden", false);
     if (!drag) {
       const values = live.values(), key = st.picked + "|" + JSON.stringify(values);
       if (key !== shown.key && key !== wanted) {
@@ -220,13 +221,14 @@ export function initHandles(ctx) {
     }
     shown.faces.forEach((f, i) => {
       const el = els[i], p = kept.find((k) => k.i === i); if (!el) return;
-      if (!p) { el.style.display = "none"; return; }
+      if (!p) { put(el.style, "display", "none"); return; }
       const s = p.s;
-      el.style.display = "";
+      put(el.style, "display", "");
       const ang = Math.atan2(s.u[1], s.u[0]) * 180 / Math.PI + 90;
-      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) rotate(${ang}deg)`;
-      el.classList.toggle("behind", p.behind);
-      el.style.cursor = Math.abs(s.u[1]) > Math.abs(s.u[0]) ? "ns-resize" : "ew-resize";
+      const at = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) rotate(${ang}deg)`;
+      if (el.at !== at) el.style.transform = el.at = at;
+      if (el.classList.contains("behind") !== !!p.behind) el.classList.toggle("behind", !!p.behind);
+      put(el.style, "cursor", Math.abs(s.u[1]) > Math.abs(s.u[0]) ? "ns-resize" : "ew-resize");
       if (drag?.el === el) {
         // just past the grip, outward along the drag, clear of it whichever way that points on screen
         const lw = label.offsetWidth, lh = label.offsetHeight;

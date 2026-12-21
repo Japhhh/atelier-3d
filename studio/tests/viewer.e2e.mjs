@@ -26,8 +26,10 @@ try {
   // Nothing moves, nothing is drawn; turning the view draws it, and then it rests again.
   const drawn = () => page.evaluate(() => window.atelierTest.drawn());
   await settle(page, 300);
-  const rest = await drawn(); await settle(page, 1000);
-  out.drawnAtRest = await drawn() - rest;
+  const rest = await drawn();
+  await page.evaluate(() => { window.touched = 0; new MutationObserver((l) => { window.touched += l.length; }).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); });
+  await settle(page, 1000);
+  out.drawnAtRest = await drawn() - rest; out.touchedAtRest = await page.evaluate(() => window.touched);
   const at = () => page.evaluate(() => window.atelierTest.project([100, 0, 300]));
   const before = await at();
   await page.mouse.move(720, 800); await page.mouse.down(); await page.mouse.move(800, 800, { steps: 4 }); await page.mouse.up();

@@ -69,7 +69,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-const view = initDraw({ renderer, scene, camera, sun, onSlow: () => renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())) });
+const view = initDraw({ renderer, scene, camera, sun, onSlow: () => { renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())); document.documentElement.classList.add("plain"); } });
 document.addEventListener("visibilitychange", view.rest);     // a hidden page's frames stop: not a slow computer
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); view.again(); camera.aspect = w / h; applyOffset(); view.draw(true);
   if (cmp?.mode === "over" && !cmp.moving) requestAnimationFrame(lineUp); }
@@ -104,14 +104,18 @@ function buildGrid(span, cover = 0) {
   $("#scale span").textContent = `Grid squares: ${big ? "1 m" : "10 cm"}`;
   ground.scale.set(size, size, 1);
 }
+// Every frame, but the page is touched only when something moved: each touch makes the browser
+// repaint the frosted panels, which kept a processor busy with nobody using Studio.
+let gizmoHTML = "";
 function drawGizmo() {
   const q = camera.quaternion.clone().invert();
   const items = AX.map(([label, col, dir]) => { const v = dir.clone().applyQuaternion(q);
     return { label, col: "#" + col.toString(16).padStart(6, "0"), x: v.x * 24, y: -v.y * 24, z: v.z }; }).sort((a, b) => a.z - b.z);
-  $("#gizmo").innerHTML = "<title>Z points up. Drag the model to turn it.</title>" + items.map((a) =>
+  const html = "<title>Z points up. Drag the model to turn it.</title>" + items.map((a) =>
     `<line x1="0" y1="0" x2="${a.x.toFixed(1)}" y2="${a.y.toFixed(1)}" stroke="${a.col}" stroke-width="2.2" stroke-linecap="round" opacity="${a.z > 0 ? 0.45 : 1}"/>`
     + `<circle cx="${a.x.toFixed(1)}" cy="${a.y.toFixed(1)}" r="7.5" fill="${a.col}" opacity="${a.z > 0 ? 0.55 : 1}"/>`
     + `<text x="${a.x.toFixed(1)}" y="${(a.y + 3.4).toFixed(1)}" text-anchor="middle" fill="#fff">${a.label}</text>`).join("");
+  if (html !== gizmoHTML) $("#gizmo").innerHTML = gizmoHTML = html;
 }
 
 // Frame the whole model from a direction, for a view `aspect` wide (half the stage when side by side).
@@ -129,7 +133,9 @@ const overlays = $("#overlays"), tracked = [];
 function addOverlay(el, point, tag) { overlays.appendChild(el); tracked.push({ el, point, tag }); }
 function placeOverlays() { const w = stage.clientWidth, h = stage.clientHeight;
   for (const t of tracked) { const p = t.point.clone().project(camera);
-    t.el.style.left = ((p.x + 1) / 2 * w) + "px"; t.el.style.top = ((1 - p.y) / 2 * h) + "px"; t.el.style.display = p.z < 1 ? "" : "none"; } }
+    const at = `${((p.x + 1) / 2 * w).toFixed(2)}px ${((1 - p.y) / 2 * h).toFixed(2)}px ${p.z < 1}`; if (at === t.at) continue;
+    t.at = at; const [left, top] = at.split(" ");
+    t.el.style.left = left; t.el.style.top = top; t.el.style.display = p.z < 1 ? "" : "none"; } }
 
 // ---------- sidebar ----------
 const hex = (m) => "#" + m.material.color.getHexString();
@@ -917,6 +923,7 @@ async function main() {
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
   pollLoop();
+  if (sun.castShadow) document.documentElement.classList.remove("plain");      // still a fast enough computer
   window.atelierReady = true;
   // Hooks for studio/tests/viewer.e2e.mjs: where a model point (mm, Z up) appears on screen, and what's loaded.
   window.atelierTest = {

@@ -279,3 +279,7 @@
   .ended-card h2 { margin: 10px 0 8px; font-size: 26px; letter-spacing: -.01em; }
   .ended-card p { margin: 0 0 12px; color: var(--text2); } .ended-card b { color: var(--text); }
   .ended-icon { color: var(--green); } .ended-card .ended-later { font-size: 13px; }
+
+  /* While Studio loads, and on slow computers: no frosted glass. Blurring costs a processor more
+     than drawing the page does. */
+  .plain * { backdrop-filter: none !important; }

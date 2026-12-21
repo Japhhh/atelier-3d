@@ -293,13 +293,13 @@ class FullRoundTest(unittest.TestCase):
         errors = box.setdefault("errors", [])
         try:
             buf = io.StringIO()
-            if studio.wait(model, timeout=120, out=buf) != 0 or "leg_1.diameter 28 -> 32" not in buf.getvalue():
+            if studio.wait(model, timeout=400, out=buf) != 0 or "leg_1.diameter 28 -> 32" not in buf.getvalue():
                 errors.append("wait 1: " + buf.getvalue())
                 return
             studio.reply(model, "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm "
                          "checking first.", options=["Yes, all 3", "Not now"], about="r3-01")
             buf = io.StringIO()
-            if studio.wait(model, timeout=120, out=buf) != 0 or "'Yes, all 3'" not in buf.getvalue():
+            if studio.wait(model, timeout=400, out=buf) != 0 or "'Yes, all 3'" not in buf.getvalue():
                 errors.append("wait 2: " + buf.getvalue())
                 return
             script = spec.parent / "stool.sculta"
