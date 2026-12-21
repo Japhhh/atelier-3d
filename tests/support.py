@@ -18,6 +18,9 @@ sys.path.insert(0, str(STUDIO))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 from check_spec import SCULTA  # noqa: E402
+from portable import utf8_output  # noqa: E402
+
+utf8_output()              # what the tests print holds "→" too
 
 
 def find_chrome():

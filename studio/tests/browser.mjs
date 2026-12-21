@@ -4,7 +4,7 @@
 import { chromium } from "playwright-core";
 
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const LIMIT = 120000;
+const LIMIT = Number(process.env.ATELIER_LIMIT || 120000);
 
 export const launch = () => chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
