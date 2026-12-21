@@ -199,12 +199,6 @@ class StudioServer(bundle.LocalServer):
         self.lock = threading.Lock()
         super().__init__(("127.0.0.1", port), Handler)
 
-    def handle_error(self, request, client_address):
-        # a page that reloads or closes drops its waiting poll: not an error worth printing
-        if isinstance(sys.exc_info()[1], ConnectionError):
-            return
-        super().handle_error(request, client_address)
-
     def poll(self, since, stamp, wait):
         """Events after `since`; with wait, hold the request until there are some, the
         bundle changes, or POLL_SECONDS pass."""

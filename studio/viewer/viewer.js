@@ -51,7 +51,10 @@ const groupOf = (n) => Object.keys(M.groups).find((g) => M.groups[g].parts.inclu
 
 // ---------- scene ----------
 const stage = $("#stage");
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true });
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, stencil: true }); }
+  catch (e) { $("#hint").textContent = "This browser can't show 3D. Update it, or turn on graphics acceleration in its settings."; throw e; }
+})();
 renderer.localClippingEnabled = true;            // the Cut tool clips the model's materials
 renderer.setPixelRatio(window.devicePixelRatio); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;

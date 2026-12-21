@@ -189,6 +189,14 @@ FILE_TYPES = {**http.server.SimpleHTTPRequestHandler.extensions_map,
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = not WINDOWS     # on Windows it would let two servers share one port
+    # Python queues 5 connections; a page opens with a burst of about 14, and one dropped script
+    # leaves Studio blank for good
+    request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        # a page that reloads or closes drops its connections: not an error worth printing
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def on_free_port(make, port):

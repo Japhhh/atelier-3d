@@ -20,4 +20,5 @@ const out = { same: build({}), thicker: build({ leg_diameter: 32 }), huge: build
   lifted: build({ seat_height: 320 }), bad: build({ leg_diameter: -5 }) };
 try { override(src, { nope: 1 }); out.missing = "no error"; } catch (e) { out.missing = e.message; }
 out.lastWins = override("x = 2 # a\nx = 3 # b\n", { x: 7 });
+out.fastest = Math.min(...Array.from({ length: 5 }, (_, i) => build({ leg_diameter: 30 + i }).ms));
 console.log(JSON.stringify(out));

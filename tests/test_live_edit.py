@@ -68,7 +68,7 @@ class LiveBundleTest(unittest.TestCase):
         self.assertIn("error", r["bad"])
         self.assertEqual(r["missing"], "no setting nope in the script")
         self.assertEqual(r["lastWins"], "x = 2 # a\nx = 7 # b\n")
-        self.assertLess(thick["ms"], 500)
+        self.assertLess(r["fastest"], 500)               # the best of five: a busy computer can pause any one
 
 
 @unittest.skipUnless(HAVE_ENGINE and HAVE_BROWSER, "needs node, studio/node_modules and Chrome")

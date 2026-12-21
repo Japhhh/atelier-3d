@@ -131,6 +131,27 @@ class PortableTest(unittest.TestCase):
         b.write_bytes(b"x = 1\r\ny = 2\r\n")
         self.assertEqual(build_id(a), build_id(b))
 
+    def test_a_burst_of_connections_is_never_dropped(self):
+        """Opening Studio asks for about 14 files at once; a dropped one leaves the page blank."""
+        import functools
+        import socket
+        import bundle
+        (self.tmp / "a.js").write_bytes(b"1")
+        httpd = bundle.LocalServer(("127.0.0.1", 0), functools.partial(bundle.ViewerHandler, directory=str(self.tmp)))
+        socks = []
+        try:                                  # all of them before the server gets to answer any
+            for _ in range(60):
+                socks.append(socket.create_connection(httpd.server_address, timeout=5))
+                socks[-1].sendall(b"GET /a.js HTTP/1.0\r\n\r\n")
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            for s in socks:
+                self.assertIn(b"200 OK", s.recv(4096))
+            httpd.shutdown()
+        finally:
+            for s in socks:
+                s.close()
+            httpd.server_close()
+
     def test_servers_send_scripts_as_javascript_and_never_share_a_port(self):
         import bundle
         import functools
