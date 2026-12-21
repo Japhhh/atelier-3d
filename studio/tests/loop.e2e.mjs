@@ -2,22 +2,20 @@
 // Run by tests/test_server.py, which starts the server and plays Claude (wait, reply, rebuild);
 // this script plays the person in headless Chrome and prints one JSON result line.
 // Usage: node loop.e2e.mjs <url of the Studio server>
-import { chromium } from "playwright-core";
+import { launch, open, ready } from "./browser.mjs";
 
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [url] = process.argv.slice(2);
 const out = { errors: [] };
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launch();
 const thread = (page) => page.locator("#thread").innerText();
 
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });   // two tabs share it
   const page = await context.newPage();
   page.on("pageerror", (e) => out.errors.push(String(e)));
-  await page.goto(url);
-  await page.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
+  await open(page, url);
   await page.evaluate(() => localStorage.clear());
-  await page.waitForFunction(() => document.querySelector("#conn-text").textContent === "Connected to Claude", null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector("#conn-text").textContent === "Connected to Claude");
   out.connection = await page.locator("#conn-text").innerText();
   out.build = await page.evaluate(() => window.atelierTest.build());
 
@@ -30,18 +28,18 @@ try {
   await page.locator("#fb .primary").click();
 
   // Claude's question arrives with answer buttons.
-  await page.locator("#thread .msg.them .pill").first().waitFor({ timeout: 30000 });
+  await page.locator("#thread .msg.them .pill").first().waitFor();
   out.youBubbles = await page.locator("#thread .msg.you").count();
   out.question = await page.locator("#thread .msg.them").last().innerText();
   out.pills = await page.locator("#thread .pill").allInnerTexts();
   out.outbox = await page.evaluate(() => window.atelierOutbox().length);
 
   // Yes: Claude rebuilds, and the page reloads by itself, showing what changed.
-  const reloaded = page.waitForEvent("load", { timeout: 120000 });
+  const reloaded = page.waitForEvent("load");
   await page.locator("#thread .pill.main").click();
   await reloaded;
-  await page.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
-  await page.waitForFunction(() => document.querySelectorAll("#thread .notice").length > 0, null, { timeout: 10000 });
+  await ready(page);
+  await page.waitForFunction(() => document.querySelectorAll("#thread .notice").length > 0);
   out.after = {
     build: await page.evaluate(() => window.atelierTest.build()),
     ghosts: await page.evaluate(() => window.atelierTest.ghosts()),
@@ -51,14 +49,13 @@ try {
     pills: await page.locator("#thread .pill").count(),
     chose: await page.locator("#thread .chose").allInnerTexts(),
   };
-  await page.waitForFunction(() => [...document.querySelectorAll("#thread .msg.them")].some((m) => m.textContent.startsWith("Done")), null, { timeout: 30000 });
+  await page.waitForFunction(() => [...document.querySelectorAll("#thread .msg.them")].some((m) => m.textContent.startsWith("Done")));
   out.done = await page.locator("#thread .msg.them").last().innerText();
 
   // End session: it says what wasn't sent, Keep working goes back, and ending leaves a page that's safe
   // to close, in every open tab, with nothing left running.
   const other = await context.newPage();
-  await other.goto(url);
-  await other.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
+  await open(other, url);
   out.end = { staleEnd: await page.locator("#ended").count() };
   await page.locator("[data-part=seat]").click();
   await page.locator("#fb textarea[name=text]").fill("half a thought");
@@ -71,9 +68,9 @@ try {
   await page.locator("#end-btn").click();
   out.end.quiet = await page.locator("#end-notes").isVisible();
   await page.locator("#end-yes").click();
-  await page.locator("#ended").waitFor({ timeout: 10000 });
+  await page.locator("#ended").waitFor();
   out.end.page = await page.locator("#ended").innerText();
-  await other.locator("#ended").waitFor({ timeout: 10000 });
+  await other.locator("#ended").waitFor();
   await page.waitForTimeout(2500);
   out.end.serverGone = await fetch(url).then(() => false, () => true);
   out.end.stillThere = await page.locator("#ended").isVisible();

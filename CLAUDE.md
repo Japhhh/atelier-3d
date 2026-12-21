@@ -103,6 +103,7 @@ skill/            the installable skill (folder name = skill name "atelier")
 studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
+                  (draw.js: draws only when the scene or view changes, drops shadows on slow computers)
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
                   previous build, for Before) to exports/<model>/studio/; --serve opens it
   tests/          viewer.e2e.mjs, loop.e2e.mjs and compare.e2e.mjs, headless-Chrome tests run

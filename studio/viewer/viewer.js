@@ -12,6 +12,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { initLive } from "./liveui.js";
 import { initExport } from "./export.js";
 import { initEnd } from "./end.js";
+import { initDraw } from "./draw.js";
 import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -65,7 +66,9 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; applyOffset();
+const view = initDraw({ renderer, scene, camera, sun, onSlow: () => { if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } });
+document.addEventListener("visibilitychange", view.rest);     // a hidden page's frames stop: not a slow computer
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); view.again(); camera.aspect = w / h; applyOffset();
   if (cmp?.mode === "over" && !cmp.moving) requestAnimationFrame(lineUp); }
 new ResizeObserver(resize).observe(stage); resize();
 
@@ -843,7 +846,7 @@ window.atelierViewing = () => viewing;      // read by the browser test
 
 // A picture of what the person sees, with the clicked point marked, sent with each comment.
 function picture() {
-  renderer.render(scene, camera);
+  view.draw(true);
   const src = renderer.domElement, k = Math.min(1, 1600 / src.width);
   const c = document.createElement("canvas"); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
   const g = c.getContext("2d"), css = getComputedStyle(stage), bg = g.createLinearGradient(0, 0, 0, c.height);
@@ -917,7 +920,7 @@ async function main() {
     project: (mm) => { const v = new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000).project(camera);
       const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     parts: () => Object.keys(meshes).sort(), ghosts: () => ghosts.length, build: () => M.build,
-    geometries: () => renderer.info.memory.geometries, cutRange: () => [Number($("#cut-at").min), Number($("#cut-at").max)],
+    drawn: () => view.count(), shadows: () => sun.castShadow, geometries: () => renderer.info.memory.geometries, cutRange: () => [Number($("#cut-at").min), Number($("#cut-at").max)],
     screenBox: () => screenBox(),
     legWidth: () => Math.round(new THREE.Box3().setFromObject(meshes.leg_1).getSize(new THREE.Vector3()).x * 10000) / 10, overRect: () => cmp?.rect && { ...cmp.rect },
     // studio/tests/live.e2e.mjs: the cut, the size reference, and what's under a screen point
@@ -938,4 +941,4 @@ async function main() {
 main().catch((e) => { $("#hint").textContent = "Couldn't open the model: " + e.message; });
 
 let handles = null;                 // drag handles on the selected part's faces (handles.js)
-(function loop() { controls.update(); renderer.render(scene, camera); placeOverlays(); drawGizmo(); handles?.place(); requestAnimationFrame(loop); })();
+(function loop() { controls.update(); view.draw(); placeOverlays(); drawGizmo(); handles?.place(); requestAnimationFrame(loop); })();

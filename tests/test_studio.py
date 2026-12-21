@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import build_id, check_record  # noqa: E402
-from support import HAVE_BROWSER, last_json, remove_tree, run_node  # noqa: E402
+from support import HAVE_BROWSER, HAVE_NODE, last_json, remove_tree, run_node  # noqa: E402
 
 E2E = ROOT / "studio" / "tests" / "viewer.e2e.mjs"
 
@@ -82,6 +82,15 @@ class StudioTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bundle.bundle(spec, self.tmp / "bad_out")
 
+    @unittest.skipUnless(HAVE_NODE, "needs node")
+    def test_draws_only_changes_and_drops_shadows_when_slow(self):
+        proc = run_node(ROOT / "studio" / "tests" / "draw.mjs", timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(last_json(proc), {
+            "first": True, "again": False, "camera": True, "refreshAfterCamera": 1, "material": True,
+            "refreshAfterMaterial": 2, "tiny": False, "cleared": True,
+            "fast": [True, 0], "slow": [False, 1], "nowAndThen": [True, 0]})
+
     @unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
     def test_viewer_in_browser(self):
         handler = functools.partial(bundle.ViewerHandler, directory=str(self.tmp))
@@ -89,7 +98,7 @@ class StudioTest(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             port = server.server_address[1]
-            proc = run_node(E2E, f"http://127.0.0.1:{port}/a/", f"http://127.0.0.1:{port}/b/", timeout=180)
+            proc = run_node(E2E, f"http://127.0.0.1:{port}/a/", f"http://127.0.0.1:{port}/b/", timeout=600)
         finally:
             server.shutdown()
             server.server_close()
@@ -101,6 +110,9 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(r["parts"], ["leg_1", "leg_2", "leg_3", "seat"])
         self.assertIn("Legs", r["sidebar"])
         self.assertEqual(r["picked"], "Seat")
+        self.assertEqual(r["drawnAtRest"], 0)             # an idle page draws nothing
+        self.assertGreater(r["drawnTurning"], 0)
+        self.assertTrue(r["turned"])
 
         m = r["measure"]                      # clicked on the seat's top face, 200 mm apart
         self.assertAlmostEqual(m["a_mm"][2], 300, delta=0.1)

@@ -74,7 +74,7 @@ class DragHandlesInBrowserTest(unittest.TestCase):
             if os.environ.get("ATELIER_SHOTS"):
                 args.append(os.environ["ATELIER_SHOTS"])
             try:
-                proc = run_node(*args, timeout=240)
+                proc = run_node(*args, timeout=600)
             finally:
                 box["h"].shutdown()
             self.assertEqual(proc.returncode, 0, proc.stderr)

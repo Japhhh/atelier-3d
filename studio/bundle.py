@@ -35,7 +35,8 @@ from decisions import broken, script_settings  # noqa: E402
 from feedback import build_id  # noqa: E402
 from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 
-VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js")
+VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js",
+                "draw.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
 NOT_LIVE = {"chord_tolerance"}        # build quality, not a size a person would try
 

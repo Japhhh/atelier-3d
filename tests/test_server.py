@@ -254,7 +254,7 @@ class FullRoundTest(unittest.TestCase):
             claude = threading.Thread(target=self.play_claude, args=(model, spec, box), daemon=True)
             claude.start()
             port = box["httpd"].server_address[1]
-            proc = run_node(LOOP, f"http://127.0.0.1:{port}/", timeout=300)
+            proc = run_node(LOOP, f"http://127.0.0.1:{port}/", timeout=600)
             box["httpd"].shutdown()
             claude.join(5)
             self.assertEqual(proc.returncode, 0, proc.stderr)

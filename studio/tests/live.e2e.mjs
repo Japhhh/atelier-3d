@@ -2,24 +2,22 @@
 // familiar object beside the model). Run by tests/test_live.py, which bundles the stool and
 // serves it; prints one JSON line.
 // Usage: node live.e2e.mjs <url of the bundle>
-import { chromium } from "playwright-core";
+import { launch, open, settle } from "./browser.mjs";
 
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [url] = process.argv.slice(2);
 const out = { errors: [] };
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launch();
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.on("pageerror", (e) => out.errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") out.errors.push(m.text()); });
-  await page.goto(url);
-  await page.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
+  await open(page, url);
   await page.evaluate(() => localStorage.clear());
   const T = (fn, arg) => page.evaluate(([f, a]) => window.atelierTest[f](a), [fn, arg]);
   const screen = (mm) => T("project", mm);
   const under = async (mm) => { const [x, y] = await screen(mm); return page.evaluate(([a, b]) => window.atelierTest.under(a, b), [x, y]); };
-  const click = async (mm) => { const [x, y] = await screen(mm); await page.mouse.click(x, y); await page.waitForTimeout(50); };
+  const click = async (mm) => { const [x, y] = await screen(mm); await page.mouse.click(x, y); await settle(page, 50); };
   const title = () => page.locator("#p-title").innerText();
   const SEAT = [-100, 0, 300];                  // on the seat's top face
 
@@ -53,7 +51,7 @@ try {
   out.face.where = await page.locator("#p-where").innerText();
   await page.locator("textarea[name=text]").fill("Is the leg solid all the way through?");
   await page.locator("#fb .primary").click();
-  await page.waitForTimeout(200);
+  await settle(page, 200);
   // measuring across the cut face: the leg is 28 mm across
   await page.locator("[data-tool=measure]").click();
   await click([lx - 10, ly, 150]); await click([lx + 10, ly, 150]);
@@ -76,7 +74,7 @@ try {
 
   // ---- Size ----
   await page.locator("#ref-btn").click();
-  await page.waitForTimeout(100);
+  await settle(page, 100);
   const ref = async () => {
     const r = await T("reference");
     const c = [(r.box.min[0] + r.box.max[0]) / 2, (r.box.min[1] + r.box.max[1]) / 2, Math.min(r.box.max[2] / 2, 400)];
@@ -96,7 +94,7 @@ try {
   out.ref.kinds = {};
   for (const [i, k] of ["coin", "phone", "hand", "paper", "person"].entries()) {
     await page.locator(`label[for=rf${i + 1}]`).click();
-    await page.waitForTimeout(50);
+    await settle(page, 50);
     out.ref.kinds[k] = await ref();
   }
   await page.locator("#ref-btn").click();

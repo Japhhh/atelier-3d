@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "studio"))
 import decisions  # noqa: E402
+from feedback import build_id  # noqa: E402
 from support import remove_tree  # noqa: E402
 from test_studio import copy_stool  # noqa: E402
 
@@ -141,7 +142,7 @@ class DecisionsTest(unittest.TestCase):
         self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))
         self.assertEqual(json.loads(self.dec.read_text(encoding="utf-8"))["history"][-1],
                          {"round": 3, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": True,
-                          "build": decisions.hashlib.sha1(self.script.read_bytes()).hexdigest()[:12]})
+                          "build": build_id(self.script)})
         self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("thickness: 25", "thickness: 30"), encoding="utf-8")
         code, out = run("accept", self.spec)
         self.assertEqual(code, 1)                                         # a broken agreement blocks it

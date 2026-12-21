@@ -85,7 +85,7 @@ class TrySizesInBrowserTest(unittest.TestCase):
                              daemon=True).start()
             self.assertTrue(ready.wait(10))
             try:
-                proc = run_node(LIVE_E2E, f"http://127.0.0.1:{box['h'].server_address[1]}/", timeout=180)
+                proc = run_node(LIVE_E2E, f"http://127.0.0.1:{box['h'].server_address[1]}/", timeout=600)
             finally:
                 box["h"].shutdown()
             self.assertEqual(proc.returncode, 0, proc.stderr)

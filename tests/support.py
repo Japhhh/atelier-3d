@@ -42,8 +42,11 @@ HAVE_BROWSER = HAVE_NODE and HAVE_PLAYWRIGHT and CHROME is not None
 def run_node(*args, timeout):
     """Run node in studio/, telling the browser scripts which Chrome to use."""
     env = {**os.environ, "CHROME": CHROME} if CHROME else None
-    return subprocess.run(["node", *map(str, args)], capture_output=True, text=True, encoding="utf-8",
+    proc = subprocess.run(["node", *map(str, args)], capture_output=True, text=True, encoding="utf-8",
                           timeout=timeout, cwd=STUDIO, env=env)
+    if os.environ.get("CI") and proc.stderr:
+        print(f"[{Path(str(args[0])).name}] {proc.stderr.strip()}", flush=True)      # how long pages took to open
+    return proc
 
 
 def last_json(proc):

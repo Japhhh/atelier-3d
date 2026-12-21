@@ -126,7 +126,7 @@ class CompareStudioTest(unittest.TestCase):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=180)
+            proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=600)
         finally:
             server.shutdown()
             server.server_close()

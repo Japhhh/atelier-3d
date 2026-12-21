@@ -1,29 +1,41 @@
 // Browser test for the Studio viewer. Run by tests/test_studio.py, which bundles the models and
 // serves them; this script drives Chrome (or $CHROME) headless and prints one JSON result line.
 // Usage: node viewer.e2e.mjs <url of the bundle> [<url of a rebuilt bundle>]
-import { chromium } from "playwright-core";
+import { launch, open, settle } from "./browser.mjs";
 
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [url, rebuiltUrl] = process.argv.slice(2);
 const out = { errors: [] };
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launch();
 
-async function open(u) {
+async function openPage(u) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   page.on("pageerror", (e) => out.errors.push(String(e)));
-  await page.goto(u);
-  await page.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
+  await open(page, u);
   await page.evaluate(() => localStorage.clear());
   return page;
 }
 
 try {
-  const page = await open(url);
+  const page = await openPage(url);
   out.title = await page.locator("#model-title").innerText();
   out.round = await page.locator("#round-label").innerText();
   out.check = await page.locator("#check-label").innerText();
   out.parts = await page.evaluate(() => window.atelierTest.parts());
   out.sidebar = (await page.locator("#parts").innerText()).split("\n").filter(Boolean);
+
+  // Nothing moves, nothing is drawn; turning the view draws it, and then it rests again.
+  const drawn = () => page.evaluate(() => window.atelierTest.drawn());
+  await settle(page, 300);
+  const rest = await drawn(); await settle(page, 1000);
+  out.drawnAtRest = await drawn() - rest;
+  const at = () => page.evaluate(() => window.atelierTest.project([100, 0, 300]));
+  const before = await at();
+  await page.mouse.move(720, 800); await page.mouse.down(); await page.mouse.move(800, 800, { steps: 4 }); await page.mouse.up();
+  await settle(page, 200);
+  out.drawnTurning = await drawn() - rest; out.turned = JSON.stringify(before) !== JSON.stringify(await at());
+  let last = -1;
+  while (last !== await drawn()) { last = await drawn(); await settle(page, 300); }      // the turn eases out, then rests
+  await page.locator("[data-tool=reset]").click(); await settle(page, 300);
 
   // Clicks land where they should: two points on the seat's top face, 200 mm apart.
   const click = async (mm) => { const [x, y] = await page.evaluate((p) => window.atelierTest.project(p), mm); await page.mouse.click(x, y); };
@@ -47,7 +59,7 @@ try {
   await click([0, 120, 300]);
   await page.locator("textarea[name=text]").fill("a bit rounder at the edge");
   await page.locator("#fb .primary").click();
-  await page.waitForTimeout(300);
+  await settle(page, 300);
   out.records = await page.evaluate(() => window.atelierOutbox());
   out.connection = await page.locator("#conn-text").innerText();
   out.lastReply = await page.locator("#thread .notice").last().innerText();
@@ -56,7 +68,7 @@ try {
   await page.close();
 
   if (rebuiltUrl) {
-    const p2 = await open(rebuiltUrl);
+    const p2 = await openPage(rebuiltUrl);
     out.rebuilt = { round: await p2.locator("#round-label").innerText(), ghosts: await p2.evaluate(() => window.atelierTest.ghosts()),
       beforeEnabled: await p2.locator("#ghost-btn").isEnabled(), key: await p2.locator("#key-text").innerText() };
     await p2.locator("#ghost-btn").click();
@@ -65,7 +77,7 @@ try {
     const leg = () => p2.evaluate(() => window.atelierTest.legWidth());
     out.rebuilt.legNow = await leg();
     await p2.locator("[data-round='2']").click();
-    await p2.waitForFunction(() => window.atelierViewing() === 2, null, { timeout: 10000 });
+    await p2.waitForFunction(() => window.atelierViewing() === 2);
     out.rebuilt.legRound2 = await leg();
     out.rebuilt.hintRound2 = await p2.locator("#hint").innerText();
     await p2.locator("[data-part=seat]").click();
@@ -78,16 +90,16 @@ try {
     // a try survives looking at an old round; a fast "now" beats a slow load; no handles on old rounds
     await p2.locator("#live-toggle").click();
     await p2.locator("[data-param=seat_thickness]").fill("40");
-    await p2.waitForFunction(() => window.atelierDraft(), null, { timeout: 10000 });
+    await p2.waitForFunction(() => window.atelierDraft());
     await p2.locator("[data-round='2']").click();
-    await p2.waitForFunction(() => window.atelierViewing() === 2, null, { timeout: 10000 });
+    await p2.waitForFunction(() => window.atelierViewing() === 2);
     await p2.locator("[data-part=seat]").click();
     out.rebuilt.gripsOnOld = await p2.locator(".grip").count();
     await p2.locator("[data-round='now']").click();
-    await p2.waitForTimeout(400);
+    await settle(p2, 400);
     out.rebuilt.tryBack = await p2.evaluate(() => window.atelierDraft() && window.atelierViewing() === null);
     await p2.evaluate(() => { document.querySelector("[data-round='2']").click(); document.querySelector("[data-round='now']").click(); });
-    await p2.waitForTimeout(600);
+    await settle(p2, 600);
     out.rebuilt.raceViewing = await p2.evaluate(() => window.atelierViewing());
     await p2.close();
   }
