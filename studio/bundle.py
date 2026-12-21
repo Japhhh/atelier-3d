@@ -5,6 +5,8 @@ Usage: python3 studio/bundle.py models/<name>/spec.yaml [--out DIR] [--serve [--
 
 Writes DIR (default exports/<name>/studio/):
   index.html, viewer.css, viewer.js   copied from studio/viewer/
+  vendor/                            three.js and the Sculta engine with their licences, so Studio
+                                     opens without the internet (from studio/node_modules)
   model.glb                          a fresh Sculta build (--scene, named parts, pivots)
   model.json                         title, round, build id, parts, groups, agreed (locked) values,
                                      sources, uncertainty, versions and the check_spec result
@@ -38,6 +40,14 @@ from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js",
                 "draw.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
+THREE_PKG = Path(__file__).resolve().parent / "node_modules" / "three"
+THREE_VERSION = "0.170.0"
+THREE_LOCAL = "./vendor/three/"       # as index.html's import map has it; same folders as the package
+THREE_CDN = f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/"
+# What viewer.js imports, and what those files import (BufferGeometryUtils, by GLTFLoader too).
+THREE_FILES = ("LICENSE", "build/three.module.min.js", "examples/jsm/loaders/GLTFLoader.js",
+               "examples/jsm/controls/OrbitControls.js", "examples/jsm/geometries/RoundedBoxGeometry.js",
+               "examples/jsm/utils/BufferGeometryUtils.js")
 NOT_LIVE = {"chord_tolerance"}        # build quality, not a size a person would try
 
 
@@ -144,12 +154,48 @@ def bundle(spec_path, out=None):
                          "box": spec.get("image_box")}
 
     data["live"] = add_live(script, out, data["locked"])
+    three_here = add_three(out)
     for f in VIEWER_FILES:
-        shutil.copy(VIEWER / f, out / f)
+        content = (VIEWER / f).read_bytes()
+        if f == "index.html" and not three_here:
+            content = content.replace(THREE_LOCAL.encode(), THREE_CDN.encode())
+        put(content, out / f)
     tmp = out / "model.json.tmp"                 # viewers reload when model.json changes: never half-written
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     replace(tmp, out / "model.json")
     return out, data
+
+
+def put(content, dest):
+    """Write bytes to dest, unless it holds them already: a page may be loading it right now."""
+    if dest.is_file() and dest.read_bytes() == content:
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".new")
+    tmp.write_bytes(content)
+    replace(tmp, dest)
+
+
+def package_version(folder):
+    """An npm package's version, or None if it isn't there."""
+    try:
+        return json.loads((folder / "package.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError):
+        return None
+
+
+def add_three(out):
+    """Copy three.js, which draws the model, into the bundle. Returns False if the right version isn't
+    installed (cd studio && npm install): the page then gets it from the internet."""
+    if package_version(THREE_PKG) != THREE_VERSION or not all((THREE_PKG / f).is_file() for f in THREE_FILES):
+        return False
+    vendor = out / "vendor" / "three"
+    for f in THREE_FILES:
+        put((THREE_PKG / f).read_bytes(), vendor / f)
+    put((f"three.js {THREE_VERSION} (npm package three), unmodified; only the files Studio uses.\n"
+         "Licence: MIT, see LICENSE in this folder.\n"
+         f"Source code: https://github.com/mrdoob/three.js/tree/r{THREE_VERSION.split('.')[1]}\n").encode(), vendor / "SOURCE.txt")
+    return True
 
 
 def add_live(script, out, locked):
@@ -160,16 +206,13 @@ def add_live(script, out, locked):
     if not (edge.is_file() and wasm.is_file() and licence.is_file()):
         return None
     vendor = out / "vendor" / "sculta"
-    vendor.mkdir(parents=True, exist_ok=True)
     for f in (edge, wasm, licence):
-        if not (vendor / f.name).exists() or (vendor / f.name).read_bytes() != f.read_bytes():
-            shutil.copy(f, vendor / f.name)
-    shutil.copy(script, out / "model.sculta")
-    version = json.loads((SCULTA_PKG / "package.json").read_text(encoding="utf-8")).get("version")
-    (vendor / "SOURCE.txt").write_text(
-        f"Sculta {version} (npm package sculta-3d), unmodified.\n"
-        "Licence: GNU General Public License v3.0 or later, see LICENSE in this folder.\n"
-        "Source code: https://github.com/wrong-nebula/sculta\n", encoding="utf-8")
+        put(f.read_bytes(), vendor / f.name)
+    put(script.read_bytes(), out / "model.sculta")
+    version = package_version(SCULTA_PKG)
+    put((f"Sculta {version} (npm package sculta-3d), unmodified.\n"
+         "Licence: GNU General Public License v3.0 or later, see LICENSE in this folder.\n"
+         "Source code: https://github.com/wrong-nebula/sculta\n").encode(), vendor / "SOURCE.txt")
     params = []
     for name, value in script_settings(script.read_text(encoding="utf-8")).items():
         if isinstance(value, (int, float)) and not isinstance(value, bool) and name not in NOT_LIVE:
@@ -189,7 +232,7 @@ FILE_TYPES = {**http.server.SimpleHTTPRequestHandler.extensions_map,
 
 class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = not WINDOWS     # on Windows it would let two servers share one port
-    # Python queues 5 connections; a page opens with a burst of about 14, and one dropped script
+    # Python queues 5 connections; a page opens with a burst of about 20, and one dropped script
     # leaves Studio blank for good
     request_queue_size = 128
 
