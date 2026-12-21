@@ -24,7 +24,7 @@ class FeatureModelsTest(unittest.TestCase):
         self.assertRegex(out, r"note: post_4: 1 blind hole\(s\) 10 deep from the top: found, diameter 2\.\d\d")
         code, out = run_model("mug")
         self.assertEqual(code, 0, out)
-        self.assertRegex(out, r"note: handle\.side on body\.side: overlap 2\.\d+ mm deep \(max_depth 2\.5\)")
+        self.assertRegex(out, r"note: handle\.side on body\.side: overlap 1\.75 mm deep \(max_depth 2\.5\)")
         self.assertRegex(out, r"note: handle\.side on body\.side: handle stays [\d.]+ mm clear of the inside of body")
         self.assertRegex(out, r"note: capacity of body filled to 10 below the rim: 34\d ml \(spec 350 ± 30\)")
 

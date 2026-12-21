@@ -7,10 +7,10 @@ body_height = 95
 body_wall = 3.5
 body_bottom_thickness = 6
 body_edge_fillet = 1.75       # full round on the rim: half the wall
-handle_tube_diameter = 10
-handle_reach = 32            # from where the handle meets the wall to the far side of the C's centreline
-handle_lower_join_height = 22    # height of the lower attachment's centre above the floor
-handle_upper_join_height = 80       # height of the upper attachment's centre above the floor
+handle_tube_diameter = 9
+handle_reach = 33            # from where the handle meets the wall to the far side of the C's centreline
+handle_lower_join_height = 12    # height of the lower attachment's centre above the floor
+handle_upper_join_height = 78       # height of the upper attachment's centre above the floor
 chord_tolerance = 0.2        # max gap between a true circle and its facets
 
 # Fewest segments within chord_tolerance, rounded up to a multiple of 4 so bounding boxes stay exact
