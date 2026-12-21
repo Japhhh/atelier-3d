@@ -25,7 +25,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +33,7 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import check_spec as cs  # noqa: E402
 from decisions import broken, script_settings  # noqa: E402
 from feedback import build_id  # noqa: E402
+from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 
 VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
@@ -51,7 +51,7 @@ def versions(decisions):
 
 def model_data(spec, spec_dir, build, check):
     decisions_path = spec_dir / "decisions.json"
-    decisions = json.loads(decisions_path.read_text()) if decisions_path.exists() else {}
+    decisions = json.loads(decisions_path.read_text(encoding="utf-8")) if decisions_path.exists() else {}
     vs = versions(decisions)
     titles = {g: (v or {}).get("title") for g, v in (spec.get("groups") or {}).items()}
     groups = {g: {"title": str(titles.get(g) or g.replace("_", " ").capitalize()), "parts": members}
@@ -79,10 +79,10 @@ def model_data(spec, spec_dir, build, check):
 
 def run_check(spec, script, glb_out):
     """Build with Sculta into glb_out and run check_spec's checks. Returns (check dict, error)."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with temp_folder() as tmp:
         glb = Path(tmp) / "model.glb"
         proc = subprocess.run([*cs.SCULTA, "eval", "--json", "--critique", "--scene", "--out", str(glb), str(script)],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
         try:
             result = json.loads(proc.stdout)
         except json.JSONDecodeError:
@@ -112,7 +112,7 @@ def bundle(spec_path, out=None):
     build = build_id(script)
 
     old_json = out / "model.json"
-    old = json.loads(old_json.read_text()) if old_json.exists() else None
+    old = json.loads(old_json.read_text(encoding="utf-8")) if old_json.exists() else None
     new_glb = out / "model.glb.new"
     check, error = run_check(spec, script, new_glb)
     if error:
@@ -122,11 +122,11 @@ def bundle(spec_path, out=None):
 
     data = model_data(spec, spec_path.parent, build, check)
     if old and old.get("build") != build and (out / "model.glb").exists():
-        (out / "model.glb").replace(out / "previous.glb")
+        replace(out / "model.glb", out / "previous.glb")
         data["previous"] = {"glb": "previous.glb", "build": old.get("build"), "round": old.get("round")}
     elif old and old.get("previous") and (out / "previous.glb").exists():
         data["previous"] = old["previous"]          # same script as last time: keep its comparison
-    new_glb.replace(out / "model.glb")
+    replace(new_glb, out / "model.glb")
     builds = out / "builds"                      # every build seen, so earlier rounds can be shown
     builds.mkdir(exist_ok=True)
     shutil.copy(out / "model.glb", builds / f"{build}.glb")
@@ -146,8 +146,8 @@ def bundle(spec_path, out=None):
     for f in VIEWER_FILES:
         shutil.copy(VIEWER / f, out / f)
     tmp = out / "model.json.tmp"                 # viewers reload when model.json changes: never half-written
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    tmp.replace(out / "model.json")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    replace(tmp, out / "model.json")
     return out, data
 
 
@@ -164,13 +164,13 @@ def add_live(script, out, locked):
         if not (vendor / f.name).exists() or (vendor / f.name).read_bytes() != f.read_bytes():
             shutil.copy(f, vendor / f.name)
     shutil.copy(script, out / "model.sculta")
-    version = json.loads((SCULTA_PKG / "package.json").read_text()).get("version")
+    version = json.loads((SCULTA_PKG / "package.json").read_text(encoding="utf-8")).get("version")
     (vendor / "SOURCE.txt").write_text(
         f"Sculta {version} (npm package sculta-3d), unmodified.\n"
         "Licence: GNU General Public License v3.0 or later, see LICENSE in this folder.\n"
-        "Source code: https://github.com/wrong-nebula/sculta\n")
+        "Source code: https://github.com/wrong-nebula/sculta\n", encoding="utf-8")
     params = []
-    for name, value in script_settings(script.read_text()).items():
+    for name, value in script_settings(script.read_text(encoding="utf-8")).items():
         if isinstance(value, (int, float)) and not isinstance(value, bool) and name not in NOT_LIVE:
             params.append({"name": name, "value": value, "step": 1 if isinstance(value, int) else 0.1,
                            "locked": name in locked})
@@ -178,8 +178,37 @@ def add_live(script, out, locked):
             "version": version, "params": params}
 
 
+# Set here because Windows takes file types from its registry, where .js is often text/plain, and
+# browsers refuse to run a module sent as that.
+FILE_TYPES = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+              ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
+              ".json": "application/json", ".wasm": "application/wasm", ".glb": "model/gltf-binary",
+              ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+
+
+class LocalServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = not WINDOWS     # on Windows it would let two servers share one port
+
+
+def discard_body(handler, limit=8 << 20):
+    """Read what a refused request sent, up to a limit: closing with it unread can reset the
+    connection, and the page would never see the answer."""
+    try:
+        left = min(int(handler.headers.get("Content-Length") or 0), limit)
+    except ValueError:
+        return
+    while left > 0:
+        got = handler.rfile.read(min(left, 1 << 16))
+        if not got:
+            return
+        left -= len(got)
+
+
 class ViewerHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = FILE_TYPES
+
     def do_POST(self):            # feedback goes through studio/server/studio.py, not this preview
+        discard_body(self)
         self.send_response(503)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -190,6 +219,7 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("spec", type=Path)
     ap.add_argument("--out", type=Path)
@@ -208,7 +238,7 @@ def main(argv=None):
         print(f"  - {p}")
     if args.serve:
         handler = functools.partial(ViewerHandler, directory=str(out))
-        with http.server.ThreadingHTTPServer(("127.0.0.1", args.port), handler) as httpd:
+        with LocalServer(("127.0.0.1", args.port), handler) as httpd:
             print(f"Serving http://127.0.0.1:{args.port}/  (Ctrl+C to stop)", flush=True)
             try:
                 httpd.serve_forever()

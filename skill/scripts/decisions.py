@@ -33,11 +33,11 @@ import difflib
 import hashlib
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_spec import load_spec  # noqa: E402
+from portable import script_bytes, temp_folder, utf8_output  # noqa: E402
 
 SETTING = re.compile(r'^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|"[^"]*")\s*(?:#.*)?$')
 PIVOT = re.compile(r'^pivot\(\s*"([a-z]+)"\s*\)')
@@ -101,15 +101,15 @@ class Model:
         self.dir = self.spec_path.parent
         self.script = self.dir / f"{self.spec.get('name')}.sculta"
         self.decisions_path = self.dir / "decisions.json"
-        self.decisions = json.loads(self.decisions_path.read_text()) if self.decisions_path.exists() else {}
+        self.decisions = json.loads(self.decisions_path.read_text(encoding="utf-8")) if self.decisions_path.exists() else {}
         self.decisions.setdefault("locked", {})
         self.decisions.setdefault("history", [])
 
     def now(self, expand=True):
-        return values(self.spec, self.script.read_text() if self.script.exists() else "", expand)
+        return values(self.spec, self.script.read_text(encoding="utf-8") if self.script.exists() else "", expand)
 
     def save(self):
-        self.decisions_path.write_text(json.dumps(self.decisions, indent=2, ensure_ascii=False) + "\n")
+        self.decisions_path.write_text(json.dumps(self.decisions, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     def next_round(self):
         rounds = [h["round"] for h in self.decisions["history"] if isinstance(h, dict) and isinstance(h.get("round"), int)]
@@ -120,7 +120,7 @@ def mismatches(m):
     """A spec size and the script setting named after it (`seat.thickness` and `seat_thickness`)
     must agree: the checker can't measure everything (hole positions, roundings), so this is what
     keeps the spec, and a lock on it, true to the script."""
-    settings, out = script_settings(m.script.read_text()) if m.script.exists() else {}, []
+    settings, out = script_settings(m.script.read_text(encoding="utf-8")) if m.script.exists() else {}, []
     for name, part in (m.spec.get("parts") or {}).items():
         for key, val in (part or {}).items():
             setting = f"{name}_{key}"
@@ -161,11 +161,11 @@ def diff(old_values, new_values):
 
 
 def _git_show(rev, path):
-    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path.parent, capture_output=True, text=True)
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path.parent, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if root.returncode:
         raise ValueError("not in a git repository")
     rel = path.resolve().relative_to(Path(root.stdout.strip()).resolve())
-    proc = subprocess.run(["git", "show", f"{rev}:{rel.as_posix()}"], cwd=path.parent, capture_output=True, text=True)
+    proc = subprocess.run(["git", "show", f"{rev}:{rel.as_posix()}"], cwd=path.parent, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return proc.stdout if proc.returncode == 0 else None
 
 
@@ -173,9 +173,9 @@ def values_at(m, rev):
     spec_text = _git_show(rev, m.spec_path)
     if spec_text is None:
         return {}
-    with tempfile.TemporaryDirectory() as tmp:      # outside the project, never committed
+    with temp_folder() as tmp:      # outside the project, never committed
         path = Path(tmp) / "spec.yaml"
-        path.write_text(spec_text)
+        path.write_text(spec_text, encoding="utf-8")
         old_spec = load_spec(path)
     return values(old_spec, _git_show(rev, m.script) or "", expand=False)
 
@@ -188,6 +188,7 @@ def _with_unit(line, m):
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=("check", "list", "lock", "unlock", "accept", "diff"))
     ap.add_argument("spec", type=Path)
@@ -289,14 +290,14 @@ def main(argv=None):
                 print(f"BROKEN {p}")
             print("ERROR fix or re-agree the broken values before accepting the round")
             return 1
-        build = hashlib.sha1(m.script.read_bytes()).hexdigest()[:12] if m.script.exists() else None
+        build = hashlib.sha1(script_bytes(m.script)).hexdigest()[:12] if m.script.exists() else None
         done = [h for h in m.decisions["history"] if isinstance(h, dict) and build and h.get("build") == build]
         if done:
             print(f"ERROR this build was already accepted as round {done[-1]['round']}: nothing to accept")
             return 1
         if not args.no_check:                   # the round must pass the build check (step 3)
             proc = subprocess.run([sys.executable, str(Path(__file__).with_name("check_spec.py")), str(args.spec)],
-                                  capture_output=True, text=True)
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
             if proc.returncode:
                 print(proc.stdout.strip())
                 print("ERROR the build check fails: fix the model before accepting the round")
@@ -304,7 +305,7 @@ def main(argv=None):
         rnd = m.next_round()
         entry = {"round": rnd, "edits": edits, "accepted": True}
         if m.script.exists():                  # which build was accepted, so Studio can show it again
-            entry["build"] = hashlib.sha1(m.script.read_bytes()).hexdigest()[:12]
+            entry["build"] = hashlib.sha1(script_bytes(m.script)).hexdigest()[:12]
         m.decisions["history"].append(entry)
         m.save()
         print(f"ACCEPTED round {rnd}: {'; '.join(edits) or 'no edits'}")

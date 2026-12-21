@@ -27,7 +27,6 @@ Everything said is kept in exports/<model>/session/events.jsonl (see session.py)
 import argparse
 import base64
 import binascii
-import fcntl
 import http.server
 import json
 import os
@@ -49,6 +48,7 @@ import bundle  # noqa: E402
 import session  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import build_id, check_record, save_record  # noqa: E402
+from portable import WINDOWS, lock as lock_file, unlock, utf8_output  # noqa: E402
 
 MAX_BODY = 8 << 20                  # a comment with its picture of the view
 MAX_PICTURE = 5 << 20
@@ -56,6 +56,7 @@ PICTURE_TYPES = {"image/jpeg": (".jpg", b"\xff\xd8\xff"), "image/png": (".png", 
 POLL_SECONDS = 25
 CLOSE_SECONDS = 1.5                 # after End session: time for other open tabs to hear it
 DEFAULT_OPTIONS = ["Yes", "Not now"]
+PYTHON = "python" if WINDOWS else "python3"
 
 
 # ---------- models ----------
@@ -78,13 +79,13 @@ class Model:
         spec = load_spec(self.spec)
         script = self.dir / f"{self.name}.sculta"
         dec = self.dir / "decisions.json"
-        locked = json.loads(dec.read_text()).get("locked", {}) if dec.exists() else {}
+        locked = json.loads(dec.read_text(encoding="utf-8")).get("locked", {}) if dec.exists() else {}
         return spec, (build_id(script) if script.exists() else None), locked
 
     def build(self):
         """The build id the bundle's model.json describes (what a fresh page would load)."""
         try:
-            return json.loads((self.bundle_dir / "model.json").read_text()).get("build")
+            return json.loads((self.bundle_dir / "model.json").read_text(encoding="utf-8")).get("build")
         except (OSError, ValueError):
             return None
 
@@ -103,6 +104,7 @@ def do_bundle(model):
 # ---------- HTTP ----------
 class Handler(http.server.SimpleHTTPRequestHandler):
     server_version = "AtelierStudio/1"
+    extensions_map = bundle.FILE_TYPES
 
     def __init__(self, request, client_address, server):
         super().__init__(request, client_address, server, directory=str(server.model.bundle_dir))
@@ -155,19 +157,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     @staticmethod
     def _hidden(path):
-        """Dot-files and dot-folders are never served, however the path is spelled."""
-        return any(seg.startswith(".") for seg in unquote(path).replace("\\", "/").split("/") if seg)
+        """Dot-files and dot-folders are never served, however the path is spelled, nor are Windows'
+        device names (opening CON would hang)."""
+        return any(seg.startswith(".") or re.fullmatch(r"(?i)(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³])\s*([.:].*)?", seg) for seg in unquote(path).replace("\\", "/").split("/") if seg)
 
     def do_POST(self):
         if not self._allowed():
+            bundle.discard_body(self, MAX_BODY)
             return self._json(403, {"error": "Studio only answers this computer"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            bundle.discard_body(self, MAX_BODY)
             return self._json(415, {"error": "send JSON"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
         if not 0 < length <= MAX_BODY:
+            bundle.discard_body(self, MAX_BODY)
             return self._json(413, {"error": "too large or empty"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -185,7 +191,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(500, {"error": "Studio had a problem with that. Try again."})
 
 
-class StudioServer(http.server.ThreadingHTTPServer):
+class StudioServer(bundle.LocalServer):
     daemon_threads = True
 
     def __init__(self, model, port=0):
@@ -195,7 +201,7 @@ class StudioServer(http.server.ThreadingHTTPServer):
 
     def handle_error(self, request, client_address):
         # a page that reloads or closes drops its waiting poll: not an error worth printing
-        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+        if isinstance(sys.exc_info()[1], ConnectionError):
             return
         super().handle_error(request, client_address)
 
@@ -242,9 +248,9 @@ class StudioServer(http.server.ThreadingHTTPServer):
                 ext, data = picture
                 (path.parent / f"{rid}{ext}").write_bytes(data)
                 rec["screenshot"] = f"{rid}{ext}"
-                path.write_text(json.dumps({**rec, "id": rid}, indent=2, ensure_ascii=False) + "\n")
+                path.write_text(json.dumps({**rec, "id": rid}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             event = session.append(m.name, {"who": "person", "type": "feedback", "id": rid,
-                                             "file": str(path.relative_to(m.root)), "record": {**rec, "id": rid},
+                                             "file": path.relative_to(m.root).as_posix(), "record": {**rec, "id": rid},
                                              "warnings": warnings}, m.root)
         return 200, {"id": rid, "seq": event["seq"], "warnings": warnings}
 
@@ -310,7 +316,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
         for p in check["problems"]:
             print(f"  - {p}")
     httpd = None
-    for p in ([port + i for i in range(20)] if port else [0]):
+    for p in ([port + i for i in range(20)] if port else []) + [0]:
         try:
             httpd = StudioServer(model, p)
             break
@@ -320,7 +326,8 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
         raise OSError(f"no free port from {port}")
     real = httpd.server_address[1]
     info = session.folder(model.name, model.root) / "server.json"
-    info.write_text(json.dumps({"port": real, "pid": os.getpid()}))
+    info.write_text(json.dumps({"port": real, "pid": os.getpid()}), encoding="utf-8")
+    session.clear_stale_wait(model.name, model.root)
     session.append(model.name, {"who": "studio", "type": "started"}, model.root)
     url = f"http://127.0.0.1:{real}/"
     print(f"Studio for {model.name}: {url}  (Ctrl+C to stop)", flush=True)
@@ -336,7 +343,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
     finally:
         httpd.server_close()
         try:
-            if json.loads(info.read_text()).get("pid") == os.getpid():
+            if json.loads(info.read_text(encoding="utf-8")).get("pid") == os.getpid():
                 info.unlink()
         except (OSError, ValueError):
             pass
@@ -397,16 +404,16 @@ def describe(event, replies):
     lines += [f"  WARN {w}" for w in event.get("warnings", [])]
     lines.append(f"  record: {event.get('file')}")
     if isinstance(r.get("screenshot"), str) and re.fullmatch(r"r\d+-\d+\.(jpg|png)", r["screenshot"]) and event.get("file"):
-        lines.append(f"  picture of their view: {Path(event['file']).parent / r['screenshot']} (look at it)")
+        lines.append(f"  picture of their view: {(Path(event['file']).parent / r['screenshot']).as_posix()} (look at it)")
     return lines
 
 
 def wait(model, timeout=None, as_json=False, out=sys.stdout):
     name, root = model.name, model.root
     lock_path = session.folder(name, root) / "waiting"
-    lock = open(lock_path, "a+")
+    lock = open(lock_path, "a+", encoding="utf-8")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(lock, block=False)
     except BlockingIOError:
         print(f"ERROR another wait is already running (pid {session.waiting_pid(name, root)})", file=out)
         lock.close()
@@ -447,7 +454,7 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
                 print("\nFinish what they said yes to, then tell them in the chat, not in Studio. Don't wait again.", file=out)
                 session.set_cursor(name, events[-1]["seq"], root)
                 return 0
-            print(f'\nAnswer in Studio: python3 studio/server/studio.py reply {name} "..." [--ask]; then wait again.', file=out)
+            print(f'\nAnswer in Studio: {PYTHON} studio/server/studio.py reply {name} "..." [--ask]; then wait again.', file=out)
         session.set_cursor(name, events[-1]["seq"], root)
         return 0
     except KeyboardInterrupt:
@@ -456,7 +463,7 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
         session.mark_wait_ended(name, root)
         lock.seek(0)
         lock.truncate()
-        fcntl.flock(lock, fcntl.LOCK_UN)
+        unlock(lock)
         lock.close()
         if old is not None:
             signal.signal(signal.SIGTERM, old)
@@ -500,6 +507,7 @@ def status(model):
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
     s = sub.add_parser("serve")

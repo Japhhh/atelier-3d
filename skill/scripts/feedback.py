@@ -34,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_spec import group_members, load_spec  # noqa: E402
+from portable import script_bytes, utf8_output  # noqa: E402
 
 SCHEMA = "atelier.feedback/1"
 KINDS = ("comment", "measure", "change", "keep", "compare")
@@ -42,7 +43,7 @@ FACES = ("top", "bottom", "side")
 
 def build_id(script):
     """The id of a build: the first 12 hex digits of the script's SHA-1."""
-    return hashlib.sha1(Path(script).read_bytes()).hexdigest()[:12]
+    return hashlib.sha1(script_bytes(script)).hexdigest()[:12]
 
 
 def _vec3(v):
@@ -245,7 +246,7 @@ def save_record(folder, rec):
     out_dir.mkdir(exist_ok=True)
     rec = {**rec, "id": next_id(out_dir, rec["round"])}
     out = out_dir / f"{rec['id']}.json"
-    out.write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    out.write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return rec["id"], out
 
 
@@ -254,16 +255,17 @@ def _context(spec_path):
     folder = Path(spec_path).parent
     script = folder / f"{spec.get('name')}.sculta"
     decisions = folder / "decisions.json"
-    locked = json.loads(decisions.read_text()).get("locked", {}) if decisions.exists() else {}
+    locked = json.loads(decisions.read_text(encoding="utf-8")).get("locked", {}) if decisions.exists() else {}
     return spec, folder, (build_id(script) if script.exists() else None), locked
 
 
 def _read(path):
-    text = sys.stdin.read() if str(path) == "-" else Path(path).read_text()
+    text = sys.stdin.read() if str(path) == "-" else Path(path).read_text(encoding="utf-8")
     return json.loads(text)
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("command", choices=("check", "save", "build"))
     ap.add_argument("spec", type=Path)
@@ -288,7 +290,7 @@ def main(argv=None):
     for path in args.records:
         try:
             rec = _read(path)
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             print(f"ERROR {path}: {e}")
             status = 2
             continue

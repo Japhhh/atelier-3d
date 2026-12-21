@@ -18,14 +18,16 @@ Events:
   {"who": "studio", "type": "rebuilt", "build": ..., "round": ..., "check": {"pass": ..., "problems": [...]}}
 Each also carries "seq" and "at" (UTC, ISO 8601).
 """
-import fcntl
 import json
-import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "skill" / "scripts"))
+from portable import alive, lock, read_text, replace, unlock  # noqa: E402
+
 BUSY_SECONDS = 15 * 60        # after a wait ends, Claude counts as "here" this long (it's working)
 
 
@@ -42,8 +44,8 @@ def _now():
 def append(model, event, root=ROOT):
     """Add one event; returns it with its seq. Safe across processes."""
     path = folder(model, root) / "events.jsonl"
-    with open(path, "a+", encoding="utf-8") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with open(path, "a+", encoding="utf-8", newline="\n") as f:
+        lock(f)
         try:
             f.seek(0)
             seq = sum(1 for line in f if line.strip()) + 1
@@ -53,7 +55,7 @@ def append(model, event, root=ROOT):
             f.write(json.dumps(event, ensure_ascii=False) + "\n")
             f.flush()
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            unlock(f)
     return event
 
 
@@ -62,7 +64,7 @@ def read(model, since=0, root=ROOT):
     if not path.exists():
         return []
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):    # not splitlines(): pasted text can hold U+2028
         if line.strip():
             try:
                 e = json.loads(line)
@@ -81,35 +83,39 @@ def size(model, root=ROOT):
 def cursor(model, root=ROOT):
     p = folder(model, root) / "claude.cursor"
     try:
-        return int(p.read_text().strip() or 0)
-    except (OSError, ValueError):
+        return int(read_text(p).strip() or 0)
+    except (FileNotFoundError, ValueError):
         return 0
 
 
 def set_cursor(model, seq, root=ROOT):
     p = folder(model, root) / "claude.cursor"
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(str(seq))
-    tmp.replace(p)
-
-
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
+    tmp.write_text(str(seq), encoding="utf-8")
+    replace(tmp, p)
 
 
 def waiting_pid(model, root=ROOT):
     p = folder(model, root) / "waiting"
     try:
-        pid = int(p.read_text().strip())
+        pid = int(p.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return None
-    return pid if _alive(pid) else None
+    return pid if alive(pid) else None
+
+
+def clear_stale_wait(model, root=ROOT):
+    """Forget the pid of a wait that was killed: its number may belong to another program by now."""
+    with open(folder(model, root) / "waiting", "a+", encoding="utf-8") as f:
+        try:
+            lock(f, block=False)
+        except BlockingIOError:
+            return                           # a wait really is running
+        try:
+            f.seek(0)
+            f.truncate()
+        finally:
+            unlock(f)
 
 
 def claude_state(model, root=ROOT):
@@ -117,14 +123,14 @@ def claude_state(model, root=ROOT):
     if waiting_pid(model, root):
         return "listening"
     try:
-        last = float((folder(model, root) / "last_wait").read_text())
+        last = float((folder(model, root) / "last_wait").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "away"
     return "busy" if time.time() - last < BUSY_SECONDS else "away"
 
 
 def mark_wait_ended(model, root=ROOT):
-    (folder(model, root) / "last_wait").write_text(str(time.time()))
+    (folder(model, root) / "last_wait").write_text(str(time.time()), encoding="utf-8")
 
 
 def replies(events):
@@ -143,7 +149,7 @@ def ended(events):
 
 def server_info(model, root=ROOT):
     try:
-        info = json.loads((folder(model, root) / "server.json").read_text())
+        info = json.loads((folder(model, root) / "server.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return info if isinstance(info, dict) and _alive(int(info.get("pid", 0))) else None
+    return info if isinstance(info, dict) and alive(int(info.get("pid", 0))) else None

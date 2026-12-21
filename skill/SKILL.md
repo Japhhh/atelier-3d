@@ -22,6 +22,9 @@ Each model lives in `models/<name>/`:
 
 Generated files go to `exports/<name>/` (git-ignored).
 
+On Windows, type `python` (or `py`, if that isn't found or opens the Microsoft Store) where these
+instructions say `python3`, and run the multi-line commands in Git Bash. `sips` is macOS only.
+
 Before writing your first script in a session, read the language reference:
 `npx -y -p sculta-3d@0.4.7 sculta spec` (plus `--topic scene` for multi-part work).
 
@@ -531,7 +534,8 @@ npx -y -p sculta-3d@0.4.7 sculta eval --scene \
   --python <skill dir>/scripts/make_blend.py -- exports/<name>/<name>.obj
 ```
 
-`<blender>` is `blender` on PATH, or `/Applications/Blender.app/Contents/MacOS/Blender` on macOS.
+`<blender>` is `blender` on PATH, or `/Applications/Blender.app/Contents/MacOS/Blender` on macOS,
+or `"C:/Program Files/Blender Foundation/Blender <version>/blender.exe"` (with the quotes) on Windows.
 Keep `--python-exit-code 1`, or a failed script still exits 0. It writes
 `exports/<name>/<name>.blend` and prints one line per part: location and size in mm, face
 counts, material, and where the origin came from. Before handing it over, check that there

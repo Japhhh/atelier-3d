@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_spec import load_spec, spec_values  # noqa: E402
+from portable import utf8_output  # noqa: E402
 
 PAGE = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>{title}</title>
@@ -73,6 +74,7 @@ def page(spec, spec_dir, render):
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("spec", type=Path)
     ap.add_argument("render", type=Path)
@@ -91,7 +93,7 @@ def main(argv=None):
             print(f"ERROR: {path} not found")
             return 2
     out = args.out or args.render.parent / "compare.html"
-    out.write_text(page(spec, args.spec.parent, args.render))
+    out.write_text(page(spec, args.spec.parent, args.render), encoding="utf-8")
     print(out)
     return 0
 

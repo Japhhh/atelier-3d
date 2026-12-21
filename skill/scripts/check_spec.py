@@ -67,10 +67,12 @@ import re
 import struct
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-SCULTA = ["npx", "-y", "-p", "sculta-3d@0.4.7", "sculta"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from portable import npx, temp_folder, utf8_output  # noqa: E402
+
+SCULTA = [*npx(), "-y", "-p", "sculta-3d@0.4.7", "sculta"]
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
 CHORD_DEFAULT = 0.2   # mm: chord_tolerance when the script sets none
 TOLERANCE = 1.0       # mm: size tolerance when the spec sets none
@@ -131,7 +133,7 @@ def _strip_comment(line):
 
 def load_spec(path):
     spec, block_key = {}, None
-    for n, raw in enumerate(Path(path).read_text().splitlines(), 1):
+    for n, raw in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
         line = _strip_comment(raw).rstrip()
         if not line.strip():
             continue
@@ -1330,7 +1332,7 @@ def run_queries(spec, built, script, unit_per_m=1000, flush_pairs=None):
     """Measure hollow parts, blind holes, openings, overlaps and capacity with one query-only
     eval of a temporary copy of the script. Returns (fails, notes, hollow)."""
     plan = hollow_queries(spec, built)
-    ct = chord_tolerance(Path(script).read_text()) if script is not None else CHORD_DEFAULT
+    ct = chord_tolerance(Path(script).read_text(encoding="utf-8")) if script is not None else CHORD_DEFAULT
     flines, fplan = feature_queries(spec, built, ct)
     clines, cplan = contact_area_queries(spec, built, flush_pairs)
     plines, pplan = hole_probe_queries(spec, built)
@@ -1343,7 +1345,7 @@ def run_queries(spec, built, script, unit_per_m=1000, flush_pairs=None):
         return [f"{n}: can't check wall, holes, openings, overlap depth or capacity without the script"
                 for n in needs], ["contact areas not measured (no script)"] if cplan else [], {}
     flines = flines + clines
-    text = Path(script).read_text()
+    text = Path(script).read_text(encoding="utf-8")
     lines = [f"_atelier_q{i} = section({name}, {z:.4f})"
              for i, (name, z) in enumerate((n, z) for n, q in plan.items()
                                             for z in q["floor"] + q["wall"] + [q["rim"]])]
@@ -1351,10 +1353,11 @@ def run_queries(spec, built, script, unit_per_m=1000, flush_pairs=None):
         for side, helper, src in q["strips"]:
             lines.append(f"{helper} = {src}")
             lines += [f"{helper}_q{k} = section({helper}, {z:.4f})" for k, z in enumerate(q["wall"])]
-    with tempfile.TemporaryDirectory() as tmp:
+    with temp_folder() as tmp:
         copy = Path(tmp) / Path(script).name
-        copy.write_text(text + "\n\n# check_spec.py: measuring queries\n" + "\n".join(lines + flines) + "\n")
-        proc = subprocess.run([*SCULTA, "eval", "--json", str(copy)], capture_output=True, text=True)
+        copy.write_text(text + "\n\n# check_spec.py: measuring queries\n" + "\n".join(lines + flines) + "\n",
+                        encoding="utf-8")
+        proc = subprocess.run([*SCULTA, "eval", "--json", str(copy)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         data = json.loads(proc.stdout)
         out, qparts = data.get("text", ""), data.get("parts") or {}
@@ -1606,6 +1609,7 @@ def set_units(unit):
 
 
 def main(argv=None):
+    utf8_output()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("spec", type=Path)
     ap.add_argument("--script", type=Path, help="default: <spec dir>/<name>.sculta")
@@ -1625,10 +1629,10 @@ def main(argv=None):
     if unit not in UNIT_PER_M:
         print(f"ERROR spec: units must be one of {', '.join(UNIT_PER_M)}, not {unit!r}")
         return 2
-    with tempfile.TemporaryDirectory() as tmp:
+    with temp_folder() as tmp:
         glb = Path(tmp) / "check.glb"
         proc = subprocess.run([*SCULTA, "eval", "--json", "--critique", "--scene", "--out", str(glb),
-                               str(script)], capture_output=True, text=True)
+                               str(script)], capture_output=True, text=True, encoding="utf-8", errors="replace")
         try:
             result = json.loads(proc.stdout)
         except json.JSONDecodeError:

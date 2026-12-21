@@ -99,6 +99,7 @@ skill/            the installable skill (folder name = skill name "atelier")
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
                   compare.py (render beside the source image), feedback.py (check and save
                   Studio feedback records), decisions.py (locked values, rounds, diffs)
+                  portable.py (what differs on Windows: npx, locks, UTF-8; use it, not fcntl/os.kill)
 studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb

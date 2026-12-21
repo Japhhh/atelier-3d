@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Text files keep LF line endings everywhere, Windows included: a model's build id is a hash of its
+# script's bytes, so CRLF would make every accepted build look like a different one
+* text=auto eol=lf
