@@ -161,6 +161,8 @@
   .conn { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; line-height: 16px; color: var(--text2); white-space: nowrap; }
   .conn::before { content: ""; width: 1px; height: 16px; margin: 0 5px 0 8px; background: var(--sep); }
   .conn i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text3); }
+  .live-actions { flex-wrap: wrap; } .live-actions .primary { white-space: nowrap; }     /* "Ask your assistant for this" */
+  #conn-text { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }      /* a long assistant's name; whole in its tooltip */
   .conn.on i { background: #34c759; box-shadow: 0 0 0 3px var(--green-fill); }
   .empty { color: var(--text3); font-size: 12px; text-align: center; margin: 24px 12px; }
   /* compare with the photo (M4) */

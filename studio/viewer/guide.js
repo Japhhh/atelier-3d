@@ -90,6 +90,6 @@ export function initGuide(ctx) {
     },
     picked: () => { if (step === 1) show(2); else if (step === 2) show(2); },
     sent: () => { if (step === 1 || step === 2) show(3); },
-    connection: () => { if (step === 3 && $("#guide-text").textContent !== steps[3]().text) show(3); },
+    connection: () => { if (step && $("#guide-text").textContent !== steps[step]().text) show(step); },
   };
 }

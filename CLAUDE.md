@@ -119,11 +119,11 @@ studio/           Atelier Studio, the 3D feedback viewer
                   licence, into vendor/, so the page needs no internet; without npm install the page
                   gets three.js from a CDN and has no Try sizes. New imports from three: add them
                   to THREE_FILES (tests/test_offline.py checks)
-  tests/          viewer.e2e.mjs, loop.e2e.mjs, compare.e2e.mjs and offline.e2e.mjs, headless-Chrome
-                  tests run by tests/test_studio.py, test_server.py, test_compare.py and
-                  test_offline.py
+  tests/          viewer.e2e.mjs, loop.e2e.mjs, compare.e2e.mjs, offline.e2e.mjs and assistant.e2e.mjs,
+                  headless-Chrome tests run by tests/test_studio.py, test_server.py, test_compare.py,
+                  test_offline.py and test_assistants.py
                   (cd studio && npm install once; skipped without node/Chrome)
-  server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); End session in
+  server/         studio.py: serve / wait / reply / rebuild / away / status (milestone M3); End session in
                   the viewer stops it and tells Claude through wait; the
                   conversation is kept in exports/<model>/session/ by session.py
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,

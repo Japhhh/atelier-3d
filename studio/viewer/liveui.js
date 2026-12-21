@@ -90,7 +90,7 @@ export function initLive(ctx) {
         ? `<b>This doesn't hold together:</b><ul>${r.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
         : `Rebuilt in ${Math.max(1, Math.round(r.ms))} ms. Checked: everything still touches, nothing floats.`)
         + (lines.length ? `<div class="live-changes">${lines.map((l) => esc(l.text)).join("<br>")}</div>` : "")
-        + (lines.some((l) => l.agreed) ? `<div class="note" style="display:block">${esc(ai("This changes a size you agreed. {Ai} will check with you before making it."))}</div>` : "");
+        + (lines.some((l) => l.agreed) ? `<div class="note" style="display:block" data-ai="This changes a size you agreed. {Ai} will check with you before making it.">${esc(ai("This changes a size you agreed. {Ai} will check with you before making it."))}</div>` : "");
       $("#live-send").disabled = false;
     } catch (e) {
       if (mine !== seq) return;

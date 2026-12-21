@@ -17,10 +17,10 @@
   <img src="docs/images/studio-feedback.jpg" width="100%" alt="Atelier Studio showing a wooden stool with its legs selected. The person wrote 'The legs look a bit thin' and Claude answers 'The legs are 28 mm, a size you agreed. I'd make all three 32 mm. Go ahead?' with Yes and Not now buttons.">
 </p>
 
-Atelier is a skill for [Claude Code](https://claude.com/claude-code), plus **Atelier Studio**, a 3D
-viewer that runs in your browser. It can also be used with
-[other AI assistants](#with-another-ai-assistant). You describe an object. Claude builds it, checks the
-measurements, and opens it in Studio so you can turn it around and ask for changes.
+Atelier is a skill for AI assistants, plus **Atelier Studio**, a 3D viewer that runs in your browser.
+It's made with [Claude Code](https://claude.com/claude-code) and is
+[open to others](#with-another-ai-assistant), such as Codex, Gemini CLI and Cursor. You describe an
+object. The assistant builds it, checks the measurements, and opens it in Studio so you can turn it around and ask for changes.
 
 ## Why it's different
 
@@ -33,19 +33,19 @@ the result. You find the floating leg. You send a screenshot. The fix breaks som
 | Parts float or run into each other | Each part is placed by what it touches, and the contacts are checked |
 | One solid lump | Named parts: `seat`, `leg_1`, `lid` |
 | "No, the *other* edge" | You click the part you mean |
-| A fix undoes something you liked | Sizes you've agreed are locked. Claude has to ask before changing one |
+| A fix undoes something you liked | Sizes you've agreed are locked. The assistant has to ask before changing one |
 
 ## How it works
 
 1. **Ask.** "A low stool, 300 mm high." You can also start from a photo, a sketch or a drawing.
-2. **Agree the sizes.** Claude lists the parts and their sizes, and says which ones are guesses.
-3. **Claude builds and checks.** Every part is measured against the list. A gap, a clash or a wrong
-   size fails the check, and Claude fixes it before showing you.
+2. **Agree the sizes.** The assistant lists the parts and their sizes, and says which ones are guesses.
+3. **It builds and checks.** Every part is measured against the list. A gap, a clash or a wrong
+   size fails the check, and gets fixed before showing you.
 4. **Point and say.** Click a part in Studio and write what you'd like, in your own words.
 5. **Take the file.** Download it for a 3D printer, CAD or Blender.
 
 Step 4 is the one you'll use most. The picture above shows an example conversation, scripted for this page
-and run through the real Studio:
+and run through the real Studio, here with Claude:
 
 > **You**, with the legs selected: The legs look a bit thin
 >
@@ -66,7 +66,7 @@ with the old one in blue so you can see what moved:
   <tr>
     <td width="50%" valign="top">
       <img src="docs/images/studio-try-sizes.jpg" alt="An electronics box in Studio with the Try sizes panel open, listing width, depth, height and wall thickness with plus and minus buttons.">
-      <br><strong>Try sizes.</strong> Change a number, or drag a handle on the part, and the model follows. Nothing is saved until you ask Claude for it.
+      <br><strong>Try sizes.</strong> Change a number, or drag a handle on the part, and the model follows. Nothing is saved until you ask for it.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/studio-cut.jpg" alt="The electronics box cut open from side to side, showing an orange screw post and the cable opening inside.">
@@ -109,7 +109,7 @@ You need:
 - [Claude Code](https://claude.com/claude-code), or [another AI assistant](#with-another-ai-assistant)
 - [Node.js](https://nodejs.org) 18 or newer, and [Python](https://www.python.org/downloads/) 3.9 or newer
 - [Git](https://git-scm.com)
-- an internet connection to set it up and to talk to Claude (Studio itself opens without one)
+- an internet connection to set it up and to talk to your assistant (Studio itself opens without one)
 - [Blender](https://www.blender.org), only if you want `.blend` files
 
 **1. Get Atelier and open it.** The same on Windows, Mac and Linux:
@@ -135,16 +135,16 @@ minute. After that it agrees the sizes with you, builds the model, and offers to
 
 The first time Studio opens, a short guide shows you around. The **?** button brings it back.
 
-**Just want to look around?** Open one of the sample models without Claude:
+**Just want to look around?** Open one of the sample models without an assistant:
 
 ```bash
 python3 studio/bundle.py models/stool/spec.yaml --serve
 ```
 
-Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won't reach Claude in
-this preview, and Try sizes appears once Claude has done the first-time setup.
+Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won't reach anyone in
+this preview, and Try sizes appears once your assistant has done the first-time setup.
 
-Always start Claude Code in the `atelier-3d` folder: that's where the skill, Studio and your models are.
+Always start your assistant in the `atelier-3d` folder: that's where the skill, Studio and your models are.
 
 ### With another AI assistant
 
@@ -188,12 +188,12 @@ python studio/bundle.py models/stool/spec.yaml --serve
 |---|---|---|
 | 3D printing | 3MF | Parts kept separate, real units |
 | CAD (Fusion, FreeCAD, AutoCAD, SolidWorks) | STEP | A solid for each part |
-| Blender | `.blend`, made by Claude if Blender is installed | Named objects, materials, sizes in mm |
+| Blender | `.blend`, made by your assistant if Blender is installed | Named objects, materials, sizes in mm |
 | Other 3D apps | GLB | Named parts and colours |
 | Older printing tools | STL | Everything merged into one piece |
 
 Studio's download button makes 3MF, STEP, GLB and STL. The model's script stays the master
-copy, so ask Claude for changes and download again, rather than editing the file.
+copy, so ask for changes and download again, rather than editing the file.
 
 ## Where it stands
 
@@ -201,10 +201,12 @@ Atelier is an early personal project. It works, but expect rough edges.
 
 - **Windows and Linux are tested automatically,** on GitHub's computers: installing, building the
   sample models, Studio and Blender files. Day-to-day use has been on a Mac.
+- **Only Claude Code has been used from start to finish.** Other assistants should work, but haven't been
+  tried yet.
 - **Studio is for laptops and desktops,** not phones.
 - **Photos taken at an angle are the weakest starting point.** In a blind re-test on 11 images of
   all kinds, sizes read off the picture were typically 1.5% out, but 4 of 25 were more than 10% out
-  and the worst was 27%. Give Claude one real measurement, or a photo taken straight on.
+  and the worst was 27%. Give one real measurement, or a photo taken straight on.
 - **The checks cover sizes, contacts, overlaps, walls and holes.** They don't cover everything:
   rounded edges and the width of screw holes that go right through aren't measured, and unusual
   shapes are checked by their outer size only.
@@ -213,9 +215,9 @@ Atelier is an early personal project. It works, but expect rough edges.
 ## Under the hood
 
 Geometry is built by [Sculta](https://github.com/wrong-nebula/sculta), an open-source 3D engine for
-AI agents, pinned to version 0.4.7. Claude writes a short script with named settings, and Sculta
+AI agents, pinned to version 0.4.7. The assistant writes a short script with named settings, and Sculta
 turns it into solid parts. The same engine runs inside Studio, which is how Try sizes updates
-without going back to Claude.
+without going back to the assistant.
 
 Each model is a folder in [`models/`](models):
 
@@ -232,9 +234,10 @@ Check a model yourself:
 python3 skill/scripts/check_spec.py models/stool/spec.yaml
 ```
 
-| Folder | What's in it |
+| Where | What's in it |
 |---|---|
-| [`skill/`](skill) | The skill: [the workflow Claude follows](skill/SKILL.md), a Sculta guide, and the checking scripts |
+| [`skill/`](skill) | The skill: [the workflow the assistant follows](skill/SKILL.md), a Sculta guide, and the checking scripts |
+| [`AGENTS.md`](AGENTS.md) | Where assistants other than Claude Code start |
 | [`studio/`](studio) | Atelier Studio: the viewer, its local server and browser tests |
 | [`tests/`](tests) | Tests, including the [photo accuracy results](tests/image_cases/RERUN.md) |
 

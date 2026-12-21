@@ -234,8 +234,8 @@ function updateForm() {
   const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
   $("#size-row").style.display = kind === "comment" ? "none" : "";
   $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
-  const msg = picked && kind === "change" && isAgreed(picked, key) ? ai("You agreed this size earlier. {Ai} will check with you before changing it.") : "";
-  $("#note").textContent = msg; $("#note").style.display = msg ? "block" : "none";
+  const msg = picked && kind === "change" && isAgreed(picked, key) ? "You agreed this size earlier. {Ai} will check with you before changing it." : "";
+  $("#note").dataset.ai = msg; $("#note").textContent = ai(msg); $("#note").style.display = msg ? "block" : "none";
 }
 $("#fb").addEventListener("change", updateForm);
 
@@ -703,7 +703,7 @@ function showMine(rec) {
 }
 const paragraphs = (t) => esc(t).replace(/\n/g, "<br>");
 function showReply(e) {
-  const m = say("them", paragraphs(e.text), e.by || (e.who === "claude" ? "Claude" : null));      // "claude": sessions from before other assistants
+  const m = say("them", paragraphs(e.text), e.by || (e.who === "claude" ? "Claude" : "Your assistant"));      // "claude": sessions from before other assistants
   if (!e.options?.length) return;
   const row = document.createElement("div"); row.className = "actions";
   e.options.forEach((label, i) => {
@@ -749,7 +749,7 @@ function showTyping() {
 }
 function apply(data) {
   const wasServer = server;
-  server = true; assistant = data.state; setAssistant(data.assistant); delivered = data.delivered || 0;
+  server = true; assistant = data.state ?? "away"; setAssistant(data.assistant); delivered = data.delivered || 0;
   const again = `atelier.reloadedFor.${M.name}`;
   if (data.build && data.build !== M.build && sessionStorage.getItem(again) !== data.build) {
     // the bundle was rebuilt before this page asked for the first time: load the new one
@@ -859,6 +859,7 @@ function showDraft(root) {
   }
   if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
   stage.classList.toggle("draft", !!root);
+  if (root) $("#hint").dataset.ai = "You're trying sizes. Nothing is saved until {ai} makes the change."; else delete $("#hint").dataset.ai;
   $("#hint").textContent = root ? ai("You're trying sizes. Nothing is saved until {ai} makes the change.") : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
 }
 window.atelierDraft = () => shownRoot !== realRoot;

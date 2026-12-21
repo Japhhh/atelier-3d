@@ -7,6 +7,7 @@ Usage (<model> is a model name under models/, or the path to its spec.yaml):
   studio.py wait    <model> [--timeout S] [--json] [--as NAME]   block until the person sends something
   studio.py reply   <model> "text" [--ask] [--option LABEL ...] [--about ID]
   studio.py rebuild <model>                          rebuild the bundle; open viewers reload
+  studio.py away    <model>                          stopped listening: Studio says so at once
   studio.py status  <model>
 
 The assistant runs `serve` once, then `wait` in the background (or, if nothing wakes it when a
@@ -316,10 +317,11 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True, assistant
             print(f"  - {p}")
     httpd = bundle.on_free_port(lambda p: StudioServer(model, p), port)
     real = httpd.server_address[1]
-    session.set_assistant(model.name, assistant, model.root)
     info = session.folder(model.name, model.root) / "server.json"
     info.write_text(json.dumps({"port": real, "pid": os.getpid()}), encoding="utf-8")
     session.clear_stale_wait(model.name, model.root)
+    if assistant or not session.waiting_pid(model.name, model.root):     # no name: don't rename who's listening
+        session.set_assistant(model.name, assistant, model.root)
     session.append(model.name, {"who": "studio", "type": "started"}, model.root)
     url = f"http://127.0.0.1:{real}/"
     print(f"Studio for {model.name}: {url}  (Ctrl+C to stop)", flush=True)
@@ -453,7 +455,8 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout, assistant=None):
                 print("\nFinish what they said yes to, then tell them in the chat, not in Studio. Don't wait again.", file=out)
                 session.set_cursor(name, events[-1]["seq"], root)
                 return 0
-            print(f'\nAnswer in Studio: {PYTHON} studio/server/studio.py reply {name} "..." [--ask]; then wait again.', file=out)
+            print(f'\nAnswer in Studio: {PYTHON} studio/server/studio.py reply {name} "..." [--ask]; then wait again'
+                  + (f": {PYTHON} studio/server/studio.py wait {name} --timeout {timeout:g}" if timeout else "."), file=out)
         session.set_cursor(name, events[-1]["seq"], root)
         return 0
     except KeyboardInterrupt:
@@ -525,7 +528,7 @@ def main(argv=None):
     r.add_argument("--ask", action="store_true", help="show Yes / Not now buttons")
     r.add_argument("--option", action="append", help="an answer button (repeat; implies --ask)")
     r.add_argument("--about", help="the comment id this answers, e.g. r3-01")
-    for c in ("rebuild", "status"):
+    for c in ("rebuild", "away", "status"):
         sub.add_parser(c).add_argument("model")
     args = ap.parse_args(argv)
     try:
@@ -533,7 +536,8 @@ def main(argv=None):
         if args.command == "serve":
             serve(model, args.port, not args.no_open, assistant=own_name(args.assistant))
         elif args.command == "wait":
-            return wait(model, args.timeout, args.json, assistant=own_name(args.assistant))
+            known = args.assistant or session.assistant(model.name, model.root)      # what was said beats a guess
+            return wait(model, args.timeout, args.json, assistant=own_name(known))
         elif args.command == "reply":
             e = reply(model, args.text, args.ask, args.option, args.about)
             note = f" asking: {' / '.join(e['options'])}" if e["options"] else ""
@@ -548,6 +552,9 @@ def main(argv=None):
             for p in check["problems"]:
                 print(f"  - {p}")
             return 0 if check["pass"] else 1
+        elif args.command == "away":
+            session.mark_away(model.name, model.root)
+            print("Studio now shows you as away. What the person sends is kept for the next wait")
         else:
             print(status(model))
     except (OSError, ValueError, RuntimeError) as e:

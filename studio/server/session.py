@@ -21,6 +21,7 @@ Events:
 Each also carries "seq" and "at" (UTC, ISO 8601).
 """
 import json
+import os
 import re
 import sys
 import time
@@ -149,14 +150,26 @@ def assistant(model, root=ROOT):
 
 
 def set_assistant(model, name, root=ROOT):
+    """serve and wait can both say it at the same moment. Only a label: failing to keep it stops neither."""
+    name = check_name(name)
+    if name == (assistant(model, root) or ""):
+        return
     p = folder(model, root) / "assistant"
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(check_name(name), encoding="utf-8")
-    replace(tmp, p)
+    tmp = p.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        tmp.write_text(name, encoding="utf-8")
+        replace(tmp, p)
+    except OSError:
+        pass
 
 
 def mark_wait_ended(model, root=ROOT):
     (folder(model, root) / "last_wait").write_text(str(time.time()), encoding="utf-8")
+
+
+def mark_away(model, root=ROOT):
+    """The assistant has stopped listening: say so now, not when BUSY_SECONDS have passed."""
+    (folder(model, root) / "last_wait").unlink(missing_ok=True)
 
 
 def replies(events):

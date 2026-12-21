@@ -362,7 +362,7 @@ passes, and use it if the person agrees. Start it in the background, then start 
 
 ```bash
 python3 studio/server/studio.py serve <name>     # background; builds, checks, opens the browser
-python3 studio/server/studio.py wait <name>      # background; returns when the person sends something
+python3 studio/server/studio.py wait <name>      # background (not Claude Code? see AGENTS.md); returns when the person sends something
 ```
 
 `serve` prints the address (`http://127.0.0.1:8765/`); give it to the person in case the
@@ -370,7 +370,7 @@ browser didn't open. Then tell them in one or two plain sentences what to do: cl
 what you'd like, press Send. Mention only what helps with this model: **Try sizes** to see a
 change at once, **Cut** to look inside a closed object (an enclosure, a mug), **Size** to see it
 beside a hand or a phone, **Photo** for a model made from a photo, **Download** for files.
-When they're finished they press **End session** (top right). The first time, Studio shows a short guide of its own (click a part, say what you'd like, answer Claude,
+When they're finished they press **End session** (top right). The first time, Studio shows a short guide of its own (click a part, say what you'd like, answer you,
 download), so don't repeat those steps; the ? button brings it back.
 Keep a `wait` running whenever Studio is open: the viewer says
 "Connected to" you while one is running (or ended recently), and that you're away otherwise.
@@ -423,7 +423,7 @@ NEW 1 from Studio (stool)
 ```
 
 Studio has already checked the record with `feedback.py` and saved it in `feedback/`; the
-`WARN` lines are the ones listed below. `[answer to c4] 'Yes'` lines are the person's answers
+`WARN` lines are the ones listed above. `[answer to c4] 'Yes'` lines are the person's answers
 to your questions. Then answer in the viewer, not in the terminal, with plain words only:
 
 ```bash
