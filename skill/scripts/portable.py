@@ -4,6 +4,7 @@ Text files are always read and written as UTF-8 with an explicit encoding: Windo
 an older code page that can't hold "→" or "×".
 """
 import contextlib
+import json
 import os
 import shutil
 import sys
@@ -12,6 +13,8 @@ import time
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
+SCULTA_VERSION = "0.4.7"
+STUDIO = Path(__file__).resolve().parents[2] / "studio"      # not there when the skill is installed alone
 LOCK_AT = 1 << 30           # Windows locks bytes, and locked bytes can't be read: lock one far past the text
 
 if WINDOWS:
@@ -34,6 +37,21 @@ def npx():
         if node and cli.is_file():
             return [node, str(cli)]
     return [shutil.which("npx.exe") or cmd or "npx.cmd"]       # Volta ships an npx.exe
+
+
+def sculta(studio=STUDIO):
+    """The start of a Sculta command: the copy npm installed for Studio when it is complete and exactly
+    the pinned version (quicker, and needs no internet), otherwise npx, which downloads it once."""
+    package = Path(studio) / "node_modules" / "sculta-3d"
+    script = package / "bin" / "sculta.mjs"
+    node = shutil.which("node.exe" if WINDOWS else "node")      # not a node.cmd: see npx()
+    try:
+        version = json.loads((package / "package.json").read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError, AttributeError):
+        version = None
+    if node and version == SCULTA_VERSION and script.is_file() and (package / "wasm" / "sculta.wasm").is_file():
+        return [node, str(script)]
+    return [*npx(), "-y", "-p", f"sculta-3d@{SCULTA_VERSION}", "sculta"]
 
 
 def script_bytes(path):

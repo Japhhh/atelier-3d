@@ -1,12 +1,13 @@
 {
   "name": "atelier-studio",
   "private": true,
-  "description": "Atelier Studio viewer. sculta-3d is the engine Studio runs in the page for live edits (bundle.py copies it into each bundle); playwright-core is for the browser tests. npm install once.",
+  "description": "Atelier Studio viewer. three draws the model and sculta-3d is the engine Studio runs in the page for live edits (bundle.py copies both into each bundle, and builds with this sculta-3d); playwright-core is for the browser tests. npm install once.",
   "devDependencies": {
     "playwright-core": "1.49.1"
   },
   "dependencies": {
-    "sculta-3d": "0.4.7"
+    "sculta-3d": "0.4.7",
+    "three": "0.170.0"
   },
   "type": "module"
 }
