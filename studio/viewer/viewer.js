@@ -156,8 +156,9 @@ function keepSide() {
 function showSide() {
   const versions = $("#sd2").checked, any = open.size > 0;
   $("#parts").hidden = versions; $("#versions").hidden = !versions;
-  $("#collapse-all").hidden = versions || !Object.keys(M.groups).length;
-  $("#collapse-all").textContent = any ? "Collapse all" : "Expand all";
+  const all = $("#collapse-all"), say = any ? "Collapse all" : "Expand all";      // an arrow, like the groups' own
+  all.hidden = !Object.keys(M.groups).length; all.classList.toggle("away", versions); all.classList.toggle("open", any);
+  all.title = say; all.setAttribute("aria-label", say);
 }
 function startSide() {
   let was = null;

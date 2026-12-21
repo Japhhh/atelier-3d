@@ -33,7 +33,9 @@ const words = (page) => page.evaluate(() => {
   return [...new Set(all.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean))];
 });
 // Text that's cut off, runs over what's beside it, or takes two lines where there's room for one
-const misfits = (page) => page.evaluate(() => {
+// (once arrows have finished turning: halfway round, one sticks out of its row for a moment)
+const misfits = (page) => page.evaluate(async () => {
+  await Promise.allSettled(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished));
   const bad = [], box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector(".inspector"));
   // (a parts list row holds two texts; a very long name in the title bar, and the hint in a small window, may end in "...")
   for (const e of document.querySelectorAll("button:not(.row), .seg label, #conn-text, #round-label, .who, #p-helper, #note, #outbox-note, .q-state, #hint, #guide b, #guide p, .msg")) {

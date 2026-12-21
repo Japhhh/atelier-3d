@@ -126,7 +126,9 @@ class ServerTest(unittest.TestCase):
 
     def test_a_batch_may_be_bigger_than_a_comment(self):
         big = {"text": "x" * (9 << 20)}
-        self.assertEqual(self.req("POST", "/api/feedback", big)[0], 413)
+        for _ in range(5):                       # always answered, never a dropped connection
+            self.assertEqual(self.req("POST", "/api/feedback", big)[0], 413)
+        self.assertEqual(self.req("POST", "/api/batch", {"records": [{"text": "x" * (45 << 20)}]})[0], 413)
         self.assertEqual(self.req("POST", "/api/batch", {"records": [big]})[1]["results"][0]["ok"], False)
 
     def test_wait_holds_back_half_a_batch(self):

@@ -87,7 +87,7 @@ try {
   await page.locator("select[name=param]").selectOption("length");
   await page.locator("input[name=to]").fill("280"); await page.locator("#fb textarea").fill("a little lon");
   await page.locator("#collapse-all").click();
-  out.side = { rows: await page.locator("#parts .row.child").count(), button: await page.locator("#collapse-all").innerText() };
+  out.side = { rows: await page.locator("#parts .row.child").count(), button: await page.locator("#collapse-all").getAttribute("aria-label") };
   await page.locator("label[for=sd2]").click();
   out.side.versions = [await page.locator("#versions").isVisible(), await page.locator("#parts").isVisible(), await page.locator("#collapse-all").isVisible()];
   await page.reload(); await ready(page);
@@ -95,9 +95,9 @@ try {
     title: await page.locator("#p-title").innerText(), size: await page.locator("select[name=param]").inputValue(),
     to: await page.locator("input[name=to]").inputValue(), note: await page.locator("#fb textarea").inputValue(), sizeShown: await page.locator("#size-row").isVisible() };
   await page.locator("label[for=sd1]").click();
-  out.kept.folded = [await page.locator("#parts .row.child").count(), await page.locator("#collapse-all").innerText()];
+  out.kept.folded = [await page.locator("#parts .row.child").count(), await page.locator("#collapse-all").getAttribute("aria-label")];
   await page.locator("#collapse-all").click();
-  out.kept.expanded = [await page.locator("#parts .row.child").count(), await page.locator("#collapse-all").innerText()];
+  out.kept.expanded = [await page.locator("#parts .row.child").count(), await page.locator("#collapse-all").getAttribute("aria-label")];
   await page.locator("#fb textarea").fill(""); await page.locator("input[name=to]").fill("");
 
   // End without sending: nothing goes, and the page says it's kept

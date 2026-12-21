@@ -59,6 +59,7 @@ from portable import WINDOWS, lock as lock_file, unlock, utf8_output  # noqa: E4
 MAX_BODY = 8 << 20                  # a comment with its picture of the view
 MAX_BATCH_BODY = 40 << 20           # a whole queue of them
 MAX_BATCH = 200
+MAX_DISCARD = 1 << 30               # read and thrown away, a little at a time: 200 comments with the biggest pictures
 MAX_PICTURE = 5 << 20
 PICTURE_TYPES = {"image/jpeg": (".jpg", b"\xff\xd8\xff"), "image/png": (".png", b"\x89PNG\r\n\x1a\n")}
 POLL_SECONDS = 25
@@ -184,7 +185,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             length = -1
         if not 0 < length <= limit:
-            bundle.discard_body(self, limit)
+            bundle.discard_body(self, MAX_DISCARD)       # all of it, or the page sees a lost connection, not "too large"
             return self._json(413, {"error": "too large or empty"})
         try:
             body = json.loads(self.rfile.read(length))
