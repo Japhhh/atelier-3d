@@ -155,15 +155,20 @@ def add_live(script, out, locked):
     """Copy the Sculta engine and the script into the bundle, for live edits in the page.
     Returns model.json's "live" entry, or None without the engine (cd studio && npm install)."""
     edge, wasm = SCULTA_PKG / "lib" / "edge.mjs", SCULTA_PKG / "wasm" / "sculta.wasm"
-    if not (edge.is_file() and wasm.is_file()):
+    licence = SCULTA_PKG / "LICENSE"             # GPL: the engine never goes into a bundle without it
+    if not (edge.is_file() and wasm.is_file() and licence.is_file()):
         return None
     vendor = out / "vendor" / "sculta"
     vendor.mkdir(parents=True, exist_ok=True)
-    for f in (edge, wasm):
+    for f in (edge, wasm, licence):
         if not (vendor / f.name).exists() or (vendor / f.name).read_bytes() != f.read_bytes():
             shutil.copy(f, vendor / f.name)
     shutil.copy(script, out / "model.sculta")
     version = json.loads((SCULTA_PKG / "package.json").read_text()).get("version")
+    (vendor / "SOURCE.txt").write_text(
+        f"Sculta {version} (npm package sculta-3d), unmodified.\n"
+        "Licence: GNU General Public License v3.0 or later, see LICENSE in this folder.\n"
+        "Source code: https://github.com/wrong-nebula/sculta\n")
     params = []
     for name, value in script_settings(script.read_text()).items():
         if isinstance(value, (int, float)) and not isinstance(value, bool) and name not in NOT_LIVE:

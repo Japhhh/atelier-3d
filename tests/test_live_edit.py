@@ -50,6 +50,13 @@ class LiveBundleTest(unittest.TestCase):
         self.assertNotIn("chord_tolerance", names)        # build quality, not a size
         self.assertEqual(len(self.data["contacts"]), 6)
 
+    def test_bundle_carries_the_engines_licence(self):
+        vendor = (self.out / self.data["live"]["engine"]).parent
+        self.assertEqual((vendor / "LICENSE").read_bytes(), (bundle.SCULTA_PKG / "LICENSE").read_bytes())
+        source = (vendor / "SOURCE.txt").read_text()
+        self.assertIn(self.data["live"]["version"], source)
+        self.assertIn("https://github.com/wrong-nebula/sculta", source)
+
     def test_live_checks_against_the_engine(self):
         proc = subprocess.run(["node", "tests/live-engine.mjs", str(self.out)], capture_output=True, text=True,
                               timeout=60, cwd=ROOT / "studio")
