@@ -280,6 +280,25 @@
   .ended-card p { margin: 0 0 12px; color: var(--text2); } .ended-card b { color: var(--text); }
   .ended-icon { color: var(--green); } .ended-card .ended-later { font-size: 13px; }
 
+  /* the first-run guide (guide.js): one small card beside what it's about, with a ring around that */
+  .guide { position: fixed; z-index: 25; width: 280px; padding: 14px 14px 12px; border-radius: 14px; background: var(--guide); color: var(--text); --guide: var(--window);
+           font-size: 13px; line-height: 1.4; box-shadow: 0 12px 34px rgba(0,0,0,.24), 0 0 0 .5px var(--fill2); outline: none; }
+  .guide[hidden] { display: none; } :root[data-theme=dark] .guide { --guide: #2f2f32; }      /* stands out from the dark stage */
+  .guide b { display: block; padding-right: 22px; font-size: 15px; letter-spacing: -.01em; }
+  .guide p { margin: 4px 0 12px; color: var(--text2); }
+  .guide-foot { display: flex; align-items: center; gap: 8px; } .guide-foot span { flex: 1; font-size: 11px; color: var(--text3); }
+  .guide-foot [hidden] { display: none; }
+  .guide-x { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text3); display: grid; place-items: center; }
+  .guide-x:hover { background: var(--fill); color: var(--text); }
+  .guide-arrow { position: absolute; width: 12px; height: 12px; background: var(--guide); transform: rotate(45deg); }
+  .guide[data-side=stage] .guide-arrow { display: none; }
+  .guide[data-side=left] .guide-arrow { right: -6px; top: calc(var(--arrow) - 6px); box-shadow: .5px -.5px 0 var(--fill2); }
+  .guide[data-side=below] .guide-arrow { top: -6px; left: calc(var(--arrow) - 6px); box-shadow: -.5px -.5px 0 var(--fill2); }
+  .titlebar .right { gap: 4px; } #conn { white-space: nowrap; }
+  .guide-foot .pill:not(.main) { background: none; }
+  .guide-lit { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+  .thread.guide-lit { outline-offset: -3px; }
+
   /* While Studio loads, and on slow computers: no frosted glass. Blurring costs a processor more
      than drawing the page does. */
   .plain * { backdrop-filter: none !important; }

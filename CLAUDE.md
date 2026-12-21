@@ -108,7 +108,7 @@ skill/            the skill itself
 studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
-                  (draw.js: draws only when the scene or view changes, drops shadows on slow computers)
+                  (draw.js: draws only when the scene or view changes, drops shadows on slow computers; guide.js: the first-run guide)
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
                   previous build, for Before) to exports/<model>/studio/; --serve opens it. Copies
                   three.js (pinned: THREE_VERSION, package.json) and Sculta's engine, each with its

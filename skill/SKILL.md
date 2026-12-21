@@ -367,7 +367,9 @@ browser didn't open. Then tell them in one or two plain sentences what to do: cl
 what you'd like, press Send. Mention only what helps with this model: **Try sizes** to see a
 change at once, **Cut** to look inside a closed object (an enclosure, a mug), **Size** to see it
 beside a hand or a phone, **Photo** for a model made from a photo, **Download** for files.
-When they're finished they press **End session** (top right). Keep a `wait` running whenever Studio is open: the viewer says
+When they're finished they press **End session** (top right). The first time, Studio shows a short guide of its own (click a part, say what you'd like, answer Claude,
+download), so don't repeat those steps; the ? button brings it back.
+Keep a `wait` running whenever Studio is open: the viewer says
 "Connected to Claude" while one is running (or ended recently), and "Claude is away" otherwise.
 
 ### 5. Feedback

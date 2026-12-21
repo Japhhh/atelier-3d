@@ -13,6 +13,7 @@ import { initLive } from "./liveui.js";
 import { initExport } from "./export.js";
 import { initEnd } from "./end.js";
 import { initDraw } from "./draw.js";
+import { initGuide } from "./guide.js";
 import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -222,6 +223,7 @@ function pick(name, h) {
   $("[name=param]").innerHTML = sizes(name).map(([k, v]) => `<option value="${k}">${sizeName(k)} · now ${v} mm</option>`).join("");
   $("#fb").style.display = ""; updateForm();
   $("#hint").textContent = "Say what you'd like in the inspector, then Send.";
+  guide?.picked();
 }
 function updateForm() {
   if (!picked) { $("#k1").checked = true; }
@@ -633,6 +635,7 @@ const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
 function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
 let server = false, claude = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastClaude = 0;
 const localShown = new Set(), replyEls = {};
+let guide = null;                        // the first-run guide (guide.js)
 let ended = false, endApi = null;        // the person pressed End session (end.js)
 function showConnection() {
   const n = outbox().length, here = server && claude !== "away";
@@ -644,6 +647,7 @@ function showConnection() {
     : server ? "Comments are saved. Claude will reply when it's back."
     : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They go to Claude when Studio is connected.`
     : "Comments are kept on this computer until Studio is connected to Claude.";
+  guide?.connection();
 }
 class Refused extends Error {}
 async function postJSON(url, body) {
@@ -781,7 +785,7 @@ async function pollLoop() {
 async function send(rec) {
   if (viewing !== null) { say("studio", `You're looking at round ${viewing}. Go back to Round ${M.round} (now) to comment on the model.`); return false; }
   if (server) {
-    try { await postJSON("api/feedback", { ...rec, picture: picture() }); return refresh(); }
+    try { await postJSON("api/feedback", { ...rec, picture: picture() }); if (rec.kind !== "keep") guide?.sent(); return refresh(); }
     catch (e) {
       if (e instanceof Refused) { say("studio", "Studio couldn't send this, because it doesn't match the model as it is now. Select the part again and retry.").title = (e.cause?.errors || []).join("\n"); return; }
       server = false;
@@ -789,6 +793,7 @@ async function send(rec) {
   }
   localShown.add(rec.created); showMine(rec);
   setOutbox([...outbox(), rec]);
+  if (rec.kind !== "keep") guide?.sent();
   say("studio", "Saved on this computer. Claude isn't connected yet, so this goes to Claude as soon as Studio is.");
 }
 
@@ -927,6 +932,8 @@ async function main() {
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
+  guide = initGuide({ M, $, picked: () => !!picked, connected: () => server && claude !== "away" });
+  guide.start();
   pollLoop();
   if (smooth) document.documentElement.classList.remove("plain");      // still a fast enough computer
   sessionStorage.removeItem("atelier.tries");       // see index.html
