@@ -58,7 +58,7 @@ try {
   await page.locator("#photo-btn").click();
   out.off = { sideShown: await page.locator("#cmp-side").isVisible(), barShown: await page.locator("#cmp-bar").isVisible(),
     title: await page.locator("#p-title").innerText(), kindLabel: await page.locator("label[for=k1]").innerText() };
-  out.records = await page.evaluate(() => window.atelierOutbox());
+  out.records = await page.evaluate(() => window.atelierQueue());
   out.thread = (await page.locator("#thread").innerText()).split("\n").filter(Boolean);
   await page.close();
 } catch (e) {

@@ -20,11 +20,11 @@ computer" in `.claude/skills/atelier/SKILL.md`. Where it says Claude Code, that'
 
 The skill asks you to look at renders, photos and pictures of the person's view. If you can't open
 an image, say so and ask the person to describe it. Never report on a picture you haven't seen.
-The build check (`check_spec.py`) needs no pictures.
+The build check (`check_spec.py`) needs no pictures, and you still open Studio as the skill says.
 
 ## Working in Studio
 
-**Say who you are**, so Studio's buttons and messages use your name ("Send to Codex"). Keep it to 20 characters:
+**Say who you are**, so Studio's buttons and messages use your name ("Send 2 comments to Codex"). Keep it to 20 characters:
 
 ```bash
 python3 studio/server/studio.py serve <name> --as "Codex"
@@ -45,7 +45,8 @@ you are woken when a background command ends. If you aren't, or you don't know:
    nothing is lost, so run it again with a shorter timeout.
    If it says another wait is already running, your last one still is: read its output, or stop it.
 2. Exit code 3 and `TIMEOUT` mean nothing has come yet. That isn't an error: run it again.
-3. When something arrives, answer it as the skill says, then go back to 1.
+3. When something arrives it may be several comments sent together: answer them as one set, as the skill
+   says, then go back to 1.
 4. Stop at `SESSION ENDED`, or after about 10 minutes with nothing new. After those 10 minutes, run
    `python3 studio/server/studio.py away <name>`, so Studio stops saying you're connected, and tell the
    person in the chat: "I've stopped listening to Studio. Send what you like there, then tell me here to look."

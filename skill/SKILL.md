@@ -8,7 +8,7 @@ argument-hint: <object to model, or feedback on the current model>
 
 Never write mesh files (STL/OBJ/GLB) by hand as raw vertex numbers. Every model is a **spec**
 plus a **parametric Sculta script** built from **named parts placed by relationship**, and every
-build is **checked and rendered before the user sees it**.
+build is **checked before the user sees it**, in Atelier Studio.
 
 Each model lives in `models/<name>/`:
 
@@ -323,18 +323,13 @@ eval prints `query: clearance(a, b): CLEAR min_dist=...`.
 If it fails, fix the script and rebuild. Don't show the user a failing build. After 3 failed
 attempts, stop and report exactly which check fails and why.
 
-### 4. Show
+### 4. Show in Studio
 
-Show the rendered preview image, then a short check summary. For a closed object (a lid on a
-box), the standard render hides what's inside: also render without the covering part (a copy of
-the script with `del("lid")` in the scratch folder), or show it in Studio with Cut.
+**Look at the build yourself first**, before the person sees anything. Read the rendered PNG. For a
+closed object (a lid on a box) the standard render hides what's inside, so also render a copy of the
+script with `del("lid")` in the scratch folder.
 
-| Part | Spec | Measured | Status |
-|---|---|---|---|
-
-Follow it with one line on contacts ("6/6 contacts touching, no overlaps").
-
-**Made from an image:** also show the render beside the image, from the view closest to it
+**Made from an image:** also compare the render with the image, from the view closest to it
 (`image_view`). Sculta's views are orthographic: `front` looks from −Y with +X on the right,
 `right` looks from +X, `top` looks down, and `iso` looks down at an angle from +X, −Y. So
 in the script, put the side the camera saw at −Y and whatever is on the image's right at +X
@@ -347,33 +342,41 @@ views, pick the view that carries most of the dimensions.
 ```bash
 npx -y -p sculta-3d@0.4.7 sculta eval --scene --view <image_view> --size 800 \
   --render exports/<name>/<name>_<image_view>.png models/<name>/<name>.sculta
-python3 <skill dir>/scripts/compare.py models/<name>/spec.yaml exports/<name>/<name>_<image_view>.png
 ```
 
-`compare.py` writes `exports/<name>/compare.html`: the image and the render side by side at the
-same height, then every value with its source. Open it for the user (`open` on macOS). Look
-at both images yourself first. The photo has perspective and the render doesn't, so compare
-proportions and parts, not outlines. Name each difference you see in one line (handle sits
-higher in the photo), and fix it or ask about it, before handing over.
+Look at both images. The photo has perspective and the render doesn't, so compare proportions and
+parts, not outlines. Fix each difference you see (handle sits higher in the photo), or note it in
+one line to ask about.
 
-**In Atelier Studio** (the 3D viewer where the person clicks parts and comments): when you are
-working in the Atelier project (it has `studio/server/studio.py`), offer Studio once the check
-passes, and use it if the person agrees. Start it in the background, then start listening:
+**Then open Studio straight away.** Atelier Studio is the 3D viewer where the person clicks parts and
+comments. Don't ask first, and don't show or open the PNG or an HTML page: Studio is how they see the
+model. Start it in the background, then start listening:
 
 ```bash
 python3 studio/server/studio.py serve <name>     # background; builds, checks, opens the browser
 python3 studio/server/studio.py wait <name>      # background (not Claude Code? see AGENTS.md); returns when the person sends something
 ```
 
-`serve` prints the address (`http://127.0.0.1:8765/`); give it to the person in case the
-browser didn't open. Then tell them in one or two plain sentences what to do: click a part, say
-what you'd like, press Send. Mention only what helps with this model: **Try sizes** to see a
-change at once, **Cut** to look inside a closed object (an enclosure, a mug), **Size** to see it
-beside a hand or a phone, **Photo** for a model made from a photo, **Download** for files.
-When they're finished they press **End session** (top right). The first time, Studio shows a short guide of its own (click a part, say what you'd like, answer you,
-download), so don't repeat those steps; the ? button brings it back.
-Keep a `wait` running whenever Studio is open: the viewer says
-"Connected to" you while one is running (or ended recently), and that you're away otherwise.
+If Studio is already running for this model (`status <name>` says), run `rebuild <name>` instead: the
+open page reloads. Keep a `wait` running whenever Studio is open: the viewer says "Connected to" you
+while one is running (or ended recently), and that you're away otherwise.
+
+`serve` prints the address (like `http://127.0.0.1:8765/`; each model keeps its own); give it to the person in case the
+browser didn't open. In the chat, say in one line what was checked ("4 parts, all sizes as agreed, 6/6
+contacts touching, no overlaps") and any difference from the photo you want to ask about. Then say in
+one or two plain sentences what to do: click a part, say what you'd like and press **Add to queue**, as
+often as you like, then press **Send** once to send it all. Mention only what helps with this model:
+**Try sizes** to see a change at once, **Cut** to look inside a closed object (an enclosure, a mug),
+**Size** to see it beside a hand or a phone, **Photo** to compare it with the photo it was made from,
+**Download** for files. When they're finished they press **End session** (top right). The first time,
+Studio shows a short guide of its own, so don't repeat its steps; the ? button brings it back.
+
+**Only when Studio isn't there or can't start** (no `studio/server/studio.py`, or `serve` fails and you
+can't fix it): say so, and show pictures instead. That's the rendered PNG, with a short table (part,
+spec, measured, status) and the line on contacts; for a closed object, also the render without its lid.
+For a model made from an image, put the two side by side with
+`python3 <skill dir>/scripts/compare.py models/<name>/spec.yaml exports/<name>/<name>_<image_view>.png`,
+which writes `exports/<name>/compare.html` (the images, then every value with its source).
 
 ### 5. Feedback
 
@@ -385,10 +388,11 @@ Turn every comment into explicit addressed edits, and confirm them before rebuil
 - Before editing, check `decisions.json`. If an edit would change a locked value (directly, or by
   moving a part that touches a locked part), say so and ask before unlocking it.
 - Change parameters, not structure, wherever possible. Rebuild only what changed, then re-run
-  step 3 in full. Show a before/after line for each edited value.
+  step 3 in full. Say the before and after of each edited value.
 
 Feedback from Atelier Studio arrives as JSON records (format `atelier.feedback/1`): what was
-clicked (`part`, `face`, `point_mm`), the person's `text`, and for a `change` or `keep` an
+clicked (`part`, `face`, `point_mm`; with `parts` when they picked several with Shift, and then the
+comment is about every one of them), the person's `text`, and for a `change` or `keep` an
 `edit` (`param`, `from`, `to`). Check each one before acting on it, and save it once it's
 usable:
 
@@ -411,20 +415,29 @@ fields. Records are committed with each accepted round; pictures in `feedback/` 
 
 #### Feedback through Studio
 
-`wait` exits as soon as something arrives and prints it:
+The person adds comments to a queue, and sends them all together when they're ready. **Agree** and
+**Try sizes** go into the same queue. `wait` exits when a set arrives and prints all of it:
 
 ```
-NEW 1 from Studio (stool)
-[r3-01] change on leg_1 (picked the group legs) · build 287cfa20b297 round 3
+NEW 3 from Studio (stool), sent together
+[r3-01] change on leg_1 (picked the group legs) · build 287cfa20b297 version 4
   edit: leg_1.diameter 28 -> 32
   text: 'The legs look a bit thin'
   WARN agreed: leg_1.diameter = 28 is locked in decisions.json; ask before changing it
   record: models/stool/feedback/r3-01.json
+[r3-02] comment on seat, ...
 ```
+
+**Handle a set as one piece of work.** Read all of it, and look at every picture, before answering.
+Put every edit you propose in **one** question where you can, as a short list. Split it only when the
+answers really differ (two choices that don't depend on each other). After the yes, make all the agreed
+edits, run **one** `rebuild`, and send one reply that covers every comment. Each rebuild that changes
+the model and passes its check is a new version for the person, so one Send should give one new version,
+not one per comment.
 
 Studio has already checked the record with `feedback.py` and saved it in `feedback/`; the
 `WARN` lines are the ones listed above. `[answer to c4] 'Yes'` lines are the person's answers
-to your questions. Then answer in the viewer, not in the terminal, with plain words only:
+to your questions; those arrive at once, without waiting for the queue. Then answer in the viewer, not in the terminal, with plain words only:
 
 ```bash
 python3 studio/server/studio.py reply <name> "I can make all three legs 32 mm across, from 28 mm. You agreed 28 mm, so I'm checking first." --option "Yes, all 3" --option "Not now" --about r3-01
@@ -462,12 +475,12 @@ python3 studio/server/studio.py rebuild <name>   # exit 1: the check failed, fix
 
 Reply with what changed and the check result ("Done. Legs are now 32 mm. Checked: everything
 still touches, nothing floats."), then run `wait` again. On "Not now", say nothing changed and
-wait again. If several things arrive at once, answer each; group related edits into one
-question. `status <name>` shows whether the server runs and which questions are open.
+wait again. `status <name>` shows whether the server runs and which questions are open.
 
 The conversation is kept in `exports/<name>/session/` and comments in `feedback/`, so nothing is
 lost if you or the server stop: a later `wait` picks up whatever the person sent meanwhile.
-Comments sent while Studio wasn't running wait in the browser and arrive when it is.
+Comments sent while Studio wasn't running wait in the browser and arrive when it is. Comments still in
+the person's queue haven't been sent, and you can't see them: don't guess at them.
 
 **End session.** `SESSION ENDED` from `wait` means the person pressed End session: Studio stops by
 itself, and their page says it's safe to close. Don't run `wait` again or answer in Studio. Finish
@@ -475,6 +488,11 @@ only what they already said yes to, handle anything that arrived with it, and te
 chat what's saved and what's still open (a question they left, a round they haven't accepted).
 Ending isn't accepting: don't lock values or close the round because of it. If they ask to end in a
 comment instead, answer it, then stop `serve`.
+
+**Versions and rounds.** Studio shows versions: the number goes up with each changed model that passes
+its check (kept in `exports/<name>/studio/versions.json`), so not for a question, a "Not now", an
+unchanged rebuild or a failed one. Say "version 4" to the person. A round is the internal count of accepted
+work, in `decisions.json` and in comment ids (`r3-01`); it goes up only with `accept` (step 6).
 
 ### 6. Decisions
 

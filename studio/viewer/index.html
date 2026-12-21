@@ -15,7 +15,7 @@
 <div class="window" role="application" aria-label="Atelier Studio">
     <div class="titlebar">
       <div class="left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg> Atelier</div>
-      <div class="center"><div class="title" id="model-title">Loading…</div><div class="sub"><span id="round-label"></span> · <span id="check-label"></span></div></div>
+      <div class="center"><div class="title" id="model-title">Loading…</div><div class="sub"><span id="version-label"></span> · <span id="check-label"></span></div></div>
       <div class="right">
         <button class="iconbtn" id="theme-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
           <span class="i-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="i-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></span></button>
@@ -23,11 +23,15 @@
     </div>
     <div class="body">
       <nav class="sidebar" aria-label="Parts and versions">
-        <div class="section-label">Parts</div>
-        <div id="parts"></div>
-        <div class="section-label" style="margin-top:12px">Versions</div>
-        <div id="versions">
+        <div class="side-head">
+          <div class="seg" role="radiogroup" aria-label="What to list">
+            <input type="radio" name="side" value="parts" id="sd1" checked><label for="sd1">Parts</label>
+            <input type="radio" name="side" value="versions" id="sd2"><label for="sd2">Versions</label>
+          </div>
+          <button type="button" class="iconbtn" id="collapse-all" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
         </div>
+        <div id="parts"></div>
+        <div id="versions" hidden></div>
       </nav>
 
       <div class="stage" id="stage">
@@ -111,13 +115,17 @@
             </div>
             <div class="note" id="note"></div>
             <textarea name="text" class="textarea" rows="2" placeholder="Add a note (optional for a size change)"></textarea>
-            <button class="primary" data-ai="Send to {ai}">Send</button>
+            <button class="primary">Add to queue</button>
           </form>
         </div>
         <div class="thread" id="thread">
           <div class="empty" id="empty">Your comments will appear here, with the replies.</div>
+          <div class="queue" id="queue" aria-label="Your queue"></div>
         </div>
-        <div class="scripted" id="outbox-note">Comments are kept on this computer until Studio is connected.</div>
+        <div class="sendbar">
+          <button type="button" class="primary" id="send-all" data-ai="Send to {ai}" disabled>Send</button>
+          <div class="scripted" id="outbox-note">Comments are kept on this computer until Studio is connected.</div>
+        </div>
       </aside>
     </div>
   </div>

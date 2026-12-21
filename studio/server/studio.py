@@ -40,6 +40,7 @@ import signal
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -52,14 +53,18 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 import session  # noqa: E402
 from check_spec import load_spec  # noqa: E402
-from feedback import build_id, check_record, save_record  # noqa: E402
+from feedback import build_id, check_record, next_id, save_record  # noqa: E402
 from portable import WINDOWS, lock as lock_file, unlock, utf8_output  # noqa: E402
 
 MAX_BODY = 8 << 20                  # a comment with its picture of the view
+MAX_BATCH_BODY = 40 << 20           # a whole queue of them
+MAX_BATCH = 200
+MAX_DISCARD = 1 << 30               # read and thrown away, a little at a time: 200 comments with the biggest pictures
 MAX_PICTURE = 5 << 20
 PICTURE_TYPES = {"image/jpeg": (".jpg", b"\xff\xd8\xff"), "image/png": (".png", b"\x89PNG\r\n\x1a\n")}
 POLL_SECONDS = 25
 CLOSE_SECONDS = 1.5                 # after End session: time for other open tabs to hear it
+BATCH_SECONDS = 5                   # how long wait gives a batch that's still being written
 DEFAULT_OPTIONS = ["Yes", "Not now"]
 PYTHON = "python" if WINDOWS else "python3"
 
@@ -167,25 +172,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return any(seg.startswith(".") or re.fullmatch(r"(?i)(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³])\s*([.:].*)?", seg) for seg in unquote(path).replace("\\", "/").split("/") if seg)
 
     def do_POST(self):
+        route = urlparse(self.path).path
+        limit = MAX_BATCH_BODY if route == "/api/batch" else MAX_BODY
         if not self._allowed():
-            bundle.discard_body(self, MAX_BODY)
+            bundle.discard_body(self, limit)
             return self._json(403, {"error": "Studio only answers this computer"})
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-            bundle.discard_body(self, MAX_BODY)
+            bundle.discard_body(self, limit)
             return self._json(415, {"error": "send JSON"})
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 < length <= MAX_BODY:
-            bundle.discard_body(self, MAX_BODY)
+        if not 0 < length <= limit:
+            bundle.discard_body(self, MAX_DISCARD)       # all of it, or the page sees a lost connection, not "too large"
             return self._json(413, {"error": "too large or empty"})
         try:
             body = json.loads(self.rfile.read(length))
         except (json.JSONDecodeError, UnicodeDecodeError):
             return self._json(400, {"error": "not JSON"})
-        route = urlparse(self.path).path
-        handlers = {"/api/feedback": self.server.feedback, "/api/answer": self.server.answer,
+        handlers = {"/api/feedback": self.server.feedback, "/api/batch": self.server.batch, "/api/answer": self.server.answer,
                     "/api/end": self.server.end}
         if route not in handlers:
             return self._json(404, {"error": "unknown"})
@@ -224,35 +230,96 @@ class StudioServer(bundle.LocalServer):
     def feedback(self, rec):
         """Check and save one record. The viewer may add picture: a data: URL (JPEG or PNG) of
         what the person saw; it's saved beside the record (git-ignored) as its screenshot."""
+        result = self._take([rec])[0]
+        if result.pop("ok"):
+            return 200, result
+        return 400, result
+
+    def batch(self, body):
+        """Several records the person sent together: good ones are saved and reach the assistant at
+        once, and each refused one is answered in its place, so the viewer can keep it."""
+        records = body.get("records") if isinstance(body, dict) else None
+        if not isinstance(records, list) or not 1 <= len(records) <= MAX_BATCH:
+            return 400, {"error": f"send records: a list of 1 to {MAX_BATCH}"}
+        return 200, {"results": self._take(records, together=True)}
+
+    def _take(self, records, together=False):
+        """One result per record, in order: {ok: true, id, seq, warnings[, duplicate]} or {ok: false, error[, errors]}."""
         m = self.model
+        context = m.context()
+        checked = [self._checked(rec, *context) for rec in records]
+        results, events, places = [None] * len(records), [], []
+        made = []                            # ids of the records written here
+        with self.lock:
+            try:
+                # the same comment sent twice (two tabs flushing, a retry after a lost reply) is kept once
+                sent = {self._same(e.get("record") or {}): e for e in reversed(session.read(m.name, 0, m.root))
+                        if e.get("type") == "feedback" and (e.get("record") or {}).get("created")}
+                twins = []
+                for i, (rec, picture, warnings, refused) in enumerate(checked):
+                    asked = records[i] if isinstance(records[i], dict) else {}
+                    key = self._same(asked) if asked.get("created") else None
+                    if key and key in sent and not (refused and "errors" not in refused):
+                        # before refusing one that doesn't match the model: it did when it first arrived
+                        twins.append((i, sent[key]))
+                        continue
+                    if refused:
+                        results[i] = {"ok": False, **refused}
+                        continue
+                    made.append(next_id(m.dir / "feedback", rec["round"]))
+                    rid, path = save_record(m.dir, rec)
+                    if picture:
+                        ext, data = picture
+                        (path.parent / f"{rid}{ext}").write_bytes(data)
+                        rec["screenshot"] = f"{rid}{ext}"
+                        path.write_text(json.dumps({**rec, "id": rid}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                    event = {"who": "person", "type": "feedback", "id": rid, "file": path.relative_to(m.root).as_posix(),
+                             "record": {**rec, "id": rid}, "warnings": warnings}
+                    events.append(event)
+                    places.append(i)
+                    if key:
+                        sent[key] = event
+                if together:
+                    batch = {"id": uuid.uuid4().hex[:12], "of": len(events)}
+                    for e in events:
+                        e["batch"] = batch
+                seqs = {}
+                for i, e in zip(places, session.append_many(m.name, events, m.root) if events else []):
+                    results[i] = {"ok": True, "id": e["id"], "seq": e["seq"], "warnings": e["warnings"]}
+                    seqs[e["id"]] = e["seq"]
+                for i, e in twins:
+                    results[i] = {"ok": True, "id": e["id"], "seq": e.get("seq", seqs.get(e["id"])),
+                                  "warnings": e.get("warnings", []), "duplicate": True}
+            except Exception:
+                # nothing half saved stays behind to be saved again by the retry
+                known = {e.get("id") for e in session.read(m.name, 0, m.root)}
+                for rid in made:
+                    for ext in (".json", ".jpg", ".png"):
+                        if rid not in known:
+                            (m.dir / "feedback" / f"{rid}{ext}").unlink(missing_ok=True)
+                raise
+        return results
+
+    @staticmethod
+    def _same(rec):
+        return json.dumps([rec.get("created"), rec.get("text")])
+
+    def _checked(self, rec, spec, current, locked):
+        """(record, picture, warnings, None), or (None, None, None, why it's refused)."""
         if not isinstance(rec, dict):
-            return 400, {"error": "not a record"}
+            return None, None, None, {"error": "not a record"}
         rec = dict(rec)
-        rec.pop("screenshot", None)          # only ever set from a checked picture, below
+        rec.pop("screenshot", None)          # only ever set from a checked picture
         picture, err = self._picture(rec.pop("picture", None))
         if err:
-            return 400, {"error": err}
-        spec, current, locked = m.context()
-        errors, warnings = check_record(rec, spec, current, locked)
+            return None, None, None, {"error": err}
+        try:
+            errors, warnings = check_record(rec, spec, current, locked)
+        except Exception as e:  # noqa: BLE001 - one odd record mustn't lose the others
+            errors, warnings = [f"couldn't be checked: {e!r}"], []
         if errors:
-            return 400, {"error": "This comment doesn't match the model as it is now.", "errors": errors}
-        with self.lock:
-            # the same comment sent twice (two tabs flushing, a retry after a lost reply) is kept once
-            for e in session.read(m.name, 0, m.root):
-                if e.get("type") == "feedback" and rec.get("created") and \
-                        (e.get("record") or {}).get("created") == rec.get("created") and \
-                        (e.get("record") or {}).get("text") == rec.get("text"):
-                    return 200, {"id": e["id"], "seq": e["seq"], "warnings": e.get("warnings", []), "duplicate": True}
-            rid, path = save_record(m.dir, rec)
-            if picture:
-                ext, data = picture
-                (path.parent / f"{rid}{ext}").write_bytes(data)
-                rec["screenshot"] = f"{rid}{ext}"
-                path.write_text(json.dumps({**rec, "id": rid}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            event = session.append(m.name, {"who": "person", "type": "feedback", "id": rid,
-                                             "file": path.relative_to(m.root).as_posix(), "record": {**rec, "id": rid},
-                                             "warnings": warnings}, m.root)
-        return 200, {"id": rid, "seq": event["seq"], "warnings": warnings}
+            return None, None, None, {"error": "This comment doesn't match the model as it is now.", "errors": errors}
+        return rec, picture, warnings, None
 
     @staticmethod
     def _picture(url):
@@ -312,7 +379,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True, assistant
     if build:
         _, data = do_bundle(model)
         check = data["check"]
-        print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, round {data['round']}")
+        print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, version {data['version']}")
         for p in check["problems"]:
             print(f"  - {p}")
     httpd = bundle.on_free_port(lambda p: StudioServer(model, p), port)
@@ -367,10 +434,12 @@ def describe(event, replies):
     where = r.get("part") or "?"
     if r.get("group"):
         where += f" (picked the group {r['group']})"
+    if r.get("parts"):
+        where = f"{len(r['parts'])} parts picked together: {', '.join(r['parts'])}"
     head = f"[{event['id']}] {r.get('kind')} on {where}"
     if r.get("face"):
-        head += f", {r['face']} at {_fmt_point(r.get('point_mm'))}"
-    lines = [head + f" · build {r.get('build')} round {r.get('round')}"]
+        head += f"{'; clicked ' + r['part'] if r.get('parts') else ''}, {r['face']} at {_fmt_point(r.get('point_mm'))}"
+    lines = [head + f" · build {r.get('build')} " + (f"version {r['version']}" if type(r.get("version")) is int else f"round {r.get('round')}")]
     if isinstance(r.get("cut"), dict):
         c = r["cut"]
         lines.append(f"  on a cut face: Studio's Cut ({str(c.get('axis')).replace('_', ' ')} at {c.get('at_mm')} mm) "
@@ -436,9 +505,10 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout, assistant=None):
             over = session.ended(everything)
             # an End session from before Studio was last started is history, not news
             mine = [e for e in events if e.get("who") == "person" and (e["type"] != "end" or over)]
-            if mine:
+            late = session.arriving(events, BATCH_SECONDS)
+            if mine and not late:
                 break
-            if events:                         # only the assistant's or Studio's own lines: skip past them
+            if events and not late:           # only the assistant's or Studio's own lines: skip past them
                 session.set_cursor(name, events[-1]["seq"], root)
             if end and time.time() >= end:
                 print("TIMEOUT nothing new from Studio; run wait again", file=out)
@@ -448,13 +518,18 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout, assistant=None):
         if as_json:
             print(json.dumps(mine, ensure_ascii=False, indent=2), file=out)
         else:
-            print(f"NEW {len(mine)} from Studio ({name})", file=out)
+            batches = {(e.get("batch") or {}).get("id") for e in mine}
+            together = len(mine) > 1 and len(batches) == 1 and None not in batches
+            print(f"NEW {len(mine)} from Studio ({name})" + (", sent together" if together else ""), file=out)
             for e in mine:
                 print("\n".join(describe(e, replies)), file=out)
             if over:
                 print("\nFinish what they said yes to, then tell them in the chat, not in Studio. Don't wait again.", file=out)
                 session.set_cursor(name, events[-1]["seq"], root)
                 return 0
+            if sum(e["type"] == "feedback" for e in mine) > 1:
+                print("\nRead them all first. Ask one question about them together where you can, make every agreed edit, "
+                      "then rebuild once: each rebuild that changes the model is a new version.", file=out)
             print(f'\nAnswer in Studio: {PYTHON} studio/server/studio.py reply {name} "..." [--ask]; then wait again'
                   + (f": {PYTHON} studio/server/studio.py wait {name} --timeout {timeout:g}" if timeout else "."), file=out)
         session.set_cursor(name, events[-1]["seq"], root)
@@ -488,7 +563,7 @@ def reply(model, text, ask=False, options=None, about=None):
 
 def rebuild(model):
     _, data = do_bundle(model)
-    session.append(model.name, {"who": "studio", "type": "rebuilt", "build": data["build"], "round": data["round"],
+    session.append(model.name, {"who": "studio", "type": "rebuilt", "build": data["build"], "version": data["version"], "round": data["round"],
                                 "check": {"pass": data["check"]["pass"], "problems": data["check"]["problems"]}},
                    model.root)
     return data
@@ -514,7 +589,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="command", required=True)
     s = sub.add_parser("serve")
     s.add_argument("model")
-    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--port", type=int, help="default: the model's own, from 8765")
     s.add_argument("--no-open", action="store_true")
     w = sub.add_parser("wait")
     w.add_argument("model")
@@ -534,7 +609,8 @@ def main(argv=None):
     try:
         model = Model(args.model)
         if args.command == "serve":
-            serve(model, args.port, not args.no_open, assistant=own_name(args.assistant))
+            port = session.home_port(model.name, 8765, model.root) if args.port is None else args.port
+            serve(model, port, not args.no_open, assistant=own_name(args.assistant))
         elif args.command == "wait":
             known = args.assistant or session.assistant(model.name, model.root)      # what was said beats a guess
             return wait(model, args.timeout, args.json, assistant=own_name(known))
@@ -547,7 +623,7 @@ def main(argv=None):
         elif args.command == "rebuild":
             data = rebuild(model)
             check = data["check"]
-            print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, round {data['round']}; "
+            print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, version {data['version']}; "
                   "open viewers reload")
             for p in check["problems"]:
                 print(f"  - {p}")

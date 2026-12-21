@@ -1,10 +1,10 @@
 // "Try sizes": the live-edit panel of Atelier Studio (roadmap stage 4). The person changes a size,
 // the Sculta engine in the page rebuilds the model in a few milliseconds and live.js checks it;
-// the try is a draft shown in place of the model until "Back to the real model". "Ask ... for
-// this" sends an ordinary change record (with what was tried under `live`), so the assistant still
+// the try is a draft shown in place of the model until "Back to the real model". "Add to
+// queue" makes an ordinary change record (with what was tried under `live`), so the assistant still
 // confirms, edits the real script and runs the real checks. Nothing here saves anything.
 import { ai } from "./assistant.js";
-import { loadEngine, rebuild } from "./live.js";
+import { loadEngine, pageTurn, rebuild, tooSlowToProbe } from "./live.js";
 
 const plural = (w) => (w.endsWith("s") ? w : w + "s");
 const PLAIN = [["edge_fillet", "edge rounding"], ["inset_from_edge", "distance from the edge"]];
@@ -33,7 +33,7 @@ export function initLive(ctx) {
         <td class="live-tag" data-tag="${esc(p.name)}"></td></tr>`).join("")}</table></div>
       <div class="live-status" id="live-status"></div>
       <textarea class="textarea" id="live-note" rows="2" placeholder="Add a note (optional)"></textarea>
-      <div class="live-actions"><button type="button" class="primary" id="live-send" data-ai="Ask {ai} for this" disabled>${esc(ai("Ask {ai} for this"))}</button>
+      <div class="live-actions"><button type="button" class="primary" id="live-send" disabled>Add to queue</button>
         <button type="button" class="secondary" id="live-reset" disabled>Back to the real model</button></div>
     </div>`;
   $("#picked").after(card);
@@ -49,10 +49,16 @@ export function initLive(ctx) {
     await loadEngine(M.live);
   }
   // Mark settings that would change an agreed size, by trying each once (a few ms each).
+  // On a model too heavy for that, only the settings agreed by name are marked; a try still says
+  // when it changes an agreed size.
   async function probe() {
+    const slow = tooSlowToProbe((await rebuild(M, src, {})).ms, M.live.params.length);
     for (const p of M.live.params) {
       let agreed = p.locked;
-      if (!agreed) { try { agreed = (await rebuild(M, src, { [p.name]: p.value + p.step })).changed.some((c) => c.agreed); } catch { /* not probeable */ } }
+      if (!agreed && !slow) {
+        await pageTurn();
+        try { agreed = (await rebuild(M, src, { [p.name]: p.value + p.step })).changed.some((c) => c.agreed); } catch { /* not probeable */ }
+      }
       if (agreed) card.querySelector(`[data-tag="${CSS.escape(p.name)}"]`).innerHTML = '<span class="tag agreed" title="Changing this changes a size you agreed. You\'ll be asked first.">Agreed</span>';
     }
   }

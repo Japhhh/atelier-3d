@@ -22,7 +22,7 @@ const text = (page, selector) => page.locator(selector).innerText();
 const says = (page, selector, what) => page.waitForFunction(([s, w]) => document.querySelector(s)?.textContent.includes(w), [selector, what]);
 const replied = (page, n) => page.waitForFunction((k) => document.querySelectorAll("#thread .msg.them:not(#typing)").length === k, n);
 // who said each thing, as the thread shows it
-const thread = (page) => page.evaluate(() => [...document.querySelectorAll("#thread .msg:not(#typing)")].map((m) => [m.previousElementSibling.textContent, m.firstChild.textContent]));
+const thread = (page) => page.evaluate(() => [...document.querySelectorAll("#thread .msg:not(#typing, .queued)")].map((m) => [m.previousElementSibling.textContent, m.firstChild.textContent]));
 const shot = (page, name, selector) => process.env.SHOTS && (selector ? page.locator(selector) : page).screenshot({ path: `${process.env.SHOTS}/assistant-${name}.png` });
 
 // Every piece of text on the page, hidden or not, and every tooltip, label and placeholder
@@ -33,10 +33,12 @@ const words = (page) => page.evaluate(() => {
   return [...new Set(all.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean))];
 });
 // Text that's cut off, runs over what's beside it, or takes two lines where there's room for one
-const misfits = (page) => page.evaluate(() => {
+// (once arrows have finished turning: halfway round, one sticks out of its row for a moment)
+const misfits = (page) => page.evaluate(async () => {
+  await Promise.allSettled(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished));
   const bad = [], box = (e) => e.getBoundingClientRect(), panel = box(document.querySelector(".inspector"));
   // (a parts list row holds two texts; a very long name in the title bar, and the hint in a small window, may end in "...")
-  for (const e of document.querySelectorAll("button:not(.row), .seg label, #conn-text, #round-label, .who, #p-helper, #note, #outbox-note, #hint, #guide b, #guide p, .msg")) {
+  for (const e of document.querySelectorAll("button:not(.row), .seg label, #conn-text, #round-label, .who, #p-helper, #note, #outbox-note, .q-state, #hint, #guide b, #guide p, .msg")) {
     if (!e.checkVisibility({ visibilityProperty: true }) || !e.textContent.trim()) continue;
     const range = document.createRange(); range.selectNodeContents(e);
     const lines = new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.bottom / 6))).size, b = box(e), t = range.getBoundingClientRect(), what = e.textContent.trim(), shortened = getComputedStyle(e).textOverflow === "ellipsis" && (e.id === "conn-text" ? what.length > 30 : innerWidth < 1300);
@@ -76,7 +78,7 @@ async function session(where, name, shots) {
   const card = async () => [await text(page, "#guide-title"), await text(page, "#guide-text")];
   r.away = [await text(page, "#conn-text"), await page.locator("#conn").getAttribute("title"), await text(page, "#outbox-note")];
   await look();
-  await page.locator("#guide-next").click(); await page.locator("#guide-next").click();
+  for (let n = 0; n < 3; n++) { await page.locator("#guide-next").click(); await look(); }
   r.guide.away = await card(); await look();
   await listen(where, name);                                    // it's back: the card says so by itself
   await says(page, "#conn-text", "Connected");
@@ -87,7 +89,7 @@ async function session(where, name, shots) {
   await page.locator("#guide-x").click();
 
   await page.locator("[data-part=seat]").click();
-  r.send = await text(page, "#fb .primary");
+  r.add = await text(page, "#fb .primary"); r.nothing = await text(page, "#send-all");
   await look();
   await changeLegs(page);
   r.agreed = await text(page, "#note");
@@ -100,7 +102,10 @@ async function session(where, name, shots) {
   r.misfitsSmall = await misfits(page); await shot(page, `${shots}-small`);
   await page.setViewportSize(LARGE);
   await page.locator("#live-send").click();
-  await page.locator("#thread .msg.you").waitFor();
+  r.send = await text(page, "#send-all"); await look(); await shot(page, `${shots}-queue`);
+  r.misfitsQueue = await misfits(page);
+  await page.locator("#send-all").click();
+  await page.locator("#thread .msg.you:not(.queued)").waitFor();
   await listen(where, name);                                    // reads it, and says it's reading
   await page.locator("#typing").waitFor();
   r.typing = await text(page, "#typing-who"); await look();
@@ -132,11 +137,13 @@ async function changing(where) {
   await cli("reply", where, "Hello from the first");
   await replied(page, 3);
   await changeLegs(page);
+  await page.locator("#fb textarea").fill("sturdier"); await page.locator("input[name=to]").fill("32"); await page.locator("#fb .primary").click();
+  await changeLegs(page);
   await tryLegs(page);
   const places = async () => ({ connection: await text(page, "#conn-text"), tooltip: await page.locator("#conn").getAttribute("title"), below: await text(page, "#outbox-note"),
-    send: await text(page, "#fb .primary"), ask: await text(page, "#live-send") });
+    send: await text(page, "#send-all") });
   const kept = async () => ({ note: await text(page, "#note"), tried: await text(page, "#live-status .note"), hint: await text(page, "#hint"), guide: await text(page, "#guide-text") });
-  await page.locator("#guide-btn").click(); await page.locator("#guide-next").click();
+  await page.locator("#guide-btn").click(); await page.locator("#guide-next").click(); await page.locator("#guide-next").click();
   r.before = { ...await places(), ...await kept() };
   await listen(where, args.long);
   await says(page, "#conn-text", args.long);

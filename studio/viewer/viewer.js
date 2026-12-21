@@ -1,9 +1,9 @@
 // Atelier Studio viewer (milestone M2). Loads model.json + model.glb written by studio/bundle.py,
 // lets a person point at parts, measure, agree sizes and ask for changes, and turns each request
-// into an atelier.feedback/1 record (checked and saved by skill/scripts/feedback.py).
-// With the Studio server (studio/server/studio.py, M3) records go to POST api/feedback and the
-// conversation with the assistant comes back from GET api/session; without it records wait in this
-// browser's storage and are sent as soon as it connects.
+// into an atelier.feedback/1 record (checked and saved by skill/scripts/feedback.py). Records wait in
+// the queue (queue.js) until the person presses Send. With the Studio server (studio/server/studio.py,
+// M3) they then go to POST api/batch together, and the conversation with the assistant comes back from
+// GET api/session; without it they wait in this browser's storage and are sent as soon as it connects.
 // Live viewing tools (roadmap stage 4): Cut slices the model with a section plane, Size puts a
 // familiar object beside it. Neither changes the feedback records.
 import * as THREE from "three";
@@ -15,6 +15,7 @@ import { ai, setAssistant } from "./assistant.js";
 import { initEnd } from "./end.js";
 import { initDraw } from "./draw.js";
 import { initGuide } from "./guide.js";
+import { isEnter, deliver, initQueue, pictures } from "./queue.js";
 import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -41,7 +42,7 @@ let cmp = null;                     // compare-with-photo state, null when off
 let cut = null;                     // cut-through (section plane) state, null when off
 let ref = null;                     // the familiar object shown for size, null when off
 let lift = 0;                       // pixels the view is raised so the floating bars don't cover the model
-let picked = null, pickedGroup = null, hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
+let picked = null, pickedGroup = null, more = [], hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
 const open = new Set();
 
 // ---------- spec helpers ----------
@@ -147,6 +148,30 @@ function placeOverlays() { const w = stage.clientWidth, h = stage.clientHeight;
 // ---------- sidebar ----------
 const hex = (m) => "#" + m.material.color.getHexString();
 const partRow = (n, child) => `<button class="row${child ? " child" : ""}" data-part="${n}"><span class="swatch" style="background:${hex(meshes[n])}"></span>${partName(n)}${M.parts[n]?.same_as ? `<span class="meta">like ${partName(M.parts[n].same_as)}</span>` : ""}</button>`;
+// The tab and the folded groups are remembered, so a rebuild (which reloads the page) keeps them.
+const SIDE = () => `atelier.side.${M.name}`;
+function keepSide() {
+  try { sessionStorage.setItem(SIDE(), JSON.stringify({ tab: $("#sd2").checked ? "versions" : "parts", closed: Object.keys(M.groups).filter((g) => !open.has(g)) })); } catch { /* not kept */ }
+}
+function showSide() {
+  const versions = $("#sd2").checked, any = open.size > 0;
+  $("#parts").hidden = versions; $("#versions").hidden = !versions;
+  const all = $("#collapse-all"), say = any ? "Collapse all" : "Expand all";      // an arrow, like the groups' own
+  all.hidden = !Object.keys(M.groups).length; all.classList.toggle("away", versions); all.classList.toggle("open", any);
+  all.title = say; all.setAttribute("aria-label", say);
+}
+function startSide() {
+  let was = null;
+  try { was = JSON.parse(sessionStorage.getItem(SIDE())); } catch { /* start fresh */ }
+  for (const id of Object.keys(M.groups)) if (!was?.closed?.includes(id)) open.add(id);
+  $(was?.tab === "versions" ? "#sd2" : "#sd1").checked = true;
+  document.querySelectorAll("[name=side]").forEach((r) => r.addEventListener("change", () => { showSide(); keepSide(); }));
+  $("#collapse-all").addEventListener("click", () => {
+    if (open.size) open.clear(); else Object.keys(M.groups).forEach((g) => open.add(g));
+    buildParts();
+  });
+  showSide();
+}
 function buildParts() {
   const grouped = new Set(Object.values(M.groups).flatMap((g) => g.parts));
   let html = "";
@@ -156,44 +181,72 @@ function buildParts() {
   }
   html += Object.keys(meshes).filter((n) => !grouped.has(n)).sort().map((n) => partRow(n, false)).join("");
   $("#parts").innerHTML = html;
-  document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.part, null)));
+  document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", (e) => (e.shiftKey ? alsoPick([b.dataset.part]) : pick(b.dataset.part, null))));
   document.querySelectorAll("[data-chev]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation();
     open.has(b.dataset.chev) ? open.delete(b.dataset.chev) : open.add(b.dataset.chev); buildParts(); }));
-  document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", () => pickGroup(r.dataset.group)));
-  markSidebar();
+  document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", (e) => (e.shiftKey && picked ? alsoPick(M.groups[r.dataset.group].parts) : pickGroup(r.dataset.group))));
+  markSidebar(); showSide(); keepSide();
 }
 function markSidebar() {
-  document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && b.dataset.part === picked);
+  document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && pickedNames().includes(b.dataset.part));
     b.classList.toggle("ingroup", !!pickedGroup && M.groups[pickedGroup].parts.includes(b.dataset.part)); });
-  document.querySelectorAll("[data-group]").forEach((r) => r.classList.toggle("selected", r.dataset.group === pickedGroup));
+  document.querySelectorAll("[data-group]").forEach((r) => { const id = r.dataset.group; r.classList.toggle("selected", id === pickedGroup);
+    r.classList.toggle("ingroup", id !== pickedGroup && !open.has(id) && M.groups[id].parts.some((n) => pickedNames().includes(n))); });      // a picked part is folded away in here
 }
-// Earlier rounds can be looked at (read-only) when their build was kept; "now" goes back.
-let viewing = null;                 // the round shown instead of now, or null
+// Every new model is a version. Earlier ones can be looked at (read-only) when their build was kept; "now" goes back.
+let viewing = null;                 // the version shown instead of now, or null
+const madeAt = (v) => { const d = new Date(v.at || NaN); return isNaN(d) ? "" : `, made ${d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`; };
 function buildVersions() {
-  const rows = M.versions.map((v) => {
-    const same = v.build === M.build, can = v.glb && !same;
-    const tip = same ? "The same as now: nothing has changed since this round." : can ? `Show round ${v.round}` : "This round wasn't kept, so it can't be shown.";
-    return `<button type="button" class="row${viewing === v.round ? " selected" : ""}" data-round="${v.round}" title="${tip}"${can ? "" : " disabled"}>${ICON_CLOCK} Round ${v.round}<span class="meta">${same ? "same as now" : v.accepted ? "agreed" : ""}</span></button>`;
-  });
-  rows.push(`<button type="button" class="row${viewing === null ? " selected" : ""}" data-round="now">${ICON_CLOCK} Round ${M.round}<span class="meta">now</span></button>`);
-  $("#versions").innerHTML = rows.join("");
-  document.querySelectorAll("[data-round]").forEach((b) => b.addEventListener("click", () => viewRound(b.dataset.round)));
+  const row = (v, now) => {
+    const same = !now && v.build === M.build, can = now || (v.glb && !same);
+    const tip = now ? `The model as it is now${madeAt(v)}` : same ? "The same as now." : can ? `Show version ${v.version}${madeAt(v)}` : "This version wasn't kept, so it can't be shown.";
+    const meta = [v.accepted && "agreed", now ? "now" : same && "same as now"].filter(Boolean).join(", ");
+    return `<button type="button" class="row${viewing === (now ? null : v.version) ? " selected" : ""}" data-version="${now ? "now" : v.version}" title="${esc(tip)}"${can ? "" : " disabled"}>${ICON_CLOCK} Version ${v.version}<span class="meta">${meta}</span></button>`;
+  };
+  const current = M.versions.find((v) => v.version === M.version) || { version: M.version };
+  $("#versions").innerHTML = row(current, true) + M.versions.filter((v) => v !== current).sort((a, b) => b.version - a.version).map((v) => row(v, false)).join("");
+  document.querySelectorAll("[data-version]").forEach((b) => b.addEventListener("click", () => viewVersion(b.dataset.version)));
 }
 let viewSeq = 0, liveApi = null;
-async function viewRound(r) {
+async function viewVersion(r) {
   const mine = ++viewSeq;                       // a later click wins over a slow load
   if (r === "now") { viewing = null; showDraft(null); buildVersions(); liveApi?.update(); return; }  // a try in progress comes back
-  const v = M.versions.find((x) => String(x.round) === r);
+  const v = M.versions.find((x) => String(x.version) === r);
   if (!v?.glb) return;
   const g = await loadGLB(v.glb);
   if (mine !== viewSeq) return;
-  showDraft(g.scene); viewing = v.round; buildVersions();
-  $("#hint").textContent = `You're looking at round ${v.round}. Click Round ${M.round} to go back to now.`;
+  showDraft(g.scene); viewing = v.version; buildVersions();
+  $("#hint").textContent = `You're looking at version ${v.version}. Click Version ${M.version} to go back to now.`;
 }
 
 // ---------- selection ----------
 function highlight(names) { lit = names; for (const [n, m] of Object.entries(meshes)) {
   m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); cut?.caps[n]?.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); } }
+// Everything that's picked: one part, a group's parts, or several picked with Shift (`more` holds those
+// after the first, each with the spot that was clicked).
+const pickedNames = () => (pickedGroup ? M.groups[pickedGroup].parts : picked ? [picked, ...more.map((x) => x.name)] : []);
+const isMany = () => more.length > 0;
+// Shift: add parts to what's picked, or take them out when they're all in it already.
+function alsoPick(names, h = null) {
+  names = names.filter((n) => meshes[n]);
+  if (!picked) return names.length > 1 ? pickMany(names.map((name) => ({ name, hit: null }))) : pick(names[0], h);
+  const now = pickedGroup ? pickedNames().map((name) => ({ name, hit: null })) : [{ name: picked, hit }, ...more];
+  const has = (n) => now.some((x) => x.name === n);
+  const next = names.every(has) ? now.filter((x) => !names.includes(x.name)) : [...now, ...names.filter((n) => !has(n)).map((name) => ({ name, hit: h }))];
+  if (next.length) pickMany(next);             // (the last one stays)
+}
+function pickMany(list) {
+  pick(list[0].name, list[0].hit);
+  if (list.length === 1) return;
+  more = list.slice(1);
+  const shut = more.map((x) => groupOf(x.name)).filter((g) => g && !open.has(g));
+  if (shut.length) { shut.forEach((g) => open.add(g)); buildParts(); }
+  highlight(pickedNames()); markSidebar();
+  $("#p-title").textContent = `${list.length} parts`;
+  $("#p-where").textContent = `${pickedNames().map(partName).join(", ")}. Your comment will be about all of them.`;
+  $("#p-sizes").innerHTML = ""; $("#p-helper").style.display = "none";
+  $("#k1").checked = true; updateForm();
+}
 function pickGroup(id) {
   const g = M.groups[id];
   pick(g.parts[0], null);
@@ -202,35 +255,41 @@ function pickGroup(id) {
   $("#p-where").textContent = `A group of ${g.parts.length} parts: ${g.parts.map(partName).join(", ")}.`
     + (g.parts.every((n) => n === g.parts[0] || M.parts[n]?.same_as === g.parts[0]) ? " They share these sizes, so a change applies to all of them." : "");
 }
-function pick(name, h) {
-  picked = name; hit = h; pickedGroup = null; highlight([name]);
-  const grp = groupOf(name); if (grp && !open.has(grp)) { open.add(grp); buildParts(); }
-  markSidebar();
-  $("#p-title").textContent = partName(name);
-  const via = M.parts[name]?.same_as;
-  $("#p-where").textContent = (h ? `You clicked ${h.cutFace ? "the cut face" : sideName[h.face]}, ${Math.round(h.point_mm[2])} mm up.` : "Selected from the sidebar.")
-    + (grp ? ` Part of ${M.groups[grp].title}.` : "") + (via ? ` Same sizes as ${partName(via)}.` : "");
+// Agreeing a size is queued like everything else (copies share it: agreeing Leg 1's agrees Leg 2's)
+const isQueued = (name, key) => !!queue?.list().some((r) => { const [n, k] = r.kind === "keep" ? r.edit.param.split(".") : []; return k === key && owner(n, k) === owner(name, key); });
+function drawSizes(name) {
   $("#p-sizes").innerHTML = sizes(name).map(([k, v]) => {
     const src = M.sources[`${name}.${k}`] ?? M.sources[`${owner(name, k)}.${k}`];
     const unc = M.uncertainty[`${name}.${k}`] ?? M.uncertainty[`${owner(name, k)}.${k}`];
     const srcTag = src === "assumed" ? '<span class="tag guess">Please check</span> '
       : src === "image" ? `<span class="tag photo" title="Measured from your photo${unc ? `, ± ${unc} %` : ""}">From photo</span> ` : "";
     const status = isAgreed(name, k) ? '<span class="tag agreed">Agreed</span>'
+      : isQueued(name, k) ? '<span class="tag queued" title="In your queue. It counts once you press Send.">Queued</span>'
       : `<button type="button" class="agree" data-agree="${k}" title="Happy with this size? Agree it, and it won't change without asking you.">${ICON_CHECK}Agree</button>`;
     return `<tr><td>${sizeName(k)}</td><td class="v">${v} mm</td><td style="text-align:right;white-space:nowrap">${srcTag}${status}</td></tr>`;
   }).join("");
-  $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
   document.querySelectorAll("[data-agree]").forEach((b) => b.addEventListener("click", () => agree(b.dataset.agree)));
+}
+function pick(name, h) {
+  picked = name; hit = h; pickedGroup = null; more = []; highlight([name]);
+  const grp = groupOf(name); if (grp && !open.has(grp)) { open.add(grp); buildParts(); }
+  markSidebar();
+  $("#p-title").textContent = partName(name);
+  const via = M.parts[name]?.same_as;
+  $("#p-where").textContent = (h ? `You clicked ${h.cutFace ? "the cut face" : sideName[h.face]}, ${Math.round(h.point_mm[2])} mm up.` : "Selected from the sidebar.")
+    + (grp ? ` Part of ${M.groups[grp].title}.` : "") + (via ? ` Same sizes as ${partName(via)}.` : "");
+  drawSizes(name);
+  $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
   $("[name=param]").innerHTML = sizes(name).map(([k, v]) => `<option value="${k}">${sizeName(k)} · now ${v} mm</option>`).join("");
   $("#fb").style.display = ""; updateForm();
-  $("#hint").textContent = "Say what you'd like in the inspector, then Send.";
+  $("#hint").textContent = "Say what you'd like, then press Enter. Hold Shift to pick more parts.";
   guide?.picked();
 }
 function updateForm() {
   if (!picked) { $("#k1").checked = true; }
-  $("#fb .seg").style.display = picked ? "" : "none";
+  $("#fb .seg").style.display = picked && !isMany() ? "" : "none";      // several parts: a comment about all of them
   $("label[for=k1]").textContent = cmp ? "Compare" : "Comment";
-  $("textarea[name=text]").placeholder = cmp ? "What looks different from the photo?" : "Add a note (optional for a size change)";
+  $("textarea[name=text]").placeholder = cmp ? "What looks different from the photo?" : isMany() ? "What would you like for these parts?" : "Add a note (optional for a size change)";
   const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
   $("#size-row").style.display = kind === "comment" ? "none" : "";
   $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
@@ -368,7 +427,7 @@ $("#cmp-frame").addEventListener("click", (e) => {
   if (u < 0 || u > 1 || v < 0 || v > 1) return;
   setPhotoPoint([Math.round(u * 1000) / 1000, Math.round(v * 1000) / 1000]);
   if (!picked) compareInspector();
-  $("#hint").textContent = "Now say what's different there, and Send.";
+  $("#hint").textContent = "Now say what's different there, and add it to the queue.";
 });
 document.querySelectorAll("[name=cmp]").forEach((r) => r.addEventListener("change", () => setCompareMode(r.value)));
 $("#cmp-fade").addEventListener("input", (e) => { if (!cmp) return; cmp.opacity = Number(e.target.value) / 100; $("#cmp-over").style.opacity = cmp.opacity; });
@@ -591,7 +650,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   const h = cast(e); if (!h) return;
   if (tool === "measure") return measure(h.point);
   const n = h.capNormal || h.face.normal.clone().transformDirection(h.object.matrixWorld);
-  pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n), ...(h.capNormal ? { cutFace: true } : {}) });
+  const spot = { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n), ...(h.capNormal ? { cutFace: true } : {}) };
+  if (e.shiftKey) alsoPick([h.object.userData.part], spot); else pick(h.object.userData.part, spot);
 });
 let lastMeasure = null;
 function measure(p) {
@@ -612,20 +672,21 @@ function measure(p) {
 // ---------- records ----------
 function camRec() { return { position_mm: toMM(camera.position).map(Math.round), target_mm: toMM(controls.target).map(Math.round), fov: camera.fov }; }
 function record(kind, extra) {
-  return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, kind,
+  return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, version: M.version, kind,
     part: picked, group: pickedGroup, face: hit ? hit.face : null, point_mm: hit ? hit.point_mm : null, normal: hit ? hit.normal : null,
+    ...(isMany() && !("part" in extra) ? { parts: pickedNames() } : {}),
     camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(),
     ...(hit?.cutFace && cut ? { cut: { axis: { z: "across", x: "front_to_back", y: "side_to_side" }[cut.axis], at_mm: Math.round(cut.mm) } } : {}), ...extra };
 }
 function say(who, html, by) {
   $("#empty")?.remove();
-  const t = $("#thread");
+  const t = $("#thread"), last = $("#queue");      // the queue stays at the end
   if (who === "studio") {                 // Studio's own notices, never shown as the assistant's
-    const n = document.createElement("div"); n.className = "notice"; n.innerHTML = html; t.append(n); t.scrollTop = t.scrollHeight; return n;
+    const n = document.createElement("div"); n.className = "notice"; n.innerHTML = html; last.before(n); t.scrollTop = t.scrollHeight; return n;
   }
   const w = document.createElement("div"); w.className = "who " + (who === "you" ? "you" : ""); w.textContent = who === "you" ? "You" : by || ai("{Ai}");
   const m = document.createElement("div"); m.className = "msg " + (who === "you" ? "you" : "them"); m.innerHTML = html;
-  t.append(w, m); t.scrollTop = t.scrollHeight; return m;
+  last.before(w, m); t.scrollTop = t.scrollHeight; return m;
 }
 // The conversation lives on the Studio server (studio/server/studio.py) as numbered events:
 // the person's records, the assistant's replies (some with answer buttons), answers and rebuilds.
@@ -633,6 +694,7 @@ function say(who, html, by) {
 // Without the server, records wait in this browser's storage and are sent once it's back.
 const OUTBOX = () => `atelier.outbox.${M.name}`;
 const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
+let queue = null;                        // what waits for Send (queue.js)
 function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
 let server = false, assistant = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastReply = 0;
 const localShown = new Set(), replyEls = {};
@@ -643,10 +705,10 @@ function showConnection() {
   $("#conn").classList.toggle("on", here);
   $("#conn-text").textContent = !server ? "Not connected" : ai(here ? "Connected to {ai}" : "{Ai} is away");
   $("#conn").title = !server ? "Studio isn't running. Comments are kept here until it is."
-    : ai(here ? "{Ai} is reading what you send." : "Comments are saved. {Ai} will reply when it's back.");
-  $("#outbox-note").textContent = here ? ai("Comments go straight to {ai}.")
-    : server ? ai("Comments are saved. {Ai} will reply when it's back.")
-    : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They're sent when Studio is connected.`
+    : ai(here ? "{Ai} reads what you send." : "Comments are saved. {Ai} will reply when it's back.");
+  $("#outbox-note").textContent = here ? ai("{Ai} gets your comments when you press Send.")
+    : server ? ai("{Ai} is away. What you send is saved, and answered when it's back.")
+    : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. ${n > 1 ? "They're" : "It's"} sent when Studio is connected.`
     : "Comments are kept on this computer until Studio is connected.";
   guide?.connection();
 }
@@ -654,38 +716,43 @@ class Refused extends Error {}
 async function postJSON(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
-  if (r.status >= 400 && r.status < 500 && r.status !== 404) throw new Refused(data.error || String(r.status), { cause: data });
-  if (!r.ok) throw new Error(String(r.status));
+  if (r.status >= 400 && r.status < 500 && r.status !== 404) throw Object.assign(new Refused(data.error || String(r.status), { cause: data }), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(String(r.status)), { status: r.status });
   return data;
 }
-// Send what waited in this browser. One tab at a time (they share the storage), and each comment
-// leaves the outbox as soon as it's delivered, so nothing is sent twice or dropped by another tab.
+// Send what waited in this browser, all together. One tab at a time (they share the storage), and it
+// leaves the outbox once it's delivered, so nothing is sent twice or dropped by another tab.
+// Returns how many the server refused.
 async function flush() {
   const run = async () => {
-    let refused = 0;
-    for (const rec of outbox()) {
-      try { await postJSON("api/feedback", rec); }
-      catch (e) {
-        if (!(e instanceof Refused)) return refused;       // not connected after all: try again later
-        refused += 1;
-        say("studio", `This comment couldn't be sent, because the model changed while Studio was away: “${esc(rec.text || summary(rec) || "")}”. Please send it again.`)
-          .title = (e.cause?.errors || []).join("\n");
-      }
-      setOutbox(outbox().filter((r) => r.created !== rec.created));
+    const recs = outbox();
+    if (!recs.length) return 0;
+    let results;
+    try { results = await deliver(postJSON, recs); } catch { return 0; }       // not connected after all: try again later
+    const bad = recs.filter((_, i) => !results[i].ok);
+    if (bad.length) {
+      queue.back(bad);                       // before they leave the outbox, so they're always somewhere
+      say("studio", `${bad.length === 1 ? "A comment" : `${bad.length} comments`} couldn't be sent, because the model changed while Studio was away. ${bad.length === 1 ? "It's" : "They're"} back in your queue.`)
+        .title = bad.flatMap((rec) => results[recs.indexOf(rec)].errors || []).join("\n");
     }
-    return refused;
+    const done = new Set(recs.map((r) => r.created));
+    setOutbox(outbox().filter((r) => !done.has(r.created)));
+    return bad.length;
   };
   return navigator.locks ? navigator.locks.request(OUTBOX(), run) : run();
 }
+window.atelierQueue = () => queue.list();
 window.atelierOutbox = () => outbox();           // read by the browser test and for developers
 
 // ---------- thread ----------
 const pinAt = (mm) => new THREE.Vector3(mm[0] / 1000, mm[2] / 1000, -mm[1] / 1000);
-function addPin(point) {
-  pins += 1;
-  if (point) { const pin = document.createElement("div"); pin.className = "overlay pin"; pin.textContent = pins; addOverlay(pin, point, "pin"); }
-  return pins;
+function putPin(n, point, extra = "") {
+  const pin = document.createElement("div"); pin.className = "overlay pin" + extra; pin.textContent = n; addOverlay(pin, point, "pin");
+  return pin;
 }
+const pointOf = (rec) => (rec.build === M.build && rec.point_mm ? pinAt(rec.point_mm) : null);
+const several = (names) => (names.length > 4 ? `${names.slice(0, 3).map(partName).join(", ")} and ${names.length - 3} more` : names.map(partName).join(", "));
+const where = (rec) => (rec.parts?.length ? several(rec.parts) : rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : rec.kind === "compare" ? "Photo" : M.title);
 function summary(rec) {
   const [, key] = String(rec.edit?.param || "").split(".");
   if (rec.kind === "change") return `${sizeName(key)} ${rec.edit.from} → ${rec.edit.to} mm`;
@@ -695,11 +762,10 @@ function summary(rec) {
   return "";
 }
 function showMine(rec) {
-  const point = rec.build === M.build && rec.point_mm ? pinAt(rec.point_mm) : null;
-  const n = addPin(point);
-  const where = rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : rec.kind === "compare" ? "Photo" : M.title;
+  const n = ++pins, point = pointOf(rec);
+  if (point) putPin(n, point);
   const s = summary(rec);
-  say("you", `<b>${n} · ${esc(where)}</b>${s ? "<br>" + s : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
+  say("you", `<b>${n} · ${esc(where(rec))}</b>${s ? "<br>" + s : ""}${rec.text ? "<br>" + esc(rec.text) : ""}`);
 }
 const paragraphs = (t) => esc(t).replace(/\n/g, "<br>");
 function showReply(e) {
@@ -734,6 +800,7 @@ function render(e) {
   if (e.who === "person") lastPerson = e.seq; else lastReply = e.seq;
   if (e.type === "feedback") {
     if (!localShown.has(e.record?.created)) showMine(e.record || {});
+    queue.arrived(e.record);
     if ((e.warnings || []).some((w) => w.startsWith("stale"))) say("studio", esc(ai("This comment was made on an older version. {Ai} will check it still applies.")));
   } else if (e.type === "reply") showReply(e);
   else if (e.type === "answer") markAnswer(e.to, e.choice);
@@ -745,22 +812,26 @@ function showTyping() {
   let t = $("#typing");
   if (on && !t) { t = say("them", '<span class="spinner"></span>Reading this…'); t.id = "typing"; t.previousElementSibling.id = "typing-who"; }
   if (!on && t) { t.remove(); $("#typing-who")?.remove(); }
-  if (on && t && t !== $("#thread").lastElementChild) { const w = $("#typing-who"); $("#thread").append(w, t); }
+  if (on && t && t.nextElementSibling !== $("#queue")) $("#queue").before($("#typing-who"), t);
 }
 function apply(data) {
   const wasServer = server;
   server = true; assistant = data.state ?? "away"; setAssistant(data.assistant); delivered = data.delivered || 0;
   const again = `atelier.reloadedFor.${M.name}`;
   if (data.build && data.build !== M.build && sessionStorage.getItem(again) !== data.build) {
+    queue.save();
     // the bundle was rebuilt before this page asked for the first time: load the new one
     sessionStorage.setItem(again, data.build); sessionStorage.setItem(`atelier.showBefore.${M.name}`, "1"); location.reload(); return false;
   }
   if (stamp === null) stamp = data.stamp;
   else if (data.stamp && data.stamp !== stamp) {           // rebuilt: load the new version, showing what changed
+    queue.save();                                          // what's being edited isn't lost
     sessionStorage.setItem(`atelier.showBefore.${M.name}`, "1"); location.reload(); return false;
   }
   $("#typing")?.remove(); $("#typing-who")?.remove();
+  const sentBefore = pins;
   for (const e of data.events) render(e);
+  if (pins !== sentBefore) queue.draw();                   // the queue's numbers follow on
   showTyping(); showConnection(); endApi?.show();
   if (ended) { endApi?.done(); return false; }             // ended here or in another tab: Studio is closing
   if (!wasServer) flush();
@@ -783,26 +854,34 @@ async function pollLoop() {
   }
 }
 
-async function send(rec) {
-  if (viewing !== null) { say("studio", `You're looking at round ${viewing}. Go back to Round ${M.round} (now) to comment on the model.`); return false; }
-  if (server) {
-    try { await postJSON("api/feedback", { ...rec, picture: picture() }); if (rec.kind !== "keep") guide?.sent(); return refresh(); }
-    catch (e) {
-      if (e instanceof Refused) { say("studio", "Studio couldn't send this, because it doesn't match the model as it is now. Select the part again and retry.").title = (e.cause?.errors || []).join("\n"); return; }
-      server = false;
-    }
-  }
-  localShown.add(rec.created); showMine(rec);
-  setOutbox([...outbox(), rec]);
-  if (rec.kind !== "keep") guide?.sent();
-  say("studio", "Saved on this computer. It's sent as soon as Studio is connected.");
+// Into the queue; false when it can't be, because an earlier version is on screen.
+function enqueue(rec) {
+  if (viewing !== null) { say("studio", `You're looking at version ${viewing}. Go back to Version ${M.version} (now) to comment on the model.`); return false; }
+  let view; try { view = picture(); } catch { /* sent without one */ }
+  queue.add(rec, view);
+  if (rec.kind !== "keep") guide?.queued();
+}
+let queuePins = [];
+function startQueue() {
+  queue = initQueue({ M, $, esc, postJSON, summary, where, say: (t) => say("studio", t), connected: () => server,
+    lost: () => { server = false; showConnection(); },
+    later: (recs) => {                     // Studio isn't there: shown as sent, and delivered by flush()
+      for (const rec of recs) { localShown.add(rec.created); showMine(rec); }
+      setOutbox([...outbox(), ...recs]); guide?.sent();
+      say("studio", `Saved on this computer. ${recs.length === 1 ? "It's" : "They're"} sent as soon as Studio is connected.`);
+    },
+    sent: async (n) => { await refresh(); if (n) guide?.sent(); },
+    clearPins: () => { for (const el of queuePins) { el.remove(); const i = tracked.findIndex((t) => t.el === el); if (i >= 0) tracked.splice(i, 1); } queuePins = []; },
+    pin: (rec, i) => { const n = pins + i + 1; if (pointOf(rec)) queuePins.push(putPin(n, pointOf(rec), " queued")); return n; },
+    changed: () => { if (picked && !isMany()) drawSizes(picked); } });
+  queue.draw();
 }
 
 function agree(key) {
   if (!picked) return;
   const cur = sizes(picked).find(([k]) => k === key);
   const rec = record("keep", { edit: { param: `${picked}.${key}`, from: cur[1], to: cur[1] } });
-  send(rec);
+  enqueue(rec);
 }
 $("#fb").addEventListener("submit", (e) => {
   e.preventDefault(); if (!picked && !cmp) return;
@@ -814,10 +893,34 @@ $("#fb").addEventListener("submit", (e) => {
   const looking = cmp ? { compare: { mode: cmp.mode, ...(cmp.mode === "over" ? { opacity: cmp.opacity } : {}) }, photo_point: cmp.point } : {};
   const rec = kind === "change" ? record("change", { text, edit: { param: `${picked}.${key}`, from: cur[1], to }, ...looking })
     : record(cmp ? "compare" : "comment", { text, ...looking });
-  send(rec);
-  if (viewing !== null) return;            // held back: keep what they typed for when they're back to now
+  if (enqueue(rec) === false) return;            // held back: keep what they typed for when they're back to now
   $("#fb").reset(); if (cmp) setPhotoPoint(null); updateForm();
 });
+// Enter does what the button under the box does; Shift+Enter starts a new line.
+for (const [box, go] of [["#fb textarea", () => $("#fb").requestSubmit()], ["#live-note", () => $("#live-send").click()]])
+  document.addEventListener("keydown", (e) => { if (e.target.matches?.(box) && isEnter(e)) { e.preventDefault(); if (!e.repeat) go(); } });
+// Something half typed isn't lost when a new version (or a refresh) reloads the page.
+const DRAFT = () => `atelier.draft.${M.name}`;
+addEventListener("pagehide", () => {
+  if (!M) return;
+  queue?.save();                           // a queued comment being edited
+  const f = new FormData($("#fb")), text = f.get("text") || "", to = f.get("to") || "";
+  if (!picked || ended || !(text.trim() || to)) return sessionStorage.removeItem(DRAFT());
+  sessionStorage.setItem(DRAFT(), JSON.stringify({ part: picked, group: pickedGroup, more: more.map((x) => x.name), kind: f.get("kind"), param: f.get("param"), to, text }));
+});
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem(DRAFT())); } catch { /* nothing kept */ }
+  sessionStorage.removeItem(DRAFT());
+  if (!d || !meshes[d.part]) return;
+  const unfolded = [...open];
+  if (d.group && M.groups[d.group]) pickGroup(d.group);
+  else pickMany([d.part, ...(d.more || []).filter((n) => meshes[n])].map((name) => ({ name, hit: null })));
+  open.clear(); unfolded.forEach((g) => open.add(g)); buildParts();      // picking unfolds its group: leave the list as they had it
+  $(d.kind === "change" ? "#k2" : "#k1").checked = true;
+  if ([...$("[name=param]").options].some((o) => o.value === d.param)) $("[name=param]").value = d.param;
+  $("[name=to]").value = d.to; $("textarea[name=text]").value = d.text; updateForm();
+}
 
 // ---------- appearance ----------
 function setTheme(t) { document.documentElement.dataset.theme = t;
@@ -840,7 +943,7 @@ function adoptMeshes(root) {
 }
 function dispose(root) { root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
 function showDraft(root) {
-  if (viewing !== null) { viewing = null; buildVersions(); }   // a try (or now) replaces an old round
+  if (viewing !== null) { viewing = null; buildVersions(); }   // a try (or now) replaces an old version
   const next = root || realRoot;
   if (next === shownRoot) return;
   const wasCut = cut && { axis: cut.axis, mm: cut.mm, flip: cut.flip };   // the cut follows the swap
@@ -857,7 +960,7 @@ function showDraft(root) {
     const s = $("#cut-at"); wasCut.mm = Math.min(Number(s.max), Math.max(Number(s.min), wasCut.mm));
     cut.mm = wasCut.mm; cut.flip = wasCut.flip; $("#cut-at").value = wasCut.mm; $("#cut-flip").classList.toggle("on", wasCut.flip); placeCut();
   }
-  if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
+  if (picked) highlight(pickedNames());
   stage.classList.toggle("draft", !!root);
   if (root) $("#hint").dataset.ai = "You're trying sizes. Nothing is saved until {ai} makes the change."; else delete $("#hint").dataset.ai;
   $("#hint").textContent = root ? ai("You're trying sizes. Nothing is saved until {ai} makes the change.") : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
@@ -874,8 +977,9 @@ function picture() {
   bg.addColorStop(0, css.getPropertyValue("--stage-top").trim() || "#fff"); bg.addColorStop(1, css.getPropertyValue("--stage-bottom").trim() || "#eee");
   g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(src, 0, 0, c.width, c.height);
-  if (hit) {
-    const p = hit.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * renderer.getPixelRatio();
+  for (const { hit: h } of [{ hit }, ...more]) {
+    if (!h) continue;
+    const p = h.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * renderer.getPixelRatio();
     g.beginPath(); g.arc(x, y, r + 3 * k * renderer.getPixelRatio(), 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = "#0071e3"; g.fill();
   }
@@ -902,15 +1006,15 @@ async function loadPrevious() {
 async function main() {
   M = await fetch("model.json").then((r) => r.json());
   setAssistant(null);                    // until the server says who it is
-  M.groups ??= {}; M.locked ??= {}; M.sources ??= {}; M.uncertainty ??= {}; M.versions ??= [];
+  M.groups ??= {}; M.locked ??= {}; M.sources ??= {}; M.uncertainty ??= {}; M.versions ??= []; M.version ??= 1;
   document.title = `${M.title} · Atelier Studio`;
   $("#model-title").textContent = M.title;
-  $("#round-label").textContent = `Round ${M.round}`;
+  $("#version-label").textContent = `Version ${M.version}`;
   const ok = M.check && M.check.pass;
   $("#check-label").className = ok ? "ok" : "status-bad";
   $("#check-label").textContent = ok ? "Checked: all parts touch, nothing floats" : `Check failed: ${(M.check?.problems || []).length} problem${(M.check?.problems || []).length === 1 ? "" : "s"}`;
   if (!ok) $("#check-label").title = (M.check?.problems || []).join("\n");
-  for (const id of Object.keys(M.groups)) open.add(id);
+  startSide();
   buildVersions();
   if (M.image) {
     $("#cmp-side-img").src = M.image.file; $("#cmp-over").src = M.image.file; setPhotoPoint(null);
@@ -923,20 +1027,20 @@ async function main() {
   modelBox = box; modelSpan = span;
   home = { target: c.clone(), radius: size.length() / 2, dir: new THREE.Vector3(0.85, 0.55, 1.15).normalize() };
   fitShadow(box);
-  buildGrid(span); goHome(); buildParts(); showConnection();
+  buildGrid(span); goHome(); buildParts(); startQueue(); showConnection();
   await loadPrevious().catch(() => {});
-  const live = initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send, showDraft,
+  const live = initLive({ M, $, esc, partName, sizeName, icons: { chev: ICON_CHEV }, record, send: enqueue, showDraft,
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
-  initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null, viewingRound: () => viewing });
+  initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null, viewingVersion: () => viewing });
   liveApi = live;
-  endApi = initEnd({ M, $, esc, flush, postJSON, outbox, assistant: () => assistant, isTrying: () => shownRoot !== realRoot && viewing === null,
+  endApi = initEnd({ M, $, esc, flush, postJSON, outbox, queue, assistant: () => assistant, isTrying: () => shownRoot !== realRoot && viewing === null,
     openQuestion: () => [...document.querySelectorAll("#thread .msg.them")].at(-1)?.querySelector(".actions") != null });
-  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
+  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked: isMany() ? null : picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
   guide = initGuide({ M, $, picked: () => !!picked, connected: () => server && assistant !== "away" });
-  guide.start();
+  guide.start(); restoreDraft();
   pollLoop();
   if (smooth) document.documentElement.classList.remove("plain");      // still a fast enough computer
   sessionStorage.removeItem("atelier.tries");       // see index.html

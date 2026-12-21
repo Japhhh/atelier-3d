@@ -5,8 +5,9 @@
 // the part's own size and moves least else) becomes the face's handle. Dragging maps the pointer,
 // along the face's direction on screen, to that setting and rebuilds through "Try sizes", so the
 // panel's field, its checks and its "agreed" warnings all show. Release keeps the draft; Escape
-// puts it back. The drag itself is remembered and sent with "Ask ... for this" as live.drag.
-import { rebuild } from "./live.js";
+// puts it back. A model too heavy to try every setting on gets no grips (live.js, PROBE_LIMIT_MS);
+// its sizes are changed in the panel. The drag itself is remembered and sent with "Ask ... for this" as live.drag.
+import { pageTurn, rebuild, tooSlowToProbe } from "./live.js";
 import { settingLabel } from "./liveui.js";
 
 // Faces in the model's terms (mm, Z up): axis 0/1/2 = x/y/z, sign +1 = the max side.
@@ -66,19 +67,23 @@ export function initHandles(ctx) {
   const label = document.createElement("div"); label.className = "hlabel"; label.hidden = true; layer.append(label);
 
   const probes = new Map();         // settings (JSON) -> Promise<{ base, probes }>
+  let tooSlow = false;              // once a build shows this model is too heavy, don't try again
   let original = null;              // the real model's build, for live.drag.from_mm
   let shown = { key: null, faces: [] }, els = [], drag = null, wanted = null, frame = 0;
   const GAP = 9;                    // px from the face to the grip's centre, outward
 
   const resolve = (n) => { const p = M.parts[n] || {}; return p.same_as ? { ...M.parts[p.same_as], ...p } : p; };
   async function probeAt(values) {
+    if (tooSlow) return { base: {}, probes: [] };
     const key = JSON.stringify(values);
     if (!probes.has(key)) probes.set(key, (async () => {
       const src = await live.source();
       const base = await rebuild(M, src, values);
       const was = new Set(base.changed.filter((c) => c.agreed).map((c) => `${c.part}.${c.key}=${c.to}`));
       const out = [];
+      if (tooSlowToProbe(base.ms, params.length)) { tooSlow = true; return { base: base.built, probes: out }; }
       for (const p of params) {
+        await pageTurn();
         try {
           const r = await rebuild(M, src, { ...values, [p.name]: round(values[p.name] + p.step) });
           out.push({ param: p.name, step: p.step, built: r.built,

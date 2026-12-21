@@ -7,7 +7,8 @@ Usage:
   feedback.py build models/<name>/spec.yaml                       (prints the current build id)
 
 A record is one comment on one model, in the format "atelier.feedback/1":
-  model, build, round, kind (comment | measure | change | keep | compare), part, group, face,
+  model, build, round, kind (comment | measure | change | keep | compare), part, group, parts (when
+  several were picked with Shift: all of them, `part` first; comment and compare only), face,
   point_mm, normal, camera, text, edit {param, from, to}, measure {a_mm, b_mm, distance_mm},
   screenshot, created; and when sent while comparing with the photo, compare {mode: side | over,
   opacity} and photo_point [across, down] (fractions of the photo from its top-left corner);
@@ -94,6 +95,17 @@ def check_record(rec, spec, current_build=None, locked=None):
             errors.append(f"group {group!r} is not in the spec (groups: {', '.join(sorted(members)) or 'none'})")
         elif part is not None and part not in members[group]:
             errors.append(f"part {part!r} is not in group {group!r}")
+    several = rec.get("parts")
+    if several is not None:
+        if not isinstance(several, list) or len(several) < 2 or not all(isinstance(p, str) for p in several) \
+                or len(set(several)) != len(several):
+            errors.append("parts must be a list of two or more different part names")
+        else:
+            errors += [f"part {p!r} is not in the spec" for p in several if p not in parts]
+            if several[0] != part or group is not None:
+                errors.append("parts starts with `part`, and has no group")
+            if kind not in ("comment", "compare"):
+                errors.append(f"a {kind} is about one part, not several")
     if rec.get("face") is not None and rec.get("face") not in FACES:
         errors.append(f"face must be one of {', '.join(FACES)} or null, not {rec.get('face')!r}")
     for key in ("point_mm", "normal"):

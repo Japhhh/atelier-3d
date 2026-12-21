@@ -92,7 +92,8 @@ try {
   out.sent = { field: await value(s.param) };
   await page.locator("#live-note").fill("Chunkier seat");
   await page.locator("#live-send").click();
-  await page.locator("#thread .msg.you").first().waitFor();
+  await page.locator("#send-all").click();
+  await page.locator("#thread .msg.you:not(.queued)").first().waitFor();
   out.bubble = await page.locator("#thread .msg.you").first().innerText();
   await page.close();
 } catch (e) {

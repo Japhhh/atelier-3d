@@ -37,7 +37,9 @@ try {
 
   await page.locator("#live-note").fill("A bit sturdier");
   await page.locator("#live-send").click();
-  await page.locator("#thread .msg.you").first().waitFor();
+  out.queuedLabel = await page.locator("#send-all").innerText();
+  await page.locator("#send-all").click();
+  await page.locator("#thread .msg.you:not(.queued)").first().waitFor();
   out.bubble = await page.locator("#thread .msg.you").first().innerText();
 
   await page.locator("#live-reset").click();

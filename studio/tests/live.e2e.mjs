@@ -99,7 +99,7 @@ try {
   }
   await page.locator("#ref-btn").click();
   out.refOff = { state: await T("reference"), labels: await page.locator("#overlays .reflabel").count(), barShown: await page.locator("#ref-bar").isVisible() };
-  out.records = await page.evaluate(() => window.atelierOutbox());
+  out.records = await page.evaluate(() => window.atelierQueue());
   await page.close();
 } catch (e) {
   out.errors.push(String(e));

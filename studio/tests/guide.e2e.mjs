@@ -30,12 +30,15 @@ try {
   await page.mouse.click(x, y);                    // the model stays usable; picking moves it on
   await settle(page, 200);
   out.picked = [await now(page), await page.locator("#p-title").innerText(), await clear(page)];
-  out.sentNothing = await page.evaluate(() => window.atelierOutbox().length);
+  out.sentNothing = await page.evaluate(() => window.atelierOutbox().length + window.atelierQueue().length);
   await page.reload(); await ready(page);          // halfway: carries on
   out.reloaded = await now(page);
   await page.locator("[data-part=seat]").click();
   await page.locator("textarea[name=text]").first().fill("make this a bit thicker");
   await page.locator("#fb .primary").click();
+  await settle(page, 200);
+  out.queued = [await now(page), await page.locator("#guide-text").innerText(), await clear(page)];
+  await page.locator("#send-all").click();
   await settle(page, 200);
   out.sent = [await now(page), await page.locator("#guide-text").innerText(), await clear(page)];
   await page.route("**/model.json", async (r) => { const j = await (await r.fetch()).json(); await r.fulfill({ json: { ...j, build: "aaaaaaaaaaaa" } }); });
@@ -57,9 +60,9 @@ try {
   const small = await fresh({ viewport: { width: 1024, height: 620 } });
   await open(small, url, { guide: true });
   out.small = [];
-  for (let n = 1; n <= 4; n++) {
+  for (let n = 1; n <= 5; n++) {
     out.small.push([await now(small), await clear(small)]);
-    if (n === 1) await small.locator("[data-part=seat]").click(); else if (n < 4) await small.locator("#guide-next").click();
+    if (n === 1) await small.locator("[data-part=seat]").click(); else if (n < 5) await small.locator("#guide-next").click();
     await settle(small, 150);
   }
   await small.locator("#guide-x").click();
