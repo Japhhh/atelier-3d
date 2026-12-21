@@ -23,6 +23,6 @@ s.mat.opacity = 0.5; out.material = s.view.draw(false, 48); out.refreshAfterMate
 s.camera.matrixWorld.elements[12] += 1e-9; out.tiny = s.view.draw(false, 64);
 s.view.again(); out.cleared = s.view.draw(false, 80);
 s = setup(); turn(s, 16, 60); out.fast = [s.sun.castShadow, s.slow];
-s = setup(); turn(s, 90, 40); out.slow = [s.sun.castShadow, s.slow];
+s = setup(); turn(s, 90, 40); out.slow = [s.sun.castShadow, s.slow]; out.redrawnAtSwitch = s.view.count() - 40;
 s = setup(); for (let i = 0; i < 40; i++) { turn(s, 16, 1, i * 1000); s.view.draw(false, i * 1000 + 500); } out.nowAndThen = [s.sun.castShadow, s.slow];
 console.log(JSON.stringify(out));

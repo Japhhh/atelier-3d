@@ -42,7 +42,8 @@ export function initDraw({ renderer, scene, camera, sun, onSlow = () => {} }) {
     if (!always && !sceneChanged && !changed(v, lastView)) { rest(); return false; }
     if (sceneChanged) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
-    lastScene = s; lastView = v; force = false; drawn++; if (!always) pace(now);
+    lastScene = s; lastView = v; force = false; drawn++; 
+    if (!always) { pace(now); if (force) draw(true); }     // the switch clears the canvas: don't show it empty
     return true;
   }
   return { draw, again: () => { force = true; }, count: () => drawn, rest };   // again(): the canvas was cleared

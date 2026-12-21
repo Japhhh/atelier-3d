@@ -107,12 +107,14 @@ These five models are in the repo. Each one is a short script plus a list of agr
 
 You need:
 
-- a Mac or Linux computer (tested on a Mac). Windows isn't supported yet: the code has been prepared
-  for it, but it hasn't been run on a Windows computer
+- a Windows, Mac or Linux computer
 - [Claude Code](https://claude.com/claude-code)
 - [Node.js](https://nodejs.org) 18 or newer, and Python 3
+- [Git](https://git-scm.com)
 - an internet connection
 - [Blender](https://www.blender.org), only if you want `.blend` files
+
+On Windows, follow [the Windows steps](#on-windows) instead of steps 1 and 2.
 
 **1. Get Atelier**
 
@@ -146,9 +148,44 @@ in Studio when you're finished.
 python3 studio/bundle.py models/stool/spec.yaml --serve
 ```
 
-Then go to <http://127.0.0.1:8765/>. Comments won't reach Claude in this preview.
+Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won't reach Claude in
+this preview.
 
 The skill works in any folder, but Studio only works inside this one for now.
+
+### On Windows
+
+Use PowerShell. Get Atelier:
+
+```powershell
+git clone https://github.com/Japhhh/atelier-3d.git
+cd atelier-3d
+cd studio
+npm.cmd install
+cd ..
+```
+
+Then add the skill to Claude Code. This makes a link, so keep the `atelier-3d` folder where it is:
+
+```powershell
+mkdir -Force "$env:USERPROFILE\.claude\skills" | Out-Null
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\atelier" -Target "$PWD\skill"
+```
+
+Check that it works. This should print `PASS stool: 4 parts`:
+
+```powershell
+python skill/scripts/check_spec.py models/stool/spec.yaml
+```
+
+If `python` isn't found or opens the Microsoft Store, type `py` instead. To look around without
+Claude:
+
+```powershell
+python studio/bundle.py models/stool/spec.yaml --serve
+```
+
+Now carry on from step 3 above.
 
 ## Files you can take away
 
@@ -167,6 +204,8 @@ copy, so ask Claude for changes and download again, rather than editing the file
 
 Atelier is an early personal project. It works, but expect rough edges.
 
+- **Windows and Linux are tested automatically,** on GitHub's computers: installing, building the
+  sample models, Studio and Blender files. Day-to-day use has been on a Mac.
 - **Studio is for laptops and desktops,** not phones.
 - **Photos taken at an angle are the weakest starting point.** In a blind re-test on 11 images of
   all kinds, sizes read off the picture were typically 1.5% out, but 4 of 25 were more than 10% out

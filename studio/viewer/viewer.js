@@ -66,9 +66,9 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-const view = initDraw({ renderer, scene, camera, sun, onSlow: () => { if (renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } } });
+const view = initDraw({ renderer, scene, camera, sun, onSlow: () => renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())) });
 document.addEventListener("visibilitychange", view.rest);     // a hidden page's frames stop: not a slow computer
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); view.again(); camera.aspect = w / h; applyOffset();
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); view.again(); camera.aspect = w / h; applyOffset(); view.draw(true);
   if (cmp?.mode === "over" && !cmp.moving) requestAnimationFrame(lineUp); }
 new ResizeObserver(resize).observe(stage); resize();
 
@@ -854,8 +854,8 @@ function picture() {
   g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(src, 0, 0, c.width, c.height);
   if (hit) {
-    const p = hit.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * devicePixelRatio;
-    g.beginPath(); g.arc(x, y, r + 3 * k * devicePixelRatio, 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
+    const p = hit.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * renderer.getPixelRatio();
+    g.beginPath(); g.arc(x, y, r + 3 * k * renderer.getPixelRatio(), 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = "#0071e3"; g.fill();
   }
   return c.toDataURL("image/jpeg", 0.85);
