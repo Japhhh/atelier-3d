@@ -1,6 +1,7 @@
 // "Download": files of the model for wherever it's going next, made in the page by the same
 // Sculta engine that builds it (live.js), from the real script, never from a try in progress.
 // Parts stay separate in every format but STL, which is one piece and meant for printing only.
+import { ai } from "./assistant.js";
 import { loadEngine } from "./live.js";
 
 const FORMATS = [
@@ -63,7 +64,7 @@ export function initExport(ctx) {
       status.textContent = `Saved ${name} to your Downloads.`;
       window.atelierLastDownload = { name, size: bytes.length };     // read by the browser test
     } catch {
-      status.textContent = "Couldn't make that file. Ask Claude to export it.";
+      status.textContent = ai("Couldn't make that file. Ask {ai} to export it.");
     }
   }));
 }

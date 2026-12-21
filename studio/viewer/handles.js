@@ -5,7 +5,7 @@
 // the part's own size and moves least else) becomes the face's handle. Dragging maps the pointer,
 // along the face's direction on screen, to that setting and rebuilds through "Try sizes", so the
 // panel's field, its checks and its "agreed" warnings all show. Release keeps the draft; Escape
-// puts it back. The drag itself is remembered and sent with "Ask Claude for this" as live.drag.
+// puts it back. The drag itself is remembered and sent with "Ask ... for this" as live.drag.
 import { rebuild } from "./live.js";
 import { settingLabel } from "./liveui.js";
 

@@ -379,7 +379,7 @@ def live_round(ctx):
             return api(port, "GET", f"/api/session?since={since}")
 
         def listening(cmd):
-            until(lambda: cmd.proc.poll() is not None or poll()["claude"] == "listening", 60, "the page to say Claude is listening", cmd.output)
+            until(lambda: cmd.proc.poll() is not None or poll()["state"] == "listening", 60, "the page to say Claude is listening", cmd.output)
             check(cmd.proc.poll() is None, "wait blocks, and the page shows that Claude is listening", cmd.output())
 
         waiting = Command(ctx, wait, claude=True)
@@ -414,7 +414,7 @@ def live_round(ctx):
               "the page gets the new build, with the old one for Before")
         check(request(port, "GET", "/previous.glb")[0] == 200, "the old build is served")
         out = ctx.studio("status stool")
-        check("open questions: none" in out and "not yet read by wait: 0" in out and "claude: busy" in out, "status agrees", out)
+        check("open questions: none" in out and "not yet read by wait: 0" in out and "assistant: busy" in out, "status agrees", out)
 
         waiting = Command(ctx, wait, claude=True)
         listening(waiting)

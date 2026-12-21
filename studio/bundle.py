@@ -16,7 +16,7 @@ Writes DIR (default exports/<name>/studio/):
 
 It runs the same checks as check_spec.py and records the result (the viewer shows it in the
 title bar); a failing check still writes the bundle, so the problem can be looked at.
---serve then serves DIR on 127.0.0.1, read-only. To send feedback to Claude, use the Studio
+--serve then serves DIR on 127.0.0.1, read-only. To send feedback to the assistant, use the Studio
 server instead: python3 studio/server/studio.py serve <name>.
 Exit codes: 0 bundle written and the check passed, 1 written but the check failed, 2 error.
 """
@@ -37,7 +37,7 @@ from decisions import broken, script_settings  # noqa: E402
 from feedback import build_id  # noqa: E402
 from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 
-VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js",
+VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "assistant.js", "end.js",
                 "draw.js", "guide.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
 THREE_PKG = Path(__file__).resolve().parent / "node_modules" / "three"
@@ -285,7 +285,7 @@ class ViewerHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(503)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        self.wfile.write(b'{"error": "Studio is not connected to Claude yet"}')
+        self.wfile.write(b'{"error": "Studio is not connected yet"}')
 
     def log_message(self, *args):
         pass

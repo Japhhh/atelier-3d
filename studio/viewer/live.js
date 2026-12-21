@@ -1,6 +1,6 @@
 // Live edits for Atelier Studio (roadmap stage 4): the Sculta engine runs in the page, so a person
 // can try a size and see the model rebuilt in a few milliseconds. A try is a draft: nothing is
-// saved. Sending it makes an ordinary "change" record for Claude, who edits the real script, and
+// saved. Sending it makes an ordinary "change" record for the assistant, who edits the real script, and
 // bundle.py / check_spec.py stay the authoritative build and check.
 //
 // model.json "live" (written by studio/bundle.py): { engine, wasm, script, params: [{ name, value,
