@@ -23,7 +23,7 @@ Each model lives in `models/<name>/`:
 Generated files go to `exports/<name>/` (git-ignored).
 
 Before writing your first script in a session, read the language reference:
-`npx -y -p sculta-3d sculta spec` (plus `--topic scene` for multi-part work).
+`npx -y -p sculta-3d@0.4.7 sculta spec` (plus `--topic scene` for multi-part work).
 
 ## The loop
 
@@ -267,7 +267,7 @@ see `reference/sculta.md`, checked against sculta 0.4.7.
 
 ```bash
 mkdir -p exports/<name>
-npx -y -p sculta-3d sculta eval --strict --critique --scene \
+npx -y -p sculta-3d@0.4.7 sculta eval --strict --critique --scene \
   --out exports/<name>/<name>.glb --render exports/<name>/<name>.png models/<name>/<name>.sculta
 python3 <skill dir>/scripts/check_spec.py models/<name>/spec.yaml
 ```
@@ -337,7 +337,7 @@ equally; then the photo's left face is −Y and its right face is +X. For a draw
 views, pick the view that carries most of the dimensions.
 
 ```bash
-npx -y -p sculta-3d sculta eval --scene --view <image_view> --size 800 \
+npx -y -p sculta-3d@0.4.7 sculta eval --scene --view <image_view> --size 800 \
   --render exports/<name>/<name>_<image_view>.png models/<name>/<name>.sculta
 python3 <skill dir>/scripts/compare.py models/<name>/spec.yaml exports/<name>/<name>_<image_view>.png
 ```
@@ -525,7 +525,7 @@ nothing in `exports/<name>/` is from this build.
 ```bash
 mkdir -p exports/<name> && \
 rm -f exports/<name>/<name>.obj exports/<name>/<name>.glb && \
-npx -y -p sculta-3d sculta eval --scene \
+npx -y -p sculta-3d@0.4.7 sculta eval --scene \
   --out exports/<name>/<name>.obj,exports/<name>/<name>.glb models/<name>/<name>.sculta && \
 <blender> -b --factory-startup --python-exit-code 1 \
   --python <skill dir>/scripts/make_blend.py -- exports/<name>/<name>.obj

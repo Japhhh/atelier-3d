@@ -70,7 +70,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
+SCULTA = ["npx", "-y", "-p", "sculta-3d@0.4.7", "sculta"]
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
 CHORD_DEFAULT = 0.2   # mm: chord_tolerance when the script sets none
 TOLERANCE = 1.0       # mm: size tolerance when the spec sets none

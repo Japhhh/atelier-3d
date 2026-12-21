@@ -1,7 +1,7 @@
 # Sculta-Pipe cheat sheet for Atelier
 
 Checked against **sculta 0.4.7** on 2026-12-21. Every line here was run with
-`npx -y -p sculta-3d sculta eval --strict --critique --scene --json`. Full reference:
+`npx -y -p sculta-3d@0.4.7 sculta eval --strict --critique --scene --json`. Full reference:
 `sculta spec`, plus `sculta spec --topic deform|curves|uv|remesh|scene`.
 
 ## Script basics

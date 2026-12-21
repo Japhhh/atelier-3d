@@ -40,9 +40,9 @@ Geometry is built with **Sculta** (https://github.com/wrong-nebula/sculta), a sm
 engine for agents with its own script language (Sculta-Pipe), run via npm:
 
 ```bash
-npx -y -p sculta-3d sculta spec                 # language reference — read before writing scripts
+npx -y -p sculta-3d@0.4.7 sculta spec                 # language reference — read before writing scripts
 mkdir -p exports/<model>                         # Sculta doesn't create output folders
-npx -y -p sculta-3d sculta eval --strict --critique --scene \
+npx -y -p sculta-3d@0.4.7 sculta eval --strict --critique --scene \
     --out exports/<model>/<model>.glb --render exports/<model>/<model>.png models/<model>/<model>.sculta
 python3 skill/scripts/check_spec.py models/<model>/spec.yaml   # build check (SKILL.md step 3)
 python3 studio/bundle.py models/<model>/spec.yaml --serve      # preview in Atelier Studio (read-only)

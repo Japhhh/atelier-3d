@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAKE_BLEND = ROOT / "skill" / "scripts" / "make_blend.py"
 SCRIPT = ROOT / "models" / "stool" / "stool.sculta"
-SCULTA = ["npx", "-y", "-p", "sculta-3d", "sculta"]
+SCULTA = ["npx", "-y", "-p", "sculta-3d@0.4.7", "sculta"]
 
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 from check_spec import glb_origins  # noqa: E402  (GLB origins in mm, Z-up: the same axes as Blender)
