@@ -929,6 +929,7 @@ async function main() {
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
   pollLoop();
   if (smooth) document.documentElement.classList.remove("plain");      // still a fast enough computer
+  sessionStorage.removeItem("atelier.tries");       // see index.html
   window.atelierReady = true;
   // Hooks for studio/tests/viewer.e2e.mjs: where a model point (mm, Z up) appears on screen, and what's loaded.
   window.atelierTest = {

@@ -4,7 +4,6 @@ skipped without node, studio/node_modules or Chrome). The "photo" is a Sculta re
 stool, made at test time, so no downloaded image is needed. Run: python3 -m unittest discover tests
 """
 import functools
-import http.server
 import subprocess
 import sys
 import tempfile
@@ -123,7 +122,7 @@ class CompareStudioTest(unittest.TestCase):
     @unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
     def test_compare_in_browser(self):
         handler = functools.partial(bundle.ViewerHandler, directory=str(self.out))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = bundle.LocalServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=600)

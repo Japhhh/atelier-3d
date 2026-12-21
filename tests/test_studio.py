@@ -5,7 +5,6 @@ The browser part needs node, studio/node_modules (cd studio && npm install) and 
 (or $CHROME); it is skipped when any is missing. Run: python3 -m unittest discover tests
 """
 import functools
-import http.server
 import json
 import shutil
 import sys
@@ -94,7 +93,7 @@ class StudioTest(unittest.TestCase):
     @unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
     def test_viewer_in_browser(self):
         handler = functools.partial(bundle.ViewerHandler, directory=str(self.tmp))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = bundle.LocalServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             port = server.server_address[1]
@@ -110,6 +109,8 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(r["parts"], ["leg_1", "leg_2", "leg_3", "seat"])
         self.assertIn("Legs", r["sidebar"])
         self.assertEqual(r["picked"], "Seat")
+        self.assertEqual(r["lostOnce"], {"left": -1, "tries": None})      # a dropped script: loaded again
+        self.assertIn("refresh this page", r["lostAlways"])
         self.assertEqual(r["drawnAtRest"], 0)             # an idle page draws nothing
         self.assertEqual(r["touchedAtRest"], 0)           # nor makes the browser repaint its panels
         self.assertGreater(r["drawnTurning"], 0)

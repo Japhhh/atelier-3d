@@ -4,7 +4,6 @@ what's on the far side from clicks, fills cut faces and lets them be picked and 
 puts a familiar object beside the model that never counts as a part. Run: python3 -m unittest discover tests
 """
 import functools
-import http.server
 import sys
 import tempfile
 import threading
@@ -37,7 +36,7 @@ class LiveStudioTest(unittest.TestCase):
         cls.spec = copy_stool(cls.tmp / "models" / "stool")
         cls.out, cls.data = bundle.bundle(cls.spec, cls.tmp / "a")
         handler = functools.partial(bundle.ViewerHandler, directory=str(cls.out))
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server = bundle.LocalServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=600)

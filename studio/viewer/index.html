@@ -122,6 +122,16 @@
     </div>
   </div>
 
-<script type="module" src="viewer.js"></script>
+<script>
+  // One script that didn't arrive (a dropped connection, no internet) would leave the page blank for
+  // good: try again a few times, then say so. viewer.js clears the count once Studio is ready.
+  function didNotLoad() {
+    const tries = Number(sessionStorage.getItem("atelier.tries") || 0);
+    if (tries < 3) { sessionStorage.setItem("atelier.tries", tries + 1); setTimeout(() => location.reload(), 400 * (tries + 1)); return; }
+    sessionStorage.removeItem("atelier.tries");
+    document.getElementById("hint").textContent = "Studio couldn't load completely. Check your internet connection, then refresh this page.";
+  }
+</script>
+<script type="module" src="viewer.js" onerror="didNotLoad()"></script>
 </body>
 </html>

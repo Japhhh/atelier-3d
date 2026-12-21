@@ -105,6 +105,18 @@ try {
     out.rebuilt.raceViewing = await p2.evaluate(() => window.atelierViewing());
     await p2.close();
   }
+
+  // A script that doesn't arrive: Studio tries again by itself, and says so if it never does.
+  const p3 = await browser.newPage();
+  let lose = 1;
+  await p3.route("**/handles.js", (r) => (lose-- > 0 ? r.abort("connectionrefused") : r.continue()));
+  await open(p3, url);
+  out.lostOnce = { left: lose, tries: await p3.evaluate(() => sessionStorage.getItem("atelier.tries")) };
+  lose = Infinity;
+  await p3.reload();
+  await p3.waitForFunction(() => document.querySelector("#hint")?.textContent.includes("couldn't load"));
+  out.lostAlways = await p3.locator("#hint").innerText();
+  await p3.close();
 } catch (e) {
   out.errors.push(String(e));
 } finally {
