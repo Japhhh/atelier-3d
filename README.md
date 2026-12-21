@@ -42,7 +42,8 @@ the result. You find the floating leg. You send a screenshot. The fix breaks som
 3. **It builds and checks.** Every part is measured against the list. A gap, a clash or a wrong
    size fails the check, and gets fixed before showing you.
 4. **Point and say.** Click a part in Studio and write what you'd like, in your own words.
-   Add as many comments as you like, then send them all at once.
+   Hold Shift to pick several parts for one comment. Comments wait in a queue, where you can edit or
+   remove them, until you press **Send**. Then they all go together.
 5. **Take the file.** Download it for a 3D printer, CAD or Blender.
 
 Step 4 is the one you'll use most. The picture above shows an example conversation, scripted for this page
@@ -86,8 +87,9 @@ with the old one in blue so you can see what moved:
   </tr>
 </table>
 
-You can also compare a model with the photo it was made from, look back at earlier versions, and switch
-between light and dark.
+Each time the model changes and passes its checks, you get a new version. Earlier ones stay in the
+**Versions** tab, so you can look back at them. You can also compare a model with the photo it was made
+from, and switch between light and dark.
 
 ## Made with Atelier
 
@@ -208,6 +210,8 @@ Atelier is an early personal project. It works, but expect rough edges.
 - **Photos taken at an angle are the weakest starting point.** In a blind re-test on 11 images of
   all kinds, sizes read off the picture were typically 1.5% out, but 4 of 25 were more than 10% out
   and the worst was 27%. Give one real measurement, or a photo taken straight on.
+- **Very detailed models have no drag handles** when working them out would hold up the page. You can
+  still change their sizes in Try sizes.
 - **The checks cover sizes, contacts, overlaps, walls and holes.** They don't cover everything:
   rounded edges and the width of screw holes that go right through aren't measured, and unusual
   shapes are checked by their outer size only.
