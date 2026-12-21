@@ -145,6 +145,9 @@ class PortableTest(unittest.TestCase):
             self.assertEqual(types, ["text/javascript", "text/javascript", "application/wasm"])
             with self.assertRaises(OSError):
                 bundle.LocalServer(("127.0.0.1", port), bundle.ViewerHandler).server_close()
+            other = bundle.on_free_port(lambda p: bundle.LocalServer(("127.0.0.1", p), bundle.ViewerHandler), port)
+            self.assertNotEqual(other.server_address[1], port)      # taken: the next free one
+            other.server_close()
         finally:
             httpd.shutdown()
             httpd.server_close()

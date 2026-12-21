@@ -191,6 +191,16 @@ class LocalServer(http.server.ThreadingHTTPServer):
     allow_reuse_address = not WINDOWS     # on Windows it would let two servers share one port
 
 
+def on_free_port(make, port):
+    """make(port) for the first free port from `port` (0: any free one)."""
+    for p in ([port + i for i in range(20)] if port else []) + [0]:
+        try:
+            return make(p)
+        except OSError:
+            continue
+    raise OSError(f"no free port from {port}")
+
+
 def discard_body(handler, limit=8 << 20):
     """Read what a refused request sent, up to a limit: closing with it unread can reset the
     connection, and the page would never see the answer."""
@@ -239,8 +249,8 @@ def main(argv=None):
         print(f"  - {p}")
     if args.serve:
         handler = functools.partial(ViewerHandler, directory=str(out))
-        with LocalServer(("127.0.0.1", args.port), handler) as httpd:
-            print(f"Serving http://127.0.0.1:{args.port}/  (Ctrl+C to stop)", flush=True)
+        with on_free_port(lambda p: LocalServer(("127.0.0.1", p), handler), args.port) as httpd:
+            print(f"Serving http://127.0.0.1:{httpd.server_address[1]}/  (Ctrl+C to stop)", flush=True)
             try:
                 httpd.serve_forever()
             except KeyboardInterrupt:

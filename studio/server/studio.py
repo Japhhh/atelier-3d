@@ -315,15 +315,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
         print(f"{'PASS' if check['pass'] else 'FAIL'} {model.name}: build {data['build']}, round {data['round']}")
         for p in check["problems"]:
             print(f"  - {p}")
-    httpd = None
-    for p in ([port + i for i in range(20)] if port else []) + [0]:
-        try:
-            httpd = StudioServer(model, p)
-            break
-        except OSError:
-            continue
-    if httpd is None:
-        raise OSError(f"no free port from {port}")
+    httpd = bundle.on_free_port(lambda p: StudioServer(model, p), port)
     real = httpd.server_address[1]
     info = session.folder(model.name, model.root) / "server.json"
     info.write_text(json.dumps({"port": real, "pid": os.getpid()}), encoding="utf-8")

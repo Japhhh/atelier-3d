@@ -1,0 +1,83 @@
+name: New user
+
+# What somebody new does, with the README's own commands: see tests/new_user.py.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-user-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: Install, check, Studio, export (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # No npm cache: a new user hasn't got one.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Do what a new user does
+        run: python tests/new_user.py journey
+
+  # On its own, so a problem with Blender or its download doesn't hide the rest.
+  blender:
+    name: Blender file (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install the system libraries Blender needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libice6 libsm6 libx11-6 libxext6 \
+            libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
+
+      # Only the download is kept. Its SHA-256 is checked on every run, cached or not.
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/blender-download
+          key: blender-5.2.6-${{ runner.os }}-x64
+
+      - name: Get Blender
+        run: python tests/new_user.py get-blender --to "${{ runner.temp }}/blender-download"
+
+      - name: Make a .blend as the skill does, then run the Blender tests
+        run: python tests/new_user.py blender
