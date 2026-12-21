@@ -5,8 +5,6 @@ stool, made at test time, so no downloaded image is needed. Run: python3 -m unit
 """
 import functools
 import http.server
-import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +22,8 @@ import check_spec as cs  # noqa: E402
 import pngbox  # noqa: E402
 import studio  # noqa: E402
 from feedback import build_id, check_record  # noqa: E402
-from test_studio import HAVE_BROWSER, copy_stool  # noqa: E402
+from support import HAVE_BROWSER, last_json, remove_tree, run_node  # noqa: E402
+from test_studio import copy_stool  # noqa: E402
 
 E2E = ROOT / "studio" / "tests" / "compare.e2e.mjs"
 SOURCES = """sources:
@@ -50,9 +49,9 @@ def stool_with_photo(dest):
     subprocess.run([*cs.SCULTA, "eval", "--scene", "--view", "iso", "--size", "800", "--render", str(photo),
                     str(spec.parent / "stool.sculta")], capture_output=True, check=True)
     box = pngbox.object_box(photo)
-    spec.write_text(spec.read_text() + "image: reference/photo.png\nimage_kind: straight_photos\nimage_view: iso\n"
+    spec.write_text(spec.read_text(encoding="utf-8") + "image: reference/photo.png\nimage_kind: straight_photos\nimage_view: iso\n"
                     f"image_box: {{ left: {box['left']}, top: {box['top']}, right: {box['right']}, "
-                    f"bottom: {box['bottom']} }}\n" + SOURCES)
+                    f"bottom: {box['bottom']} }}\n" + SOURCES, encoding="utf-8")
     return spec, box
 
 
@@ -111,7 +110,7 @@ class CompareStudioTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp)
+        remove_tree(cls.tmp)
 
     def test_bundle_carries_the_box(self):
         self.assertTrue(self.data["check"]["pass"], self.data["check"]["problems"])
@@ -127,13 +126,12 @@ class CompareStudioTest(unittest.TestCase):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            proc = subprocess.run(["node", str(E2E), f"http://127.0.0.1:{server.server_address[1]}/"],
-                                  capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+            proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=180)
         finally:
             server.shutdown()
             server.server_close()
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        r = json.loads(proc.stdout.strip().splitlines()[-1])
+        r = last_json(proc)
         # the viewer's api/session poll gets 404s from this read-only preview server: expected
         self.assertEqual([e for e in r["errors"] if "404" not in e], [])
         self.assertTrue(r["photoEnabled"])

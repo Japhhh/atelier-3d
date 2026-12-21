@@ -38,7 +38,7 @@ PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
 def stool_spec(extra=STOOL_SOURCES):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "spec.yaml"
-        path.write_text((STOOL / "spec.yaml").read_text() + extra)
+        path.write_text((STOOL / "spec.yaml").read_text(encoding="utf-8") + extra, encoding="utf-8")
         return load_spec(path)
 
 
@@ -107,11 +107,11 @@ class GroupsTest(unittest.TestCase):
         self.assertEqual(check_groups(load_spec(STOOL / "spec.yaml")), [])
 
     def test_bad_groups(self):
-        base = (STOOL / "spec.yaml").read_text()
+        base = (STOOL / "spec.yaml").read_text(encoding="utf-8")
         bad = base.replace("  legs: { title: Legs, parts: leg_1 leg_2 leg_3 }",
                            "  legs: { title: Legs, parts: leg_1 leg_9 }\n  pair: { parts: leg_1 seat }\n  seat: { parts: leg_2 leg_3 }\n  solo: { parts: leg_2 }")
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "spec.yaml"; path.write_text(bad)
+            path = Path(tmp) / "spec.yaml"; path.write_text(bad, encoding="utf-8")
             errors = " ".join(check_groups(load_spec(path)))
         for expected in ("lists 'leg_9', which is not a part", "leg_1 is in both legs and pair",
                          "seat has the same name as a part", "solo needs at least two parts"):
@@ -128,11 +128,11 @@ class EndToEndTest(unittest.TestCase):
 
     def run_script(self, name, *args):
         return subprocess.run([sys.executable, str(SCRIPTS / name), *map(str, args)],
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
 
     def write_spec(self, extra):
         spec = self.tmp / "spec.yaml"
-        spec.write_text((STOOL / "spec.yaml").read_text() + extra)
+        spec.write_text((STOOL / "spec.yaml").read_text(encoding="utf-8") + extra, encoding="utf-8")
         return spec
 
     def test_stool_with_sources_passes_and_reports_them(self):
@@ -153,7 +153,7 @@ class EndToEndTest(unittest.TestCase):
         render.write_bytes(PNG)
         proc = self.run_script("compare.py", spec, render)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        page = (self.tmp / "compare.html").read_text()
+        page = (self.tmp / "compare.html").read_text(encoding="utf-8")
         self.assertEqual(page.count("data:image/png;base64,"), 2)
         self.assertIn('<td>seat.thickness</td><td class="num">25</td><td class="assumed">', page)
         self.assertIn("iso view", page)

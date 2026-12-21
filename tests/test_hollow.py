@@ -26,11 +26,11 @@ def run_model(model, script_edit=None, spec_edit=None):
         for name, edit in ((f"{model}.sculta", script_edit), ("spec.yaml", spec_edit)):
             if edit:
                 path = folder / name
-                text, n = re.subn(edit[0], edit[1], path.read_text(), flags=re.M)
+                text, n = re.subn(edit[0], edit[1], path.read_text(encoding="utf-8"), flags=re.M)
                 assert n == 1, f"{edit[0]!r} not found once in {model}/{name}"
-                path.write_text(text)
+                path.write_text(text, encoding="utf-8")
         proc = subprocess.run([sys.executable, str(CHECKER), str(folder / "spec.yaml")],
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
     return proc.returncode, proc.stdout + proc.stderr
 
 

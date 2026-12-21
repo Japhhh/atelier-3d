@@ -22,9 +22,9 @@ def run_files(files):
     """Write {name: text} to a temporary model folder and run the checker on its spec.yaml."""
     with tempfile.TemporaryDirectory() as tmp:
         for name, text in files.items():
-            (Path(tmp) / name).write_text(text)
+            (Path(tmp) / name).write_text(text, encoding="utf-8")
         proc = subprocess.run([sys.executable, str(CHECKER), str(Path(tmp) / "spec.yaml")],
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
     return proc.returncode, proc.stdout + proc.stderr
 
 
@@ -85,14 +85,14 @@ class ContactAreaTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "bracket"
             shutil.copytree(Path(CHECKER).parents[2] / "models" / "bracket", folder)
-            spec = (folder / "spec.yaml").read_text()
+            spec = (folder / "spec.yaml").read_text(encoding="utf-8")
             spec = spec.replace("b: arm.bottom }", "b: arm.bottom, edge: true }")
             spec = spec.replace("{ a: gusset.side, b: back_plate.side }", "{ a: gusset.side, b: back_plate.side, edge: true }")
-            (folder / "spec.yaml").write_text(spec)
+            (folder / "spec.yaml").write_text(spec, encoding="utf-8")
             script = folder / "bracket.sculta"
-            script.write_text(re.sub(FLIPPED[0], FLIPPED[1], script.read_text(), count=1, flags=re.M))
+            script.write_text(re.sub(FLIPPED[0], FLIPPED[1], script.read_text(encoding="utf-8"), count=1, flags=re.M), encoding="utf-8")
             proc = subprocess.run([sys.executable, str(CHECKER), str(folder / "spec.yaml")],
-                                  capture_output=True, text=True, timeout=300)
+                                  capture_output=True, text=True, encoding="utf-8", timeout=300)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("(edge: true)", proc.stdout)
 

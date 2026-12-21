@@ -5,7 +5,6 @@ Run: python3 -m unittest discover tests
 import contextlib
 import io
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +16,7 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "studio"))
 import decisions  # noqa: E402
+from support import remove_tree  # noqa: E402
 from test_studio import copy_stool  # noqa: E402
 
 
@@ -50,18 +50,18 @@ class DecisionsTest(unittest.TestCase):
         self.dec = self.spec.parent / "decisions.json"
 
     def tearDown(self):
-        shutil.rmtree(self.tmp)
+        remove_tree(self.tmp)
 
     def locked(self):
-        return json.loads(self.dec.read_text())["locked"]
+        return json.loads(self.dec.read_text(encoding="utf-8"))["locked"]
 
     def test_stool_holds(self):
         code, out = run("check", self.spec)
         self.assertEqual((code, out.strip()), (0, "OK 9 locked values hold"))
 
     def test_moved_value_is_broken(self):
-        self.script.write_text(self.script.read_text().replace("chord_tolerance = 0.2", "chord_tolerance = 0.5"))
-        self.spec.write_text(self.spec.read_text().replace("diameter: 28", "diameter: 32"))
+        self.script.write_text(self.script.read_text(encoding="utf-8").replace("chord_tolerance = 0.2", "chord_tolerance = 0.5"), encoding="utf-8")
+        self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("diameter: 28", "diameter: 32"), encoding="utf-8")
         code, out = run("check", self.spec)
         self.assertEqual(code, 1)
         self.assertIn("BROKEN locked leg_1.diameter = 28 was agreed, but it is now 32", out)
@@ -74,7 +74,7 @@ class DecisionsTest(unittest.TestCase):
         code, out = run("lock", self.spec, "leg_1.diameter", "32")       # the spec still says 28
         self.assertEqual(code, 2)
         self.assertIn("make the edit first", out)
-        self.spec.write_text(self.spec.read_text().replace("diameter: 28", "diameter: 32"))
+        self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("diameter: 28", "diameter: 32"), encoding="utf-8")
         code, out = run("lock", self.spec, "leg_1.diameter", "32")       # agreed: needs --change
         self.assertEqual(code, 2)
         self.assertIn("needs the person's yes", out)
@@ -111,8 +111,8 @@ class DecisionsTest(unittest.TestCase):
         self.assertEqual(decisions.script_settings("x = 2\nx = 3\ny = 1e3\n"), {"x": 3, "y": 1000.0})
 
     def test_spec_and_script_setting_must_agree(self):
-        self.spec.write_text(self.spec.read_text().replace("thickness: 25", "thickness: 30"))
-        self.dec.write_text('{"locked": {}, "history": []}')
+        self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("thickness: 25", "thickness: 30"), encoding="utf-8")
+        self.dec.write_text('{"locked": {}, "history": []}', encoding="utf-8")
         code, out = run("check", self.spec)
         self.assertEqual(code, 1)
         self.assertIn("seat.thickness is 30 in the spec but the script sets seat_thickness = 25", out)
@@ -125,24 +125,24 @@ class DecisionsTest(unittest.TestCase):
 
     def test_accept_needs_a_passing_build_and_a_new_build(self):
         self.assertIn("already accepted as round 2", run("accept", self.spec, "--edit", "same")[1])
-        self.script.write_text(self.script.read_text() + "# round 3\n")          # a new build
+        self.script.write_text(self.script.read_text(encoding="utf-8") + "# round 3\n", encoding="utf-8")          # a new build
         self.assertEqual(run("accept", self.spec, "--edit", "first")[0], 0)
         code, out = run("accept", self.spec, "--edit", "again")
         self.assertEqual(code, 1)
         self.assertIn("already accepted as round 3", out)
-        self.script.write_text(self.script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
+        self.script.write_text(self.script.read_text(encoding="utf-8").replace("leg_diameter = 28", "leg_diameter = 32"), encoding="utf-8")
         code, out = run("accept", self.spec, "--edit", "thicker legs")   # the spec still says 28 mm
         self.assertEqual(code, 1)
         self.assertIn("the build check fails", out)
 
     def test_accept_round(self):
-        self.script.write_text(self.script.read_text() + "# round 3\n")          # a new build
+        self.script.write_text(self.script.read_text(encoding="utf-8") + "# round 3\n", encoding="utf-8")          # a new build
         code, out = run("accept", self.spec, "--edit", "seat.edge_fillet 0 -> 8")
         self.assertEqual((code, out.strip()), (0, "ACCEPTED round 3: seat.edge_fillet 0 -> 8"))
-        self.assertEqual(json.loads(self.dec.read_text())["history"][-1],
+        self.assertEqual(json.loads(self.dec.read_text(encoding="utf-8"))["history"][-1],
                          {"round": 3, "edits": ["seat.edge_fillet 0 -> 8"], "accepted": True,
                           "build": decisions.hashlib.sha1(self.script.read_bytes()).hexdigest()[:12]})
-        self.spec.write_text(self.spec.read_text().replace("thickness: 25", "thickness: 30"))
+        self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("thickness: 25", "thickness: 30"), encoding="utf-8")
         code, out = run("accept", self.spec)
         self.assertEqual(code, 1)                                         # a broken agreement blocks it
         self.assertIn("seat.thickness", out)
@@ -153,17 +153,17 @@ class DecisionsTest(unittest.TestCase):
         subprocess.run(git + ["add", "-A"], cwd=self.tmp, check=True)
         subprocess.run(git + ["commit", "-qm", "r2"], cwd=self.tmp, check=True)
         self.assertIn("no value changes", run("diff", self.spec)[1])
-        self.spec.write_text(self.spec.read_text().replace("edge_fillet: 0", "edge_fillet: 8"))
-        self.script.write_text(self.script.read_text().replace("leg_count = 3", "leg_count = 4"))
+        self.spec.write_text(self.spec.read_text(encoding="utf-8").replace("edge_fillet: 0", "edge_fillet: 8"), encoding="utf-8")
+        self.script.write_text(self.script.read_text(encoding="utf-8").replace("leg_count = 3", "leg_count = 4"), encoding="utf-8")
         code, out = run("diff", self.spec)
         self.assertEqual(out.splitlines(), ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8 mm"])
         self.assertEqual(run("diff", self.spec, "--message")[1].strip(), "stool: leg_count 3 -> 4, seat.edge_fillet 0 -> 8 mm")
         self.assertEqual(run("accept", self.spec, "--from-git", "HEAD", "--no-check")[0], 0)
-        self.assertEqual(json.loads(self.dec.read_text())["history"][-1]["edits"], ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8"])
+        self.assertEqual(json.loads(self.dec.read_text(encoding="utf-8"))["history"][-1]["edits"], ["leg_count 3 -> 4", "seat.edge_fillet 0 -> 8"])
 
     def test_build_check_fails_on_broken_agreement(self):
         import bundle
-        self.script.write_text(self.script.read_text().replace("chord_tolerance = 0.2", "chord_tolerance = 0.3"))
+        self.script.write_text(self.script.read_text(encoding="utf-8").replace("chord_tolerance = 0.2", "chord_tolerance = 0.3"), encoding="utf-8")
         _, data = bundle.bundle(self.spec, self.tmp / "out")
         self.assertFalse(data["check"]["pass"])
         self.assertTrue(any("locked chord_tolerance" in p for p in data["check"]["problems"]), data["check"]["problems"])

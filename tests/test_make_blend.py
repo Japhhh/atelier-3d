@@ -19,10 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MAKE_BLEND = ROOT / "skill" / "scripts" / "make_blend.py"
 SCRIPT = ROOT / "models" / "stool" / "stool.sculta"
-SCULTA = ["npx", "-y", "-p", "sculta-3d@0.4.7", "sculta"]
 
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
-from check_spec import glb_origins  # noqa: E402  (GLB origins in mm, Z-up: the same axes as Blender)
+from check_spec import SCULTA, glb_origins  # noqa: E402  (GLB origins in mm, Z-up: the same axes as Blender)
 
 
 def find_blender():
@@ -91,7 +90,7 @@ def sculta_export(script, out_dir, stem, formats=("obj", "glb")):
     """Build `script` into out_dir/<stem>.<format> in one Sculta run; returns its per-part JSON."""
     outs = ",".join(str(Path(out_dir) / f"{stem}.{f}") for f in formats)
     proc = subprocess.run([*SCULTA, "eval", "--json", "--scene", "--out", outs, str(script)],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return json.loads(proc.stdout)["parts"]
 
@@ -99,12 +98,12 @@ def sculta_export(script, out_dir, stem, formats=("obj", "glb")):
 def make_blend(obj, *args):
     return subprocess.run([BLENDER, "-b", "--factory-startup", "--python-exit-code", "1",
                            "--python", str(MAKE_BLEND), "--", str(obj), *args],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
 
 
 def inspect_blend(blend):
     proc = subprocess.run([BLENDER, "-b", str(blend), "--factory-startup", "--python-exit-code", "1",
-                           "--python-expr", INSPECT], capture_output=True, text=True, timeout=300)
+                           "--python-expr", INSPECT], capture_output=True, text=True, encoding="utf-8", timeout=300)
     line = next((l for l in proc.stdout.splitlines() if l.startswith("INSPECT ")), None)
     assert line, proc.stdout + proc.stderr
     return json.loads(line[len("INSPECT "):])
@@ -201,7 +200,7 @@ class HingeOriginTest(BlendTestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         tmp = Path(cls.tmp.name)
         cls.script = tmp / "hinged_box.sculta"
-        cls.script.write_text(HINGED_BOX)
+        cls.script.write_text(HINGED_BOX, encoding="utf-8")
         cls.with_glb, without_glb = tmp / "with_glb", tmp / "without_glb"
         cls.with_glb.mkdir()
         without_glb.mkdir()
@@ -261,10 +260,10 @@ class HingeOriginTest(BlendTestCase):
         self.assertEqual(made.returncode, 1, made.stdout + made.stderr)
         self.assertIn(message, made.stdout + made.stderr)
         self.assertFalse((tmp / "hinged_box.blend").exists())
-        self.assertEqual((tmp / "hinged_box.blend1").read_text(), "an older build")
+        self.assertEqual((tmp / "hinged_box.blend1").read_text(encoding="utf-8"), "an older build")
 
     def test_files_from_another_build_stop(self):
-        original = self.script.read_text()
+        original = self.script.read_text(encoding="utf-8")
         with_knob = original + 'knob = box(10, 10, 5, z0=50) | mat("knob")\n'
         # A hole keeps every vertex of the plain lid and adds more, so only a check in both
         # directions (OBJ -> GLB and GLB -> OBJ) sees it, whichever file has the hole.
@@ -287,11 +286,11 @@ class HingeOriginTest(BlendTestCase):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 tmp = Path(tmp)
                 self.assertNotEqual(changed, original)
-                (tmp / "changed.sculta").write_text(changed)
+                (tmp / "changed.sculta").write_text(changed, encoding="utf-8")
                 sculta_export(tmp / "changed.sculta", tmp, "hinged_box", formats=(changed_file,))
                 other = "obj" if changed_file == "glb" else "glb"
                 shutil.copy(self.with_glb / f"hinged_box.{other}", tmp)
-                (tmp / "hinged_box.blend").write_text("an older build")
+                (tmp / "hinged_box.blend").write_text("an older build", encoding="utf-8")
                 self.assertStoppedAndOlderBlendKept(make_blend(tmp / "hinged_box.obj"), message, tmp)
 
     def test_files_written_apart_warn(self):
@@ -315,9 +314,9 @@ class HingeOriginTest(BlendTestCase):
     def test_model_not_in_mm_stops(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            (tmp / "cm.sculta").write_text(HINGED_BOX.replace('units("mm")', 'units("cm")'))
+            (tmp / "cm.sculta").write_text(HINGED_BOX.replace('units("mm")', 'units("cm")'), encoding="utf-8")
             sculta_export(tmp / "cm.sculta", tmp, "hinged_box")
-            (tmp / "hinged_box.blend").write_text("an older build")
+            (tmp / "hinged_box.blend").write_text("an older build", encoding="utf-8")
             self.assertStoppedAndOlderBlendKept(make_blend(tmp / "hinged_box.obj"),
                                                 'make_blend needs units("mm")', tmp)
 
@@ -326,7 +325,7 @@ class HingeOriginTest(BlendTestCase):
             tmp = Path(tmp)
             shutil.copy(self.with_glb / "hinged_box.obj", tmp)
             (tmp / "hinged_box.glb").write_bytes((self.with_glb / "hinged_box.glb").read_bytes()[:200])
-            (tmp / "hinged_box.blend").write_text("an older build")
+            (tmp / "hinged_box.blend").write_text("an older build", encoding="utf-8")
             self.assertStoppedAndOlderBlendKept(make_blend(tmp / "hinged_box.obj"),
                                                 "hinged_box.glb is not a valid GLB", tmp)
 
@@ -339,7 +338,7 @@ class HingeOriginTest(BlendTestCase):
                   + '_knob = cyl(4, 6, z0=50) | mat("knob")\ninst(_knob, at=[(0, 0, 0)], name="knob")\n')
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            (tmp / "warn.sculta").write_text(script)
+            (tmp / "warn.sculta").write_text(script, encoding="utf-8")
             sculta_export(tmp / "warn.sculta", tmp, "hinged_box")
             made = make_blend(tmp / "hinged_box.obj")
         self.assertEqual(made.returncode, 0, made.stdout + made.stderr)

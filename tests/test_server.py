@@ -8,8 +8,6 @@ import contextlib
 import http.client
 import io
 import json
-import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -27,7 +25,8 @@ import decisions  # noqa: E402
 import session  # noqa: E402
 import studio  # noqa: E402
 from feedback import build_id  # noqa: E402
-from test_studio import HAVE_BROWSER, copy_stool  # noqa: E402
+from support import HAVE_BROWSER, last_json, remove_tree, run_node  # noqa: E402
+from test_studio import copy_stool  # noqa: E402
 
 LOOP = ROOT / "studio" / "tests" / "loop.e2e.mjs"
 
@@ -48,8 +47,8 @@ class ServerTest(unittest.TestCase):
         self.build = build_id(self.spec.parent / "stool.sculta")
         # a stand-in bundle: the HTTP side needs only model.json to exist
         self.model.bundle_dir.mkdir(parents=True)
-        (self.model.bundle_dir / "model.json").write_text("{}")
-        (self.model.bundle_dir / "index.html").write_text("<!DOCTYPE html><title>t</title>")
+        (self.model.bundle_dir / "model.json").write_text("{}", encoding="utf-8")
+        (self.model.bundle_dir / "index.html").write_text("<!DOCTYPE html><title>t</title>", encoding="utf-8")
         self.httpd = studio.StudioServer(self.model, 0)
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -57,7 +56,7 @@ class ServerTest(unittest.TestCase):
     def tearDown(self):
         self.httpd.shutdown()
         self.httpd.server_close()
-        shutil.rmtree(self.tmp)
+        remove_tree(self.tmp)
 
     def req(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -83,7 +82,7 @@ class ServerTest(unittest.TestCase):
     def test_feedback_saved_and_handed_to_claude(self):
         status, body = self.req("POST", "/api/feedback", record(self.build))
         self.assertEqual((status, body["id"]), (200, "r3-01"))
-        saved = json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text())
+        saved = json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text(encoding="utf-8"))
         self.assertEqual((saved["id"], saved["text"]), ("r3-01", "a bit rounder at the edge"))
         code, text = self.wait(timeout=2)
         self.assertEqual(code, 0)
@@ -99,7 +98,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200)
         folder = self.spec.parent / "feedback"
         self.assertEqual((folder / "r3-01.jpg").read_bytes(), jpeg)
-        saved = json.loads((folder / "r3-01.json").read_text())
+        saved = json.loads((folder / "r3-01.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["screenshot"], "r3-01.jpg")
         self.assertNotIn("picture", saved)
         _, text = self.wait(timeout=2)
@@ -110,14 +109,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["r3-01.jpg", "r3-01.json"])
 
     def test_review_fixes(self):
-        (self.model.bundle_dir / ".secret").write_text("no")
+        (self.model.bundle_dir / ".secret").write_text("no", encoding="utf-8")
         for path in ("/.secret", "/%2Esecret", "/%2esecret"):
             self.assertEqual(self.req("GET", path)[0], 404, path)
         self.assertEqual(self.req("HEAD", "/.secret")[0], 404)
         # a screenshot path can't be smuggled in: only a checked picture sets it
         status, body = self.req("POST", "/api/feedback", {**record(self.build), "screenshot": "/Users/x/.ssh/id_rsa"})
         self.assertEqual(status, 200)
-        self.assertIsNone(json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text()).get("screenshot"))
+        self.assertIsNone(json.loads((self.spec.parent / "feedback" / "r3-01.json").read_text(encoding="utf-8")).get("screenshot"))
         # the same comment twice is kept once
         status, again = self.req("POST", "/api/feedback", {**record(self.build), "screenshot": None})
         self.assertEqual((status, again["id"], again.get("duplicate")), (200, "r3-01", True))
@@ -127,7 +126,7 @@ class ServerTest(unittest.TestCase):
         for bad in ({"to": [q["id"]], "choice": "Yes"}, {"to": q["id"], "choice": {"a": 1}}, ["x"]):
             self.assertEqual(self.req("POST", "/api/answer", bad)[0], 400, bad)
         # the poll says which build the bundle holds
-        (self.model.bundle_dir / "model.json").write_text('{"build": "abc123"}')
+        (self.model.bundle_dir / "model.json").write_text('{"build": "abc123"}', encoding="utf-8")
         self.assertEqual(self.req("GET", "/api/session?since=0")[1]["build"], "abc123")
 
     def test_change_to_agreed_size_carries_warnings(self):
@@ -223,6 +222,9 @@ class ServerTest(unittest.TestCase):
                                   headers={"Origin": "http://example.com"})[0], 403)
         self.assertEqual(self.req("POST", "/api/feedback", record(self.build),
                                   headers={"Content-Type": "text/plain"})[0], 415)
+        for _ in range(10):                      # a big refused comment still gets its answer
+            self.assertEqual(self.req("POST", "/api/feedback", {"text": "x" * (2 << 20)},
+                                      headers={"Content-Type": "text/plain"})[0], 415)
         status, _ = self.req("GET", "/../models/stool/spec.yaml")
         self.assertEqual(status, 404)
         self.assertEqual(self.req("GET", "/api/nothing")[0], 404)
@@ -252,12 +254,11 @@ class FullRoundTest(unittest.TestCase):
             claude = threading.Thread(target=self.play_claude, args=(model, spec, box), daemon=True)
             claude.start()
             port = box["httpd"].server_address[1]
-            proc = subprocess.run(["node", str(LOOP), f"http://127.0.0.1:{port}/"], capture_output=True, text=True,
-                                  timeout=300, cwd=ROOT / "studio")
+            proc = run_node(LOOP, f"http://127.0.0.1:{port}/", timeout=300)
             box["httpd"].shutdown()
             claude.join(5)
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            r = json.loads(proc.stdout.strip().splitlines()[-1])
+            r = last_json(proc)
             self.assertEqual(r["errors"], [])
             self.assertEqual(box.get("errors", []), [])
             self.assertEqual(r["connection"], "Connected to Claude")
@@ -286,7 +287,7 @@ class FullRoundTest(unittest.TestCase):
             self.assertFalse(serving.is_alive())
             self.assertIsNone(session.server_info("stool", tmp))
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
+            remove_tree(tmp)
 
     def play_claude(self, model, spec, box):
         errors = box.setdefault("errors", [])
@@ -302,8 +303,8 @@ class FullRoundTest(unittest.TestCase):
                 errors.append("wait 2: " + buf.getvalue())
                 return
             script = spec.parent / "stool.sculta"
-            script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
-            spec.write_text(spec.read_text().replace("diameter: 28", "diameter: 32"))
+            script.write_text(script.read_text(encoding="utf-8").replace("leg_diameter = 28", "leg_diameter = 32"), encoding="utf-8")
+            spec.write_text(spec.read_text(encoding="utf-8").replace("diameter: 28", "diameter: 32"), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 relocked = decisions.main(["lock", str(spec), "leg_1.diameter", "32", "--change"])
             if relocked != 0:

@@ -24,15 +24,15 @@ LEG = ('{name} = cyl(leg_diameter / 2, leg_length + ({delta}), segs=_segs(leg_di
 def run_check(source):
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "stool.sculta"
-        script.write_text(source)
+        script.write_text(source, encoding="utf-8")
         proc = subprocess.run([sys.executable, str(CHECKER), str(SPEC), "--script", str(script)],
-                              capture_output=True, text=True, timeout=300)
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
     return proc.returncode, proc.stdout + proc.stderr
 
 
 class CheckSpecTest(unittest.TestCase):
     def setUp(self):
-        self.source = SCRIPT.read_text()
+        self.source = SCRIPT.read_text(encoding="utf-8")
 
     def assertCaught(self, source, *expected):
         code, out = run_check(source)

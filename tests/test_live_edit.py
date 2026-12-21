@@ -4,8 +4,6 @@ node: studio/tests/live-engine.mjs), and feedback.py accepts what a live try sen
 The node part needs node and studio/node_modules (npm install). Run: python3 -m unittest discover tests
 """
 import json
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,12 +18,10 @@ import bundle  # noqa: E402
 import studio  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import check_record  # noqa: E402
+from support import HAVE_BROWSER, HAVE_ENGINE, last_json, remove_tree, run_node  # noqa: E402
 from test_studio import copy_stool  # noqa: E402
 
-from test_studio import HAVE_BROWSER  # noqa: E402
-
 LIVE_E2E = ROOT / "studio" / "tests" / "liveedit.e2e.mjs"
-HAVE_ENGINE = bool(shutil.which("node")) and (bundle.SCULTA_PKG / "wasm" / "sculta.wasm").is_file()
 
 
 @unittest.skipUnless(HAVE_ENGINE, "needs node and studio/node_modules/sculta-3d")
@@ -38,7 +34,7 @@ class LiveBundleTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp)
+        remove_tree(cls.tmp)
 
     def test_bundle_ships_engine_script_and_settings(self):
         live = self.data["live"]
@@ -53,15 +49,14 @@ class LiveBundleTest(unittest.TestCase):
     def test_bundle_carries_the_engines_licence(self):
         vendor = (self.out / self.data["live"]["engine"]).parent
         self.assertEqual((vendor / "LICENSE").read_bytes(), (bundle.SCULTA_PKG / "LICENSE").read_bytes())
-        source = (vendor / "SOURCE.txt").read_text()
+        source = (vendor / "SOURCE.txt").read_text(encoding="utf-8")
         self.assertIn(self.data["live"]["version"], source)
         self.assertIn("https://github.com/wrong-nebula/sculta", source)
 
     def test_live_checks_against_the_engine(self):
-        proc = subprocess.run(["node", "tests/live-engine.mjs", str(self.out)], capture_output=True, text=True,
-                              timeout=60, cwd=ROOT / "studio")
+        proc = run_node("tests/live-engine.mjs", self.out, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        r = json.loads(proc.stdout.strip().splitlines()[-1])
+        r = last_json(proc)
         self.assertEqual((r["same"]["problems"], r["same"]["changed"]), ([], []))
         thick = r["thicker"]
         self.assertEqual(thick["problems"], [])
@@ -90,12 +85,11 @@ class TrySizesInBrowserTest(unittest.TestCase):
                              daemon=True).start()
             self.assertTrue(ready.wait(10))
             try:
-                proc = subprocess.run(["node", str(LIVE_E2E), f"http://127.0.0.1:{box['h'].server_address[1]}/"],
-                                      capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+                proc = run_node(LIVE_E2E, f"http://127.0.0.1:{box['h'].server_address[1]}/", timeout=180)
             finally:
                 box["h"].shutdown()
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            r = json.loads(proc.stdout.strip().splitlines()[-1])
+            r = last_json(proc)
             self.assertEqual(r["errors"], [])
             self.assertTrue(r["bodyHidden"])
             self.assertEqual(r["labels"], ["Seat height", "Seat diameter", "Seat thickness", "Leg diameter",
@@ -120,13 +114,13 @@ class TrySizesInBrowserTest(unittest.TestCase):
             self.assertEqual((r["download"]["name"], r["download"]["zip"]), ("stool-round-3.3mf", True))
             self.assertGreater(r["download"]["size"], 10000)
             self.assertIn("Saved stool-round-3.3mf", r["dlStatus"])
-            rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text())
+            rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text(encoding="utf-8"))
             self.assertEqual((rec["kind"], rec["part"], rec["edit"], rec["text"]),
                              ("change", "leg_1", {"param": "leg_1.diameter", "from": 28, "to": 36}, "A bit sturdier"))
             self.assertEqual(rec["live"], {"settings": {"leg_diameter": 36}, "changes": [{"param": "leg_1.diameter", "from": 28, "to": 36}]})
             self.assertTrue((spec.parent / "feedback" / rec["screenshot"]).read_bytes().startswith(b"\xff\xd8"))
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
+            remove_tree(tmp)
 
 
 class LiveRecordTest(unittest.TestCase):

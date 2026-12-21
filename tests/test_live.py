@@ -5,9 +5,6 @@ puts a familiar object beside the model that never counts as a part. Run: python
 """
 import functools
 import http.server
-import json
-import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -21,7 +18,8 @@ sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 import check_spec as cs  # noqa: E402
 from feedback import build_id, check_record  # noqa: E402
-from test_studio import HAVE_BROWSER, copy_stool  # noqa: E402
+from support import HAVE_BROWSER, last_json, remove_tree, run_node  # noqa: E402
+from test_studio import copy_stool  # noqa: E402
 
 E2E = ROOT / "studio" / "tests" / "live.e2e.mjs"
 
@@ -42,17 +40,16 @@ class LiveStudioTest(unittest.TestCase):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            proc = subprocess.run(["node", str(E2E), f"http://127.0.0.1:{server.server_address[1]}/"],
-                                  capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+            proc = run_node(E2E, f"http://127.0.0.1:{server.server_address[1]}/", timeout=180)
         finally:
             server.shutdown()
             server.server_close()
         cls.proc = proc
-        cls.r = json.loads(proc.stdout.strip().splitlines()[-1]) if proc.stdout.strip() else {}
+        cls.r = last_json(proc) if proc.stdout.strip() else {}
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp)
+        remove_tree(cls.tmp)
 
     def test_ran_cleanly(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stderr)

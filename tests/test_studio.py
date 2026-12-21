@@ -7,9 +7,7 @@ The browser part needs node, studio/node_modules (cd studio && npm install) and 
 import functools
 import http.server
 import json
-import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -18,15 +16,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STOOL = ROOT / "models" / "stool"
+sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "studio"))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import build_id, check_record  # noqa: E402
+from support import HAVE_BROWSER, last_json, remove_tree, run_node  # noqa: E402
 
-CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 E2E = ROOT / "studio" / "tests" / "viewer.e2e.mjs"
-HAVE_BROWSER = bool(shutil.which("node")) and (ROOT / "studio/node_modules/playwright-core").exists() and Path(CHROME).exists()
 
 
 def copy_stool(dest):
@@ -46,13 +44,13 @@ class StudioTest(unittest.TestCase):
         cls.b = cls.tmp / "b"
         bundle.bundle(cls.spec, cls.b)
         script = cls.spec.parent / "stool.sculta"
-        script.write_text(script.read_text().replace("leg_diameter = 28", "leg_diameter = 32"))
+        script.write_text(script.read_text(encoding="utf-8").replace("leg_diameter = 28", "leg_diameter = 32"), encoding="utf-8")
         _, cls.rebuilt = bundle.bundle(cls.spec, cls.b)
-        script.write_text(script.read_text().replace("leg_diameter = 32", "leg_diameter = 28"))
+        script.write_text(script.read_text(encoding="utf-8").replace("leg_diameter = 32", "leg_diameter = 28"), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp)
+        remove_tree(cls.tmp)
 
     def test_bundle_contents(self):
         for f in ("index.html", "viewer.css", "viewer.js", "model.glb", "model.json"):
@@ -80,7 +78,7 @@ class StudioTest(unittest.TestCase):
     def test_bad_spec_refused(self):
         bad = self.tmp / "bad" / "stool"
         spec = copy_stool(bad)
-        spec.write_text(spec.read_text().replace("parts: leg_1 leg_2 leg_3", "parts: leg_1 leg_9"))
+        spec.write_text(spec.read_text(encoding="utf-8").replace("parts: leg_1 leg_2 leg_3", "parts: leg_1 leg_9"), encoding="utf-8")
         with self.assertRaises(ValueError):
             bundle.bundle(spec, self.tmp / "bad_out")
 
@@ -91,13 +89,12 @@ class StudioTest(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             port = server.server_address[1]
-            proc = subprocess.run(["node", str(E2E), f"http://127.0.0.1:{port}/a/", f"http://127.0.0.1:{port}/b/"],
-                                  capture_output=True, text=True, timeout=180, cwd=ROOT / "studio")
+            proc = run_node(E2E, f"http://127.0.0.1:{port}/a/", f"http://127.0.0.1:{port}/b/", timeout=180)
         finally:
             server.shutdown()
             server.server_close()
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        r = json.loads(proc.stdout.strip().splitlines()[-1])
+        r = last_json(proc)
         self.assertEqual(r["errors"], [])
         self.assertEqual((r["title"], r["round"]), ("Low stool", "Round 3"))
         self.assertTrue(r["check"].startswith("Checked"), r["check"])
@@ -119,7 +116,7 @@ class StudioTest(unittest.TestCase):
         self.assertAlmostEqual(comment["point_mm"][2], 300, delta=0.1)
         self.assertEqual(comment["face"], "top")
         spec = load_spec(STOOL / "spec.yaml")
-        locked = json.loads((STOOL / "decisions.json").read_text())["locked"]
+        locked = json.loads((STOOL / "decisions.json").read_text(encoding="utf-8"))["locked"]
         for rec in r["records"]:
             errors, warnings = check_record(rec, spec, build_id(STOOL / "stool.sculta"), locked)
             self.assertEqual(errors, [], rec)

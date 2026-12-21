@@ -5,8 +5,6 @@ and Chrome. Run: python3 -m unittest discover tests
 """
 import json
 import os
-import shutil
-import subprocess
 import sys
 import tempfile
 import threading
@@ -18,23 +16,20 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "studio"))
 sys.path.insert(0, str(ROOT / "studio" / "server"))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
-import bundle  # noqa: E402
 import studio  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import check_record  # noqa: E402
-from test_studio import HAVE_BROWSER, copy_stool  # noqa: E402
+from support import HAVE_BROWSER, HAVE_ENGINE, HAVE_NODE, last_json, remove_tree, run_node  # noqa: E402
+from test_studio import copy_stool  # noqa: E402
 
 E2E = ROOT / "studio" / "tests" / "handles.e2e.mjs"
-HAVE_NODE = bool(shutil.which("node"))
-HAVE_ENGINE = HAVE_NODE and (bundle.SCULTA_PKG / "wasm" / "sculta.wasm").is_file()
 
 
 @unittest.skipUnless(HAVE_NODE, "needs node")
 class DragMathTest(unittest.TestCase):
     def run_js(self, expr):
         code = f'import("./viewer/handles.js").then((h) => console.log(JSON.stringify({expr})))'
-        proc = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True,
-                              timeout=30, cwd=ROOT / "studio")
+        proc = run_node("--input-type=module", "-e", code, timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
@@ -75,15 +70,15 @@ class DragHandlesInBrowserTest(unittest.TestCase):
             threading.Thread(target=studio.serve, args=(model, 0, False, lambda h: (box.update(h=h), ready.set()), False),
                              daemon=True).start()
             self.assertTrue(ready.wait(10))
-            args = ["node", str(E2E), f"http://127.0.0.1:{box['h'].server_address[1]}/"]
+            args = [E2E, f"http://127.0.0.1:{box['h'].server_address[1]}/"]
             if os.environ.get("ATELIER_SHOTS"):
                 args.append(os.environ["ATELIER_SHOTS"])
             try:
-                proc = subprocess.run(args, capture_output=True, text=True, timeout=240, cwd=ROOT / "studio")
+                proc = run_node(*args, timeout=240)
             finally:
                 box["h"].shutdown()
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            r = json.loads(proc.stdout.strip().splitlines()[-1])
+            r = last_json(proc)
             self.assertEqual(r["errors"], [])
             self.assertEqual(r["none"], 0)                       # nothing selected, no handles
 
@@ -128,13 +123,13 @@ class DragHandlesInBrowserTest(unittest.TestCase):
             self.assertTrue(r["cutHidden"] and r["cutBack"])
 
             self.assertIn("Thickness 25 →", r["bubble"])
-            rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text())
+            rec = json.loads((spec.parent / "feedback" / "r3-01.json").read_text(encoding="utf-8"))
             to = int(r["sent"]["field"])
             self.assertEqual((rec["part"], rec["edit"]), ("seat", {"param": "seat.thickness", "from": 25, "to": to}))
             self.assertEqual(rec["live"]["settings"], {"seat_thickness": to})
             self.assertEqual(rec["live"]["drag"], {"part": "seat", "face": "bottom", "from_mm": 275, "to_mm": 300 - to})
         finally:
-            shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
+            remove_tree(tmp)
 
 
 class DragRecordTest(unittest.TestCase):

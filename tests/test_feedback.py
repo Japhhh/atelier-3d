@@ -19,7 +19,7 @@ from check_spec import load_spec  # noqa: E402
 from feedback import build_id, check_record, next_id  # noqa: E402
 
 SPEC = load_spec(STOOL / "spec.yaml")
-LOCKED = json.loads((STOOL / "decisions.json").read_text())["locked"]
+LOCKED = json.loads((STOOL / "decisions.json").read_text(encoding="utf-8"))["locked"]
 BUILD = build_id(STOOL / "stool.sculta")
 
 GOOD = {
@@ -130,7 +130,7 @@ class CommandTest(unittest.TestCase):
 
     def run_cmd(self, *args, stdin=None):
         return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], input=stdin,
-                              capture_output=True, text=True, timeout=60)
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
 
     def test_build_id(self):
         proc = self.run_cmd("build", self.spec)
@@ -141,7 +141,7 @@ class CommandTest(unittest.TestCase):
             proc = self.run_cmd("save", self.spec, "-", stdin=json.dumps(GOOD))
             self.assertEqual(proc.returncode, 0, proc.stdout)
             self.assertIn(f"SAVED {self.tmp / 'feedback' / (expected + '.json')}", proc.stdout)
-        saved = json.loads((self.tmp / "feedback" / "r3-02.json").read_text())
+        saved = json.loads((self.tmp / "feedback" / "r3-02.json").read_text(encoding="utf-8"))
         self.assertEqual((saved["id"], saved["text"]), ("r3-02", GOOD["text"]))
         self.assertEqual(next_id(self.tmp / "feedback", 4), "r4-01")
 
@@ -153,7 +153,7 @@ class CommandTest(unittest.TestCase):
 
     def test_check_prints_warnings_and_passes(self):
         path = self.tmp / "r.json"
-        path.write_text(json.dumps(rec(build="000000000000")))
+        path.write_text(json.dumps(rec(build="000000000000")), encoding="utf-8")
         proc = self.run_cmd("check", self.spec, path)
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("WARN", proc.stdout)
