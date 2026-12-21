@@ -10,12 +10,15 @@ Usage (<model> is a model name under models/, or the path to its spec.yaml):
   studio.py status  <model>
 
 Claude runs `serve` once, then `wait` in the background. `wait` prints what arrived (comments,
-size changes, agreed sizes, and answers to Claude's questions) and exits; Claude handles it,
+size changes, agreed sizes, answers to Claude's questions, and End session) and exits; Claude handles it,
 answers with `reply` (with --ask to show Yes / Not now buttons, or --option for each button),
 and runs `wait` again. Nothing is edited until the person answers yes.
 
 Exit codes: wait 0 something arrived, 3 timed out, 2 error (another wait is running).
             rebuild 0 check passed, 1 check failed, 2 error. Others 0 ok, 2 error.
+
+When the person presses End session, the server stops by itself and `wait` prints SESSION ENDED:
+don't wait again.
 
 Safety: listens on 127.0.0.1 only and refuses other Host or Origin headers; serves only the
 bundle folder; writes only into models/<model>/feedback/ and exports/<model>/session/.
@@ -51,6 +54,7 @@ MAX_BODY = 8 << 20                  # a comment with its picture of the view
 MAX_PICTURE = 5 << 20
 PICTURE_TYPES = {"image/jpeg": (".jpg", b"\xff\xd8\xff"), "image/png": (".png", b"\x89PNG\r\n\x1a\n")}
 POLL_SECONDS = 25
+CLOSE_SECONDS = 1.5                 # after End session: time for other open tabs to hear it
 DEFAULT_OPTIONS = ["Yes", "Not now"]
 
 
@@ -170,7 +174,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             return self._json(400, {"error": "not JSON"})
         route = urlparse(self.path).path
-        handlers = {"/api/feedback": self.server.feedback, "/api/answer": self.server.answer}
+        handlers = {"/api/feedback": self.server.feedback, "/api/answer": self.server.answer,
+                    "/api/end": self.server.end}
         if route not in handlers:
             return self._json(404, {"error": "unknown"})
         try:
@@ -280,6 +285,21 @@ class StudioServer(http.server.ThreadingHTTPServer):
         return 200, {"seq": event["seq"]}
 
 
+    def end(self, body):
+        """The person is done: note it for Claude, let open pages hear it, then stop serving."""
+        m = self.model
+        if not isinstance(body, dict) or body.get("model") != m.name:
+            return 400, {"error": "not this session"}
+        with self.lock:
+            event = session.ended(session.read(m.name, 0, m.root))
+            if not event:
+                event = session.append(m.name, {"who": "person", "type": "end"}, m.root)
+                closing = threading.Timer(CLOSE_SECONDS, self.shutdown)
+                closing.daemon = True
+                closing.start()
+        return 200, {"seq": event["seq"]}
+
+
 def serve(model, port=8765, open_browser=True, ready=None, build=True):
     """Bundle (unless build is False), then serve until interrupted.
     ready(server) is called once it listens (tests use it to learn the port)."""
@@ -301,6 +321,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
     real = httpd.server_address[1]
     info = session.folder(model.name, model.root) / "server.json"
     info.write_text(json.dumps({"port": real, "pid": os.getpid()}))
+    session.append(model.name, {"who": "studio", "type": "started"}, model.root)
     url = f"http://127.0.0.1:{real}/"
     print(f"Studio for {model.name}: {url}  (Ctrl+C to stop)", flush=True)
     if open_browser:
@@ -309,6 +330,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
         ready(httpd)
     try:
         httpd.serve_forever()
+        print(f"Studio for {model.name} closed", flush=True)
     except KeyboardInterrupt:
         pass
     finally:
@@ -331,6 +353,8 @@ def describe(event, replies):
         q = replies.get(event["to"], {})
         return [f"[answer to {event['to']}] {event['choice']!r}",
                 f"  your question: {q.get('text', '?')!r}"]
+    if event.get("type") == "end":
+        return ["SESSION ENDED: the person pressed End session, and Studio is closing by itself"]
     if event.get("type") != "feedback":
         return []
     r = event.get("record", {})
@@ -399,8 +423,11 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
         end = time.time() + timeout if timeout else None
         while True:
             since = session.cursor(name, root)
-            events = session.read(name, since, root)
-            mine = [e for e in events if e.get("who") == "person"]
+            everything = session.read(name, 0, root)
+            events = [e for e in everything if e["seq"] > since]
+            over = session.ended(everything)
+            # an End session from before Studio was last started is history, not news
+            mine = [e for e in events if e.get("who") == "person" and (e["type"] != "end" or over)]
             if mine:
                 break
             if events:                         # only Claude's or Studio's own lines: skip past them
@@ -409,14 +436,17 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
                 print("TIMEOUT nothing new from Studio; run wait again", file=out)
                 return 3
             time.sleep(0.4)
-        all_events = session.read(name, 0, root)
-        replies = session.replies(all_events)
+        replies = session.replies(everything)
         if as_json:
             print(json.dumps(mine, ensure_ascii=False, indent=2), file=out)
         else:
             print(f"NEW {len(mine)} from Studio ({name})", file=out)
             for e in mine:
                 print("\n".join(describe(e, replies)), file=out)
+            if over:
+                print("\nFinish what they said yes to, then tell them in the chat, not in Studio. Don't wait again.", file=out)
+                session.set_cursor(name, events[-1]["seq"], root)
+                return 0
             print(f'\nAnswer in Studio: python3 studio/server/studio.py reply {name} "..." [--ask]; then wait again.', file=out)
         session.set_cursor(name, events[-1]["seq"], root)
         return 0
@@ -461,7 +491,8 @@ def status(model):
     info = session.server_info(name, root)
     open_qs = [e for e in session.replies(events).values() if e.get("options") and e["id"] not in session.answered(events)]
     waiting = [e for e in session.read(name, session.cursor(name, root), root) if e.get("who") == "person"]
-    lines = [f"server: {'http://127.0.0.1:%d/' % info['port'] if info else 'not running'}",
+    lines = [f"server: {'http://127.0.0.1:%d/' % info['port'] if info else 'not running'}"
+             + (" (the person ended the session)" if session.ended(events) else ""),
              f"claude: {session.claude_state(name, root)}",
              f"not yet read by wait: {len(waiting)}",
              f"open questions: {', '.join(q['id'] for q in open_qs) or 'none'}"]
@@ -498,6 +529,8 @@ def main(argv=None):
             e = reply(model, args.text, args.ask, args.option, args.about)
             note = f" asking: {' / '.join(e['options'])}" if e["options"] else ""
             print(f"SENT {e['id']}{note}")
+            if session.ended(session.read(model.name, 0, model.root)):
+                print("NOTE the person has ended the session and won't see this in Studio: tell them in the chat")
         elif args.command == "rebuild":
             data = rebuild(model)
             check = data["check"]

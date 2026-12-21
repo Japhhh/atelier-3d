@@ -11,6 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { initLive } from "./liveui.js";
 import { initExport } from "./export.js";
+import { initEnd } from "./end.js";
 import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -615,6 +616,7 @@ const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
 function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
 let server = false, claude = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastClaude = 0;
 const localShown = new Set(), replyEls = {};
+let ended = false, endApi = null;        // the person pressed End session (end.js)
 function showConnection() {
   const n = outbox().length, here = server && claude !== "away";
   $("#conn").classList.toggle("on", here);
@@ -638,15 +640,18 @@ async function postJSON(url, body) {
 // leaves the outbox as soon as it's delivered, so nothing is sent twice or dropped by another tab.
 async function flush() {
   const run = async () => {
+    let refused = 0;
     for (const rec of outbox()) {
       try { await postJSON("api/feedback", rec); }
       catch (e) {
-        if (!(e instanceof Refused)) return;               // not connected after all: try again later
+        if (!(e instanceof Refused)) return refused;       // not connected after all: try again later
+        refused += 1;
         say("studio", `This comment couldn't go to Claude, because the model changed while Studio was away: “${esc(rec.text || summary(rec) || "")}”. Please send it again.`)
           .title = (e.cause?.errors || []).join("\n");
       }
       setOutbox(outbox().filter((r) => r.created !== rec.created));
     }
+    return refused;
   };
   return navigator.locks ? navigator.locks.request(OUTBOX(), run) : run();
 }
@@ -703,6 +708,7 @@ async function answer(id, choice, row) {
 function render(e) {
   if (e.seq <= lastSeq) return;
   lastSeq = e.seq;
+  if (e.type === "end" || e.type === "started") { ended = e.type === "end"; return; }   // an end before the last start is history
   if (e.who === "person") lastPerson = e.seq; else lastClaude = e.seq;
   if (e.type === "feedback") {
     if (!localShown.has(e.record?.created)) showMine(e.record || {});
@@ -733,7 +739,8 @@ function apply(data) {
   }
   $("#typing")?.remove(); $("#typing-who")?.remove();
   for (const e of data.events) render(e);
-  showTyping(); showConnection();
+  showTyping(); showConnection(); endApi?.show();
+  if (ended) { endApi?.done(); return false; }             // ended here or in another tab: Studio is closing
   if (!wasServer) flush();
   return true;
 }
@@ -741,12 +748,13 @@ async function refresh() {
   try { const r = await fetch(`api/session?since=${lastSeq}`); if (r.ok) apply(await r.json()); } catch { /* the poll loop reports it */ }
 }
 async function pollLoop() {
-  for (;;) {
+  while (!ended) {
     try {
       const r = await fetch(`api/session?since=${lastSeq}&wait=1&stamp=${encodeURIComponent(stamp ?? "")}`);
       if (!r.ok) throw new Error(String(r.status));
       if (!apply(await r.json())) return;
     } catch {
+      if ($("#ended")) return;
       if (server) { server = false; showConnection(); }
       await new Promise((res) => setTimeout(res, 3000));
     }
@@ -896,6 +904,8 @@ async function main() {
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
   initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null, viewingRound: () => viewing });
   liveApi = live;
+  endApi = initEnd({ M, $, esc, flush, postJSON, outbox, claude: () => claude, isTrying: () => shownRoot !== realRoot && viewing === null,
+    openQuestion: () => [...document.querySelectorAll("#thread .msg.them")].at(-1)?.querySelector(".actions") != null });
   handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }

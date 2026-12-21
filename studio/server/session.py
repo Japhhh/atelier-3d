@@ -13,6 +13,8 @@ Events:
   {"who": "person", "type": "feedback", "id": "r3-01", "file": ..., "record": {...}, "warnings": [...]}
   {"who": "person", "type": "answer", "to": "c7", "choice": "Yes"}
   {"who": "claude", "type": "reply", "id": "c7", "text": ..., "options": ["Yes", "Not now"], "about": "r3-01"}
+  {"who": "person", "type": "end"}                       (pressed End session; the server then stops)
+  {"who": "studio", "type": "started"}                   (a server started: an earlier end is history)
   {"who": "studio", "type": "rebuilt", "build": ..., "round": ..., "check": {"pass": ..., "problems": [...]}}
 Each also carries "seq" and "at" (UTC, ISO 8601).
 """
@@ -131,6 +133,12 @@ def replies(events):
 
 def answered(events):
     return {e["to"] for e in events if e.get("type") == "answer"}
+
+
+def ended(events):
+    """The end event if the person ended the session and Studio hasn't been started since."""
+    last = next((e for e in reversed(events) if e.get("type") in ("end", "started")), None)
+    return last if last and last["type"] == "end" else None
 
 
 def server_info(model, root=ROOT):

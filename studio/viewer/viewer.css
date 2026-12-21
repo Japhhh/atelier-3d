@@ -265,3 +265,17 @@
   .inspector:has(#live) { grid-template-rows: auto auto minmax(120px, 1fr) auto; overflow-y: auto; }
   .live-rows td.v { white-space: nowrap; width: 1%; }   /* the stepper and its unit stay on one line; labels wrap */
   .live-rows td:first-child { padding-right: 8px; }
+  /* End session: the title bar button, its question, and the page left behind when Studio has closed */
+  .dl[hidden] { display: none; }
+  .endbtn { height: 26px; padding: 0 11px; border: 0; border-radius: 7px; background: var(--fill); color: var(--text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .endbtn:hover { background: var(--fill2); }
+  .end-menu { padding: 14px 14px 10px; color: var(--text); font-size: 13px; line-height: 1.4; }
+  .end-menu p { margin: 4px 0 10px; color: var(--text2); }
+  .end-menu .dl-note { margin: 0 0 10px; padding: 7px 10px 7px 24px; }
+  .end-menu .dl-status { padding: 6px 0 0; }
+  .end-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .ended { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--page); outline: none; }
+  .ended-card { width: 380px; text-align: center; font-size: 15px; line-height: 1.45; }
+  .ended-card h2 { margin: 10px 0 8px; font-size: 26px; letter-spacing: -.01em; }
+  .ended-card p { margin: 0 0 12px; color: var(--text2); } .ended-card b { color: var(--text); }
+  .ended-icon { color: var(--green); } .ended-card .ended-later { font-size: 13px; }

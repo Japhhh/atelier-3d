@@ -107,7 +107,8 @@ studio/           Atelier Studio, the 3D feedback viewer
   tests/          viewer.e2e.mjs, loop.e2e.mjs and compare.e2e.mjs, headless-Chrome tests run
                   by tests/test_studio.py, tests/test_server.py and tests/test_compare.py
                   (cd studio && npm install once; skipped without node/Chrome)
-  server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); the
+  server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); End session in
+                  the viewer stops it and tells Claude through wait; the
                   conversation is kept in exports/<model>/session/ by session.py
 models/<name>/    one folder per model: spec.yaml, <name>.sculta, decisions.json, feedback/,
                   reference/ (images the model was made from)

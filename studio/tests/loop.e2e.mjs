@@ -11,7 +11,8 @@ const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-an
 const thread = (page) => page.locator("#thread").innerText();
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });   // two tabs share it
+  const page = await context.newPage();
   page.on("pageerror", (e) => out.errors.push(String(e)));
   await page.goto(url);
   await page.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
@@ -52,6 +53,31 @@ try {
   };
   await page.waitForFunction(() => [...document.querySelectorAll("#thread .msg.them")].some((m) => m.textContent.startsWith("Done")), null, { timeout: 30000 });
   out.done = await page.locator("#thread .msg.them").last().innerText();
+
+  // End session: it says what wasn't sent, Keep working goes back, and ending leaves a page that's safe
+  // to close, in every open tab, with nothing left running.
+  const other = await context.newPage();
+  await other.goto(url);
+  await other.waitForFunction(() => window.atelierReady === true, null, { timeout: 30000 });
+  out.end = { staleEnd: await page.locator("#ended").count() };
+  await page.locator("[data-part=seat]").click();
+  await page.locator("#fb textarea[name=text]").fill("half a thought");
+  await page.locator("#end-btn").click();
+  out.end.notes = await page.locator("#end-notes li").allInnerTexts();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/end-ask.png` });
+  await page.locator("#end-no").click();
+  out.end.kept = [await page.locator("#end-menu").isVisible(), await page.locator("#fb textarea[name=text]").inputValue()];
+  await page.locator("#fb textarea[name=text]").fill("");
+  await page.locator("#end-btn").click();
+  out.end.quiet = await page.locator("#end-notes").isVisible();
+  await page.locator("#end-yes").click();
+  await page.locator("#ended").waitFor({ timeout: 10000 });
+  out.end.page = await page.locator("#ended").innerText();
+  await other.locator("#ended").waitFor({ timeout: 10000 });
+  await page.waitForTimeout(2500);
+  out.end.serverGone = await fetch(url).then(() => false, () => true);
+  out.end.stillThere = await page.locator("#ended").isVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/end-done.png` });
   await page.close();
 } catch (e) {
   out.errors.push(String(e));

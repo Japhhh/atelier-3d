@@ -362,7 +362,7 @@ browser didn't open. Then tell them in one or two plain sentences what to do: cl
 what you'd like, press Send. Mention only what helps with this model: **Try sizes** to see a
 change at once, **Cut** to look inside a closed object (an enclosure, a mug), **Size** to see it
 beside a hand or a phone, **Photo** for a model made from a photo, **Download** for files.
-Keep a `wait` running whenever Studio is open: the viewer says
+When they're finished they press **End session** (top right). Keep a `wait` running whenever Studio is open: the viewer says
 "Connected to Claude" while one is running (or ended recently), and "Claude is away" otherwise.
 
 ### 5. Feedback
@@ -458,6 +458,13 @@ question. `status <name>` shows whether the server runs and which questions are 
 The conversation is kept in `exports/<name>/session/` and comments in `feedback/`, so nothing is
 lost if you or the server stop: a later `wait` picks up whatever the person sent meanwhile.
 Comments sent while Studio wasn't running wait in the browser and arrive when it is.
+
+**End session.** `SESSION ENDED` from `wait` means the person pressed End session: Studio stops by
+itself, and their page says it's safe to close. Don't run `wait` again or answer in Studio. Finish
+only what they already said yes to, handle anything that arrived with it, and tell them in the
+chat what's saved and what's still open (a question they left, a round they haven't accepted).
+Ending isn't accepting: don't lock values or close the round because of it. If they ask to end in a
+comment instead, answer it, then stop `serve`.
 
 ### 6. Decisions
 

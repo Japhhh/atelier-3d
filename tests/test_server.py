@@ -184,6 +184,28 @@ class ServerTest(unittest.TestCase):
         self.assertLess(time.time() - t, 5)
         self.assertEqual([e["text"] for e in body["events"]], ["Again"])
 
+    def test_end_session(self):
+        self.assertEqual(self.req("POST", "/api/end", {"model": "mug"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/feedback", record(self.build))[0], 200)
+        self.assertEqual(self.req("POST", "/api/end", {"model": "stool"}), (200, {"seq": 2}))
+        self.assertEqual(self.req("POST", "/api/end", {"model": "stool"}), (200, {"seq": 2}))   # once is enough
+        code, text = self.wait(timeout=2)
+        self.assertEqual(code, 0)
+        self.assertLess(text.index("a bit rounder"), text.index("SESSION ENDED"))   # what they sent comes first
+        self.assertIn("Don't wait again", text)
+        time.sleep(studio.CLOSE_SECONDS + 1)
+        with self.assertRaises(OSError):                        # it stopped answering by itself
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1)
+            c.request("GET", "/index.html", headers={"Host": f"127.0.0.1:{self.port}"})
+            c.getresponse()
+
+    def test_an_old_end_is_history(self):
+        session.append("stool", {"who": "person", "type": "end"}, self.tmp)
+        self.assertIsNotNone(session.ended(session.read("stool", 0, self.tmp)))
+        session.append("stool", {"who": "studio", "type": "started"}, self.tmp)
+        self.assertIsNone(session.ended(session.read("stool", 0, self.tmp)))
+        self.assertEqual(self.wait(timeout=0.5)[0], 3)          # nothing new for Claude
+
     def test_claude_state_follows_wait(self):
         self.assertEqual(session.claude_state("stool", self.tmp), "away")
         th = threading.Thread(target=self.wait, kwargs={"timeout": 3})
@@ -222,7 +244,10 @@ class FullRoundTest(unittest.TestCase):
             def started(httpd):
                 box["httpd"] = httpd
                 ready.set()
-            threading.Thread(target=studio.serve, args=(model, 0, False, started, False), daemon=True).start()
+            session.append("stool", {"who": "person", "type": "end"}, tmp)      # the last session's end
+            session.set_cursor("stool", 1, tmp)
+            serving = threading.Thread(target=studio.serve, args=(model, 0, False, started, False), daemon=True)
+            serving.start()
             self.assertTrue(ready.wait(10))
             claude = threading.Thread(target=self.play_claude, args=(model, spec, box), daemon=True)
             claude.start()
@@ -249,6 +274,17 @@ class FullRoundTest(unittest.TestCase):
             self.assertEqual(a["chose"], ["You chose “Yes, all 3”"])
             self.assertIn("The legs look a bit thin", a["thread"])        # the thread survives the reload
             self.assertTrue(r["done"].startswith("Done"))
+            e = r["end"]                                                  # End session
+            self.assertEqual(e["staleEnd"], 0)                            # last time's end doesn't close this one
+            self.assertEqual(e["notes"], ["You've typed a note but haven't sent it."])
+            self.assertEqual(e["kept"], [False, "half a thought"])
+            self.assertFalse(e["quiet"])
+            self.assertIn("You can close this tab now.", e["page"])
+            self.assertTrue(e["serverGone"])
+            self.assertTrue(e["stillThere"])
+            serving.join(5)
+            self.assertFalse(serving.is_alive())
+            self.assertIsNone(session.server_info("stool", tmp))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)   # a server thread may still be finishing a write
 
