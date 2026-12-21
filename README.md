@@ -106,38 +106,31 @@ You need:
 
 - a Windows, Mac or Linux computer
 - [Claude Code](https://claude.com/claude-code)
-- [Node.js](https://nodejs.org) 18 or newer, and Python 3
+- [Node.js](https://nodejs.org) 18 or newer, and [Python](https://www.python.org/downloads/) 3.9 or newer
 - [Git](https://git-scm.com)
 - an internet connection
 - [Blender](https://www.blender.org), only if you want `.blend` files
 
-On Windows, follow [the Windows steps](#on-windows) instead of steps 1 and 2.
+**1. Get Atelier and open it.** The same on Windows, Mac and Linux:
 
-**1. Get Atelier**
-
-```bash
+```
 git clone https://github.com/Japhhh/atelier-3d.git
 cd atelier-3d
-(cd studio && npm install)    # needed for Try sizes and for downloads in Studio
+claude
 ```
 
-**2. Add the skill to Claude Code**
+If Claude Code asks whether you trust this folder, say yes. In the Claude desktop app, choose the
+`atelier-3d` folder instead of typing `claude`.
 
-```bash
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skill" ~/.claude/skills/atelier
-```
-
-**3. Ask for something**
-
-Start Claude Code in the `atelier-3d` folder with `claude`, then type:
+**2. Ask for something:**
 
 ```
 /atelier a desk tidy for pens, 100 mm tall
 ```
 
-Claude agrees the sizes with you, builds the model, and offers to open Studio. Press **End session**
-in Studio when you're finished.
+There's nothing to install. The first time, Claude gets Studio ready for you, which takes about a
+minute. After that it agrees the sizes with you, builds the model, and offers to open Studio. Press
+**End session** in Studio when you're finished.
 
 **Just want to look around?** Open one of the sample models without Claude:
 
@@ -146,43 +139,19 @@ python3 studio/bundle.py models/stool/spec.yaml --serve
 ```
 
 Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won't reach Claude in
-this preview.
+this preview, and Try sizes appears once Claude has done the first-time setup.
 
-The skill works in any folder, but Studio only works inside this one for now.
+Always start Claude Code in the `atelier-3d` folder: that's where the skill, Studio and your models are.
 
 ### On Windows
 
-Use PowerShell. Get Atelier:
-
-```powershell
-git clone https://github.com/Japhhh/atelier-3d.git
-cd atelier-3d
-cd studio
-npm.cmd install
-cd ..
-```
-
-Then add the skill to Claude Code. This makes a link, so keep the `atelier-3d` folder where it is:
-
-```powershell
-mkdir -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\atelier" -Target "$PWD\skill"
-```
-
-Check that it works. This should print `PASS stool: 4 parts`:
+The steps above work in PowerShell. For the other commands on this page, type `python` instead of
+`python3` (or `py`, if `python` isn't found or opens the Microsoft Store):
 
 ```powershell
 python skill/scripts/check_spec.py models/stool/spec.yaml
-```
-
-If `python` isn't found or opens the Microsoft Store, type `py` instead. To look around without
-Claude:
-
-```powershell
 python studio/bundle.py models/stool/spec.yaml --serve
 ```
-
-Now carry on from step 3 above.
 
 ## Files you can take away
 
