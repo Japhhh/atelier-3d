@@ -187,6 +187,16 @@ python studio/bundle.py models/stool/spec.yaml --serve
 
 Now carry on from step 3 above.
 
+### In regular Claude chat
+
+You can also try the skill without Claude Code. This hasn't been tested yet, and Studio won't work
+there: you'll get pictures and files, and describe changes in words.
+
+1. Download this project (**Code > Download ZIP** on GitHub) and unzip it.
+2. Copy the `skill` folder out, rename the copy to `atelier`, and zip it.
+3. In Claude, turn on code execution in **Settings > Capabilities**, then upload the ZIP under
+   **Customize > Skills**.
+
 ## Files you can take away
 
 | For | Format | What you get |
