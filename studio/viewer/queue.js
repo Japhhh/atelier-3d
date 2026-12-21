@@ -10,6 +10,9 @@ const NEEDS_TEXT = new Set(["comment", "compare"]);
 const PROBLEM = "This doesn't match the model as it is now, so it wasn't sent. Remove it, then pick the part and say it again.";
 const MOST = 200;                          // comments in one batch (MAX_BATCH in studio.py)
 
+// Enter without Shift, and not the Enter that picks a word while typing Japanese or Chinese (229: Safari)
+export const isEnter = (e) => e.key === "Enter" && !e.shiftKey && !e.altKey && !e.isComposing && e.keyCode !== 229;
+
 // Pictures by the comment's `created`. A comment whose picture can't be kept is sent without one.
 export const pictures = (() => {
   let db = null;
@@ -85,7 +88,7 @@ export function initQueue(ctx) {
       el.querySelectorAll("button").forEach((b) => { b.disabled = sending; });
       if (mine) {
         const t = el.querySelector(".q-text"); t.value = typed ?? rec.text ?? "";
-        t.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); stop(); } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); });
+        t.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); stop(); } else if (isEnter(e)) { e.preventDefault(); if (!e.repeat) save(); } });
       }
       el.querySelector(".q-edit")?.addEventListener("click", () => { if (editing && !save()) return; editing = rec.created; draw(); const t = box.querySelector(".q-text"); t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
       el.querySelector(".q-remove")?.addEventListener("click", () => { pictures.drop(rec.created); keep(list().filter((r) => r.created !== rec.created)); });

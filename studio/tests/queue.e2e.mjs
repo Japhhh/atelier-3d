@@ -35,13 +35,41 @@ try {
   out.emptied = [await page.locator(".q-text").count(), await texts()];
   await page.locator(".q-cancel").click();
 
+  // Shift picks several parts, in the list and on the model; Enter queues, Shift+Enter is a new line
+  const at = async (mm) => page.evaluate((p) => window.atelierTest.project(p), mm);
+  const state = async () => [await page.locator("#p-title").innerText(), await page.locator("#parts .row.selected").evaluateAll((l) => l.map((e) => e.dataset.part)), await page.locator(".grip").count(), await page.locator("#fb .seg").isVisible()];
+  await page.locator(".queued .q-remove").click();
+  await page.mouse.click(...await at([-100, 0, 300]));
+  await page.locator("[data-part=leg_1]").click({ modifiers: ["Shift"] });
+  await page.locator("[data-part=leg_2]").click({ modifiers: ["Shift"] });
+  await settle(page, 300);
+  out.several = { three: await state() };
+  await page.locator("[data-part=leg_1]").click({ modifiers: ["Shift"] });
+  out.several.two = await state();
+  await page.keyboard.down("Shift"); await page.mouse.click(...await at([-100, 0, 300])); await page.keyboard.up("Shift");
+  out.several.one = (await state())[0];
+  await page.keyboard.down("Shift"); await page.mouse.click(...await at([-100, 0, 300])); await page.keyboard.up("Shift");
+  const box = page.locator("#fb textarea");
+  await box.fill("same colour"); await box.press("Shift+Enter"); await box.pressSequentially("please");
+  out.several.newLine = [await box.inputValue(), await texts()];
+  await box.press("Enter");
+  out.several.queued = [await box.inputValue(), await page.evaluate(() => window.atelierQueue().map((r) => [r.text, r.part, r.parts, r.kind])), await page.locator(".queued b").innerText()];
+  await page.locator(".q-edit").click(); await page.locator(".q-text").fill("same colour"); await page.locator(".q-text").press("Enter");
+  out.several.edited = [await texts(), await page.locator(".q-text").count()];
+  await page.locator("[data-group=legs]").click({ modifiers: ["Shift"] });
+  out.several.group = (await state()).slice(0, 2);
+  await page.locator("[data-part=leg_1]").click();
+  out.several.plain = (await state())[0];
+  await send().click(); await sent(1);
+  await add("seat", "rounder please");
+
   // One the server refuses (its part is gone) stays, with a reason; the other one goes
   await add("leg_1", "thinner");
   await page.evaluate(() => { const k = "atelier.queue.stool", q = JSON.parse(localStorage.getItem(k)); q[1].part = "leg_9"; localStorage.setItem(k, JSON.stringify(q)); });
   await page.reload(); await ready(page);
   await page.waitForFunction(() => !document.querySelector("#end").hidden);
   await send().click();
-  await sent(1);
+  await sent(2);
   await page.locator(".q-problem").waitFor();
   out.refused = { left: await texts(), why: await page.locator(".q-problem").innerText(), send: await send().innerText() };
   await page.locator("#end-btn").click(); await page.locator("#end-yes").click();      // and it holds up Send and end
@@ -56,7 +84,7 @@ try {
     return pics ? r.fulfill({ status: 413, json: { error: "too large or empty" } }) : r.continue(); });
   await add("leg_2", "one"); await add("leg_3", "two");
   await page.evaluate(() => { const b = document.querySelector("#send-all"); b.click(); b.click(); });
-  await sent(3);
+  await sent(4);
   await settle(page, 300);
   out.tooBig = { tries, left: await texts() };
   await page.unroute("**/api/batch");

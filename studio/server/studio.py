@@ -434,9 +434,11 @@ def describe(event, replies):
     where = r.get("part") or "?"
     if r.get("group"):
         where += f" (picked the group {r['group']})"
+    if r.get("parts"):
+        where = f"{len(r['parts'])} parts picked together: {', '.join(r['parts'])}"
     head = f"[{event['id']}] {r.get('kind')} on {where}"
     if r.get("face"):
-        head += f", {r['face']} at {_fmt_point(r.get('point_mm'))}"
+        head += f"{'; clicked ' + r['part'] if r.get('parts') else ''}, {r['face']} at {_fmt_point(r.get('point_mm'))}"
     lines = [head + f" · build {r.get('build')} " + (f"version {r['version']}" if type(r.get("version")) is int else f"round {r.get('round')}")]
     if isinstance(r.get("cut"), dict):
         c = r["cut"]

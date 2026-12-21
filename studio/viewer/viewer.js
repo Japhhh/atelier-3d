@@ -15,7 +15,7 @@ import { ai, setAssistant } from "./assistant.js";
 import { initEnd } from "./end.js";
 import { initDraw } from "./draw.js";
 import { initGuide } from "./guide.js";
-import { deliver, initQueue, pictures } from "./queue.js";
+import { isEnter, deliver, initQueue, pictures } from "./queue.js";
 import { initHandles } from "./handles.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -42,7 +42,7 @@ let cmp = null;                     // compare-with-photo state, null when off
 let cut = null;                     // cut-through (section plane) state, null when off
 let ref = null;                     // the familiar object shown for size, null when off
 let lift = 0;                       // pixels the view is raised so the floating bars don't cover the model
-let picked = null, pickedGroup = null, hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
+let picked = null, pickedGroup = null, more = [], hit = null, tool = "point", measureA = null, mObjs = [], pins = 0, home = null;
 const open = new Set();
 
 // ---------- spec helpers ----------
@@ -181,17 +181,17 @@ function buildParts() {
   }
   html += Object.keys(meshes).filter((n) => !grouped.has(n)).sort().map((n) => partRow(n, false)).join("");
   $("#parts").innerHTML = html;
-  document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.part, null)));
+  document.querySelectorAll("[data-part]").forEach((b) => b.addEventListener("click", (e) => (e.shiftKey ? alsoPick([b.dataset.part]) : pick(b.dataset.part, null))));
   document.querySelectorAll("[data-chev]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation();
     open.has(b.dataset.chev) ? open.delete(b.dataset.chev) : open.add(b.dataset.chev); buildParts(); }));
-  document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", () => pickGroup(r.dataset.group)));
+  document.querySelectorAll("[data-group]").forEach((r) => r.addEventListener("click", (e) => (e.shiftKey && picked ? alsoPick(M.groups[r.dataset.group].parts) : pickGroup(r.dataset.group))));
   markSidebar(); showSide(); keepSide();
 }
 function markSidebar() {
-  document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && b.dataset.part === picked);
+  document.querySelectorAll("[data-part]").forEach((b) => { b.classList.toggle("selected", !pickedGroup && pickedNames().includes(b.dataset.part));
     b.classList.toggle("ingroup", !!pickedGroup && M.groups[pickedGroup].parts.includes(b.dataset.part)); });
   document.querySelectorAll("[data-group]").forEach((r) => { const id = r.dataset.group; r.classList.toggle("selected", id === pickedGroup);
-    r.classList.toggle("ingroup", id !== pickedGroup && !open.has(id) && M.groups[id].parts.includes(picked)); });      // the picked part is folded away in here
+    r.classList.toggle("ingroup", id !== pickedGroup && !open.has(id) && M.groups[id].parts.some((n) => pickedNames().includes(n))); });      // a picked part is folded away in here
 }
 // Every new model is a version. Earlier ones can be looked at (read-only) when their build was kept; "now" goes back.
 let viewing = null;                 // the version shown instead of now, or null
@@ -222,6 +222,31 @@ async function viewVersion(r) {
 // ---------- selection ----------
 function highlight(names) { lit = names; for (const [n, m] of Object.entries(meshes)) {
   m.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); cut?.caps[n]?.material.emissive.set(names.includes(n) ? 0x4a3410 : 0x000000); } }
+// Everything that's picked: one part, a group's parts, or several picked with Shift (`more` holds those
+// after the first, each with the spot that was clicked).
+const pickedNames = () => (pickedGroup ? M.groups[pickedGroup].parts : picked ? [picked, ...more.map((x) => x.name)] : []);
+const isMany = () => more.length > 0;
+// Shift: add parts to what's picked, or take them out when they're all in it already.
+function alsoPick(names, h = null) {
+  names = names.filter((n) => meshes[n]);
+  if (!picked) return names.length > 1 ? pickMany(names.map((name) => ({ name, hit: null }))) : pick(names[0], h);
+  const now = pickedGroup ? pickedNames().map((name) => ({ name, hit: null })) : [{ name: picked, hit }, ...more];
+  const has = (n) => now.some((x) => x.name === n);
+  const next = names.every(has) ? now.filter((x) => !names.includes(x.name)) : [...now, ...names.filter((n) => !has(n)).map((name) => ({ name, hit: h }))];
+  if (next.length) pickMany(next);             // (the last one stays)
+}
+function pickMany(list) {
+  pick(list[0].name, list[0].hit);
+  if (list.length === 1) return;
+  more = list.slice(1);
+  const shut = more.map((x) => groupOf(x.name)).filter((g) => g && !open.has(g));
+  if (shut.length) { shut.forEach((g) => open.add(g)); buildParts(); }
+  highlight(pickedNames()); markSidebar();
+  $("#p-title").textContent = `${list.length} parts`;
+  $("#p-where").textContent = `${pickedNames().map(partName).join(", ")}. Your comment will be about all of them.`;
+  $("#p-sizes").innerHTML = ""; $("#p-helper").style.display = "none";
+  $("#k1").checked = true; updateForm();
+}
 function pickGroup(id) {
   const g = M.groups[id];
   pick(g.parts[0], null);
@@ -246,7 +271,7 @@ function drawSizes(name) {
   document.querySelectorAll("[data-agree]").forEach((b) => b.addEventListener("click", () => agree(b.dataset.agree)));
 }
 function pick(name, h) {
-  picked = name; hit = h; pickedGroup = null; highlight([name]);
+  picked = name; hit = h; pickedGroup = null; more = []; highlight([name]);
   const grp = groupOf(name); if (grp && !open.has(grp)) { open.add(grp); buildParts(); }
   markSidebar();
   $("#p-title").textContent = partName(name);
@@ -257,14 +282,14 @@ function pick(name, h) {
   $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
   $("[name=param]").innerHTML = sizes(name).map(([k, v]) => `<option value="${k}">${sizeName(k)} · now ${v} mm</option>`).join("");
   $("#fb").style.display = ""; updateForm();
-  $("#hint").textContent = "Say what you'd like in the inspector, then add it to the queue.";
+  $("#hint").textContent = "Say what you'd like, then press Enter. Hold Shift to pick more parts.";
   guide?.picked();
 }
 function updateForm() {
   if (!picked) { $("#k1").checked = true; }
-  $("#fb .seg").style.display = picked ? "" : "none";
+  $("#fb .seg").style.display = picked && !isMany() ? "" : "none";      // several parts: a comment about all of them
   $("label[for=k1]").textContent = cmp ? "Compare" : "Comment";
-  $("textarea[name=text]").placeholder = cmp ? "What looks different from the photo?" : "Add a note (optional for a size change)";
+  $("textarea[name=text]").placeholder = cmp ? "What looks different from the photo?" : isMany() ? "What would you like for these parts?" : "Add a note (optional for a size change)";
   const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
   $("#size-row").style.display = kind === "comment" ? "none" : "";
   $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
@@ -625,7 +650,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   const h = cast(e); if (!h) return;
   if (tool === "measure") return measure(h.point);
   const n = h.capNormal || h.face.normal.clone().transformDirection(h.object.matrixWorld);
-  pick(h.object.userData.part, { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n), ...(h.capNormal ? { cutFace: true } : {}) });
+  const spot = { point: h.point.clone(), face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n), ...(h.capNormal ? { cutFace: true } : {}) };
+  if (e.shiftKey) alsoPick([h.object.userData.part], spot); else pick(h.object.userData.part, spot);
 });
 let lastMeasure = null;
 function measure(p) {
@@ -648,6 +674,7 @@ function camRec() { return { position_mm: toMM(camera.position).map(Math.round),
 function record(kind, extra) {
   return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, version: M.version, kind,
     part: picked, group: pickedGroup, face: hit ? hit.face : null, point_mm: hit ? hit.point_mm : null, normal: hit ? hit.normal : null,
+    ...(isMany() && !("part" in extra) ? { parts: pickedNames() } : {}),
     camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(),
     ...(hit?.cutFace && cut ? { cut: { axis: { z: "across", x: "front_to_back", y: "side_to_side" }[cut.axis], at_mm: Math.round(cut.mm) } } : {}), ...extra };
 }
@@ -724,7 +751,8 @@ function putPin(n, point, extra = "") {
   return pin;
 }
 const pointOf = (rec) => (rec.build === M.build && rec.point_mm ? pinAt(rec.point_mm) : null);
-const where = (rec) => (rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : rec.kind === "compare" ? "Photo" : M.title);
+const several = (names) => (names.length > 4 ? `${names.slice(0, 3).map(partName).join(", ")} and ${names.length - 3} more` : names.map(partName).join(", "));
+const where = (rec) => (rec.parts?.length ? several(rec.parts) : rec.group ? (M.groups[rec.group]?.title || partName(rec.group)) : rec.part ? partName(rec.part) : rec.kind === "compare" ? "Photo" : M.title);
 function summary(rec) {
   const [, key] = String(rec.edit?.param || "").split(".");
   if (rec.kind === "change") return `${sizeName(key)} ${rec.edit.from} → ${rec.edit.to} mm`;
@@ -845,7 +873,7 @@ function startQueue() {
     sent: async (n) => { await refresh(); if (n) guide?.sent(); },
     clearPins: () => { for (const el of queuePins) { el.remove(); const i = tracked.findIndex((t) => t.el === el); if (i >= 0) tracked.splice(i, 1); } queuePins = []; },
     pin: (rec, i) => { const n = pins + i + 1; if (pointOf(rec)) queuePins.push(putPin(n, pointOf(rec), " queued")); return n; },
-    changed: () => { if (picked) drawSizes(picked); } });
+    changed: () => { if (picked && !isMany()) drawSizes(picked); } });
   queue.draw();
 }
 
@@ -868,6 +896,9 @@ $("#fb").addEventListener("submit", (e) => {
   if (enqueue(rec) === false) return;            // held back: keep what they typed for when they're back to now
   $("#fb").reset(); if (cmp) setPhotoPoint(null); updateForm();
 });
+// Enter does what the button under the box does; Shift+Enter starts a new line.
+for (const [box, go] of [["#fb textarea", () => $("#fb").requestSubmit()], ["#live-note", () => $("#live-send").click()]])
+  document.addEventListener("keydown", (e) => { if (e.target.matches?.(box) && isEnter(e)) { e.preventDefault(); if (!e.repeat) go(); } });
 // Something half typed isn't lost when a new version (or a refresh) reloads the page.
 const DRAFT = () => `atelier.draft.${M.name}`;
 addEventListener("pagehide", () => {
@@ -875,7 +906,7 @@ addEventListener("pagehide", () => {
   queue?.save();                           // a queued comment being edited
   const f = new FormData($("#fb")), text = f.get("text") || "", to = f.get("to") || "";
   if (!picked || ended || !(text.trim() || to)) return sessionStorage.removeItem(DRAFT());
-  sessionStorage.setItem(DRAFT(), JSON.stringify({ part: picked, group: pickedGroup, kind: f.get("kind"), param: f.get("param"), to, text }));
+  sessionStorage.setItem(DRAFT(), JSON.stringify({ part: picked, group: pickedGroup, more: more.map((x) => x.name), kind: f.get("kind"), param: f.get("param"), to, text }));
 });
 function restoreDraft() {
   let d = null;
@@ -883,7 +914,8 @@ function restoreDraft() {
   sessionStorage.removeItem(DRAFT());
   if (!d || !meshes[d.part]) return;
   const unfolded = [...open];
-  if (d.group && M.groups[d.group]) pickGroup(d.group); else pick(d.part, null);
+  if (d.group && M.groups[d.group]) pickGroup(d.group);
+  else pickMany([d.part, ...(d.more || []).filter((n) => meshes[n])].map((name) => ({ name, hit: null })));
   open.clear(); unfolded.forEach((g) => open.add(g)); buildParts();      // picking unfolds its group: leave the list as they had it
   $(d.kind === "change" ? "#k2" : "#k1").checked = true;
   if ([...$("[name=param]").options].some((o) => o.value === d.param)) $("[name=param]").value = d.param;
@@ -928,7 +960,7 @@ function showDraft(root) {
     const s = $("#cut-at"); wasCut.mm = Math.min(Number(s.max), Math.max(Number(s.min), wasCut.mm));
     cut.mm = wasCut.mm; cut.flip = wasCut.flip; $("#cut-at").value = wasCut.mm; $("#cut-flip").classList.toggle("on", wasCut.flip); placeCut();
   }
-  if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
+  if (picked) highlight(pickedNames());
   stage.classList.toggle("draft", !!root);
   if (root) $("#hint").dataset.ai = "You're trying sizes. Nothing is saved until {ai} makes the change."; else delete $("#hint").dataset.ai;
   $("#hint").textContent = root ? ai("You're trying sizes. Nothing is saved until {ai} makes the change.") : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
@@ -945,8 +977,9 @@ function picture() {
   bg.addColorStop(0, css.getPropertyValue("--stage-top").trim() || "#fff"); bg.addColorStop(1, css.getPropertyValue("--stage-bottom").trim() || "#eee");
   g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   g.drawImage(src, 0, 0, c.width, c.height);
-  if (hit) {
-    const p = hit.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * renderer.getPixelRatio();
+  for (const { hit: h } of [{ hit }, ...more]) {
+    if (!h) continue;
+    const p = h.point.clone().project(camera), x = (p.x + 1) / 2 * c.width, y = (1 - p.y) / 2 * c.height, r = 9 * k * renderer.getPixelRatio();
     g.beginPath(); g.arc(x, y, r + 3 * k * renderer.getPixelRatio(), 0, 2 * Math.PI); g.fillStyle = "#fff"; g.fill();
     g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fillStyle = "#0071e3"; g.fill();
   }
@@ -1002,7 +1035,7 @@ async function main() {
   liveApi = live;
   endApi = initEnd({ M, $, esc, flush, postJSON, outbox, queue, assistant: () => assistant, isTrying: () => shownRoot !== realRoot && viewing === null,
     openQuestion: () => [...document.querySelectorAll("#thread .msg.them")].at(-1)?.querySelector(".actions") != null });
-  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
+  handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked: isMany() ? null : picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }

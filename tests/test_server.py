@@ -409,6 +409,11 @@ class FullRoundTest(unittest.TestCase):
         self.assertEqual(r["agree"], {"tag": ["Queued"], "button": 0, "send": "Send 1 comment to Claude", "edit": 0, "back": [1, [], True]})
         self.assertEqual(r["cancelled"], ["rounder please"])
         self.assertEqual(r["emptied"], [1, ["rounder please"]])
+        self.assertEqual(r["several"], {
+            "three": ["3 parts", ["leg_1", "leg_2", "seat"], 0, False], "two": ["2 parts", ["leg_2", "seat"], 0, False], "one": "Leg 2",
+            "newLine": ["same colour\nplease", []],
+            "queued": ["", [["same colour\nplease", "leg_2", ["leg_2", "seat"], "comment"]], "1 · Leg 2, Seat"],
+            "edited": [["same colour"], 0], "group": ["4 parts", ["leg_1", "leg_2", "leg_3", "seat"]], "plain": "Leg 1"})
         self.assertEqual((r["refused"]["left"], r["refused"]["send"]), (["thinner"], "Send 1 comment to Claude"))
         self.assertIn("wasn't sent", r["refused"]["why"])
         self.assertEqual(r["refused"]["end"], [0, "Send and end", True])
@@ -424,10 +429,11 @@ class FullRoundTest(unittest.TestCase):
         self.assertEqual(r["end"]["queue"], ["keep this one"])
         events = [e for e in session.read("stool", 0, tmp) if e["who"] == "person"]
         self.assertEqual([(e["type"], (e.get("record") or {}).get("text")) for e in events],
-                         [("feedback", "rounder please"), ("feedback", "one"), ("feedback", "two"), ("feedback", "first"), ("end", None)])
-        self.assertTrue(events[0]["record"]["screenshot"])
-        self.assertIsNone(events[1]["record"].get("screenshot"))
-        self.assertEqual(events[1]["batch"], events[2]["batch"])
+                         [("feedback", "same colour"), ("feedback", "rounder please"), ("feedback", "one"), ("feedback", "two"), ("feedback", "first"), ("end", None)])
+        self.assertIn("comment on 2 parts picked together: leg_2, seat", "\n".join(studio.describe(events[0], {})))
+        self.assertTrue(events[1]["record"]["screenshot"])
+        self.assertIsNone(events[2]["record"].get("screenshot"))
+        self.assertEqual(events[2]["batch"], events[3]["batch"])
 
     def play_claude(self, model, spec, box):
         errors = box.setdefault("errors", [])

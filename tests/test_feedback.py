@@ -66,6 +66,15 @@ class RecordTest(unittest.TestCase):
         self.assertIn("group 'arms' is not in the spec", check(rec(group="arms"))[0][0])
         self.assertIn("part 'seat' is not in group 'legs'", check(rec(group="legs", part="seat"))[0][0])
 
+    def test_several_parts(self):
+        both = ["seat", "leg_2"]
+        self.assertEqual(check(rec(part="seat", parts=both)), ([], []))
+        for bad in (["seat"], "seat", ["seat", "seat"], ["seat", 1], ["seat", "arm"], ["leg_2", "seat"]):
+            self.assertTrue(check(rec(part="seat", parts=bad))[0], bad)
+        self.assertTrue(check(rec(parts=["leg_1", "leg_2"], part="leg_1", group="legs"))[0])
+        self.assertIn("a keep is about one part, not several",
+                      check(rec(kind="keep", part="seat", parts=both, edit={"param": "seat.thickness", "from": 25, "to": 25}))[0])
+
     def test_comment_needs_text(self):
         self.assertIn("a comment needs text", check(rec(text="  "))[0])
 

@@ -391,7 +391,8 @@ Turn every comment into explicit addressed edits, and confirm them before rebuil
   step 3 in full. Say the before and after of each edited value.
 
 Feedback from Atelier Studio arrives as JSON records (format `atelier.feedback/1`): what was
-clicked (`part`, `face`, `point_mm`), the person's `text`, and for a `change` or `keep` an
+clicked (`part`, `face`, `point_mm`; with `parts` when they picked several with Shift, and then the
+comment is about every one of them), the person's `text`, and for a `change` or `keep` an
 `edit` (`param`, `from`, `to`). Check each one before acting on it, and save it once it's
 usable:
 
