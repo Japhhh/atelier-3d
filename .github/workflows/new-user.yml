@@ -1,6 +1,7 @@
 name: New user
 
-# What somebody new does, with the README's own commands: see tests/new_user.py.
+# What somebody new does, with the README's own commands, then what Claude does for them the first time
+# (.claude/skills/atelier/SKILL.md): see tests/new_user.py. Claude Code itself isn't run: it needs an account.
 
 on:
   push:
@@ -17,7 +18,7 @@ concurrency:
 
 jobs:
   journey:
-    name: Install, check, Studio, export (${{ matrix.os }})
+    name: Get it, first-time setup, check, Studio, export (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:

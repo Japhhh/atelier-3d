@@ -28,3 +28,7 @@ models/*/feedback/*.jpg
 
 # Lavish review pages (working copies; approved designs are saved in studio/design/)
 .lavish/
+
+# Claude Code's own files. .claude/skills/ is committed: it's how a new person gets the skill
+.claude/worktrees/
+.claude/settings.local.json

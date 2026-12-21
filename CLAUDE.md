@@ -93,7 +93,8 @@ Known Sculta facts that matter here:
 ## Repo layout
 
 ```
-skill/            the installable skill (folder name = skill name "atelier")
+.claude/skills/atelier/SKILL.md   how Claude Code finds the skill in this folder: a pointer to skill/
+skill/            the skill itself
   SKILL.md        the workflow Claude follows
   reference/      sculta.md: Sculta language cheat sheet, pitfalls and recipes (checked on 0.4.7)
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
@@ -119,8 +120,12 @@ tests/            checker and make_blend tests: python3 -m unittest discover tes
                   (Blender tests skip when Blender is not installed)
 ```
 
-To use the skill in Claude Code while developing, symlink it once:
-`ln -s "$PWD/skill" ~/.claude/skills/atelier`
+Nothing to install: Claude Code started in this folder finds `.claude/skills/atelier/SKILL.md`, a
+short pointer that has Claude run `npm ci` in `studio/` the first time and then follow
+`skill/SKILL.md`. Its frontmatter must match `skill/SKILL.md`'s (`tests/test_install.py`); put
+instructions in `skill/SKILL.md`, never in the pointer. A personal link
+(`~/.claude/skills/atelier`) wins over the pointer when both exist. That is only a problem if it
+leads to another copy of the project. For the browser tests, run `npm install` in `studio/`.
 
 ## Roadmap
 
