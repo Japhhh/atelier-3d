@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "studio"))
 sys.path.insert(0, str(ROOT / "studio" / "server"))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
+from decisions import script_settings  # noqa: E402
 import studio  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import check_record  # noqa: E402
@@ -45,6 +46,20 @@ class LiveBundleTest(unittest.TestCase):
         self.assertTrue(names["seat_height"]["locked"])
         self.assertNotIn("chord_tolerance", names)        # build quality, not a size
         self.assertEqual(len(self.data["contacts"]), 6)
+
+    def test_no_setting_reads_twice_over(self):
+        """A part called "base" once gave "Base base thickness"."""
+        names = [n for f in sorted((ROOT / "models").glob("*/*.sculta"))
+                 for n in script_settings(f.read_text(encoding="utf-8"))]
+        code = ("import { settingLabel } from './viewer/liveui.js';"
+                f"console.log(JSON.stringify({json.dumps(names)}.map(settingLabel)))")
+        proc = run_node("--input-type=module", "-e", code, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        labels = last_json(proc)
+        self.assertIn("Base bottom thickness", labels)
+        for label in labels:
+            words = label.lower().split()
+            self.assertFalse([a for a, b in zip(words, words[1:]) if a == b], label)
 
     def test_bundle_carries_the_engines_licence(self):
         vendor = (self.out / self.data["live"]["engine"]).parent

@@ -6,7 +6,7 @@
 import { loadEngine, rebuild } from "./live.js";
 
 const plural = (w) => (w.endsWith("s") ? w : w + "s");
-const PLAIN = [["edge_fillet", "edge rounding"], ["bottom_thickness", "base thickness"], ["inset_from_edge", "distance from the edge"]];
+const PLAIN = [["edge_fillet", "edge rounding"], ["inset_from_edge", "distance from the edge"]];
 export function settingLabel(name) {
   const words = name.split("_");
   if (words[words.length - 1] === "count") return `Number of ${plural(words.slice(0, -1).join(" "))}`;

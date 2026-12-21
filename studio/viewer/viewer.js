@@ -26,7 +26,7 @@ const ICON_CHECK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" 
 // ---------- plain words ----------
 export const partName = (n) => n.replace(/_(\d+)$/, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 export const sizeName = (k) => ({ edge_fillet: "Edge rounding", diameter: "Diameter", thickness: "Thickness", length: "Length",
-  width: "Width", depth: "Depth", height: "Height", base_diameter: "Base diameter", wall: "Wall", bottom_thickness: "Base thickness" }[k]
+  width: "Width", depth: "Depth", height: "Height", base_diameter: "Base diameter", wall: "Wall", bottom_thickness: "Bottom thickness" }[k]
   || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 const sideName = { top: "the top", bottom: "the underside", side: "the side" };
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
