@@ -53,8 +53,11 @@ try {
   await page.locator("#cut-btn").click();
   out.cutRangeDraft = await page.evaluate(() => window.atelierTest.cutRange());
   await page.locator("#ref-btn").click();
+  // geometries are counted once drawn: let a few frames pass before each count and between clicks
+  const drawn = () => page.evaluate(() => new Promise((r) => { let n = 4; const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }));
+  await drawn();
   const g0 = await page.evaluate(() => window.atelierTest.geometries());
-  for (let i = 0; i < 6; i++) await page.locator("#ref-btn").click();
+  for (let i = 0; i < 6; i++) { await page.locator("#ref-btn").click(); await drawn(); }
   out.leak = (await page.evaluate(() => window.atelierTest.geometries())) - g0;
   await page.locator("[data-param=seat_diameter]").fill("420");
   await page.waitForFunction(() => document.querySelector("#live-status").textContent.includes("420"), null, { timeout: 10000 }).catch(() => {});
