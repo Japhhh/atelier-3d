@@ -1,6 +1,6 @@
 """check_spec.py on holes, openings, overlap depth, a cup's inside, capacity and box insets.
 
-The end-to-end cases copy models/mug or models/enclosure into a temporary folder and plant one
+The end-to-end cases copy tests/fixtures/mug or models/enclosure into a temporary folder and plant one
 fault (see test_hollow.run_model). Run: python3 -m unittest discover tests
 """
 import re

@@ -2,21 +2,26 @@ name: mug
 title: Coffee mug
 units: mm
 reference: "classic coffee mug; holds about 350 ml (given) when filled to 10 mm below the rim (347 ml built; 391 ml to the brim)"
-overall: { height: 95, width: 117.75, depth: 82 }
+overall: { height: 95, width: 122.1, depth: 82 }
 parts:
   # body is a cup: check_spec measures its wall and floor with sections; edge_fillet (the rounded rim) isn't checked
   body:   { shape: cup, diameter: 82, height: 95, wall: 3.5, bottom_thickness: 6, edge_fillet: 1.75 }
-  # handle is a C-shaped tube; checked as its bounding box: width = reach + tube radius,
-  # height = join spacing + tube diameter. Join heights are the centres of its two ends.
-  handle: { shape: box, width: 37.5, depth: 9, height: 75, tube_diameter: 9, reach: 33, lower_join_height: 12, upper_join_height: 78 }
+  # the handle: two strands wound round each other (r1-02), each checked as its bounding box
+  strand_1: { shape: box, width: 43, depth: 13, height: 78.2, diameter: 7 }
+  strand_2: { same_as: strand_1 }
+groups:
+  handle: { title: Handle, parts: strand_1 strand_2 }
 contacts:
   - { a: body.bottom, b: floor }
-  # both ends of the handle run into the middle of the wall (buried 1.75 mm; the checker also
-  # makes sure it never reaches the inside of the cup)
-  - { a: handle.side, b: body.side, overlap: true, max_depth: 2.5 }
+  # both ends of each strand run into the middle of the wall, never reaching the inside of the cup
+  - { a: strand_1.side, b: body.side, overlap: true, max_depth: 3.2 }
+  - { a: strand_2.side, b: body.side, overlap: true, max_depth: 3.2 }
+  # the strands press 1 mm into each other all along, so they hold together
+  - { a: strand_1.side, b: strand_2.side, overlap: true }
 # capacity is checked from the built cavity (inside volume up to fill_below_rim under the rim)
 checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }
 tolerance: 1.0   # mm, for size checks
+# the photo's mug has a handle; ours was replaced on request by a twisted one (r1-01, r1-02).
 # a public-domain photo (reference/SOURCE.md says where it's from and how it was measured)
 image: reference/mug.jpg
 image_kind: angled_photo
@@ -32,17 +37,12 @@ sources:
   body.wall: given
   body.bottom_thickness: given
   body.edge_fillet: assumed
-  handle.width: derived
-  handle.depth: derived
-  handle.height: derived
-  handle.tube_diameter: image
-  handle.reach: image
-  handle.lower_join_height: assumed
-  handle.upper_join_height: assumed
-  handle.max_depth: assumed
+  strand_1.width: derived
+  strand_1.depth: derived
+  strand_1.height: derived
+  strand_1.diameter: assumed
+  strand_1.max_depth: assumed
+  strand_2.max_depth: assumed
   checks.capacity_ml: given
   checks.capacity_tolerance_ml: assumed
   checks.fill_below_rim: assumed
-uncertainty:
-  handle.tube_diameter: 15
-  handle.reach: 5

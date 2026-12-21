@@ -1,7 +1,7 @@
 """check_spec.py on hollow shapes (cup, open_box), contact faces and per-axis box sizes.
 
-The end-to-end cases copy models/mug or models/enclosure into a temporary folder and plant one
-fault, so they follow the models as they change. Run: python3 -m unittest discover tests
+The end-to-end cases copy tests/fixtures/mug or models/enclosure into a temporary folder and plant one
+fault, so the enclosure cases follow the model as it changes. Run: python3 -m unittest discover tests
 """
 import re
 import shutil
@@ -21,7 +21,8 @@ def run_model(model, script_edit=None, spec_edit=None):
     """Copy a model, apply (pattern, replacement) edits to its script/spec, run the checker."""
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / model
-        shutil.copytree(ROOT / "models" / model, folder)
+        fixture = ROOT / "tests" / "fixtures" / model      # the mug with its handle on
+        shutil.copytree(fixture if fixture.is_dir() else ROOT / "models" / model, folder)
         for name, edit in ((f"{model}.sculta", script_edit), ("spec.yaml", spec_edit)):
             if edit:
                 path = folder / name

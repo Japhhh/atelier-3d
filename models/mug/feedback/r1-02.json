@@ -1,0 +1,39 @@
+{
+  "schema": "atelier.feedback/1",
+  "model": "mug",
+  "build": "f232e8f75274",
+  "round": 1,
+  "kind": "comment",
+  "part": "body",
+  "group": null,
+  "face": "side",
+  "point_mm": [
+    34.1,
+    22.7,
+    91.4
+  ],
+  "normal": [
+    0.882,
+    0.471,
+    0
+  ],
+  "camera": {
+    "position_mm": [
+      571,
+      -178,
+      283
+    ],
+    "target_mm": [
+      0,
+      0,
+      48
+    ],
+    "fov": 30
+  },
+  "text": "Add a interesting handle",
+  "edit": null,
+  "measure": null,
+  "created": "2026-12-21T03:08:32.201Z",
+  "screenshot": "r1-02.jpg",
+  "id": "r1-02"
+}
