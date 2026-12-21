@@ -113,9 +113,12 @@ class Command:
             args = [git_bash() if WINDOWS else "bash", str(script)]
         print(f"\n[{shell}] " + text.replace("\n", "\n    "), flush=True)
         self.text, self.started = text, time.monotonic()
+        full = {**os.environ, **(env or {})}
+        if WINDOWS:           # GitHub starts us from PowerShell 7, whose module list breaks Windows' own PowerShell
+            full = {k: v for k, v in full.items() if k.upper() != "PSMODULEPATH"}
         with open(self.log, "wb") as out:
             self.proc = subprocess.Popen(args, cwd=ctx.project, stdin=subprocess.DEVNULL, stdout=out,
-                                         stderr=subprocess.STDOUT, env={**os.environ, **(env or {})},
+                                         stderr=subprocess.STDOUT, env=full,
                                          **({} if WINDOWS else {"start_new_session": True}))
         ctx.running.append(self)
 
