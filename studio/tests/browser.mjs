@@ -13,7 +13,8 @@ export const launch = () => chromium.launch({ executablePath: CHROME, args: ["--
 
 export const ready = (page) => page.waitForFunction(() => window.atelierReady === true);
 
-export async function open(page, url) {
+export async function open(page, url, { guide = false } = {}) {
+  if (!guide) await page.addInitScript(() => { try { localStorage.setItem("atelier.guide", "done"); } catch { /* not a page yet */ } });   // it has its own test
   page.setDefaultTimeout(LIMIT);
   if (process.env.ATELIER_SLOW) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.ATELIER_SLOW) });
   const started = Date.now(), waiting = new Map(), took = [];

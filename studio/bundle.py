@@ -38,7 +38,7 @@ from feedback import build_id  # noqa: E402
 from portable import WINDOWS, replace, temp_folder, utf8_output  # noqa: E402
 
 VIEWER_FILES = ("index.html", "viewer.css", "viewer.js", "live.js", "liveui.js", "export.js", "handles.js", "end.js",
-                "draw.js")
+                "draw.js", "guide.js")
 SCULTA_PKG = Path(__file__).resolve().parent / "node_modules" / "sculta-3d"
 THREE_PKG = Path(__file__).resolve().parent / "node_modules" / "three"
 THREE_VERSION = "0.170.0"

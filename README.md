@@ -132,6 +132,8 @@ There's nothing to install. The first time, Claude gets Studio ready for you, wh
 minute. After that it agrees the sizes with you, builds the model, and offers to open Studio. Press
 **End session** in Studio when you're finished.
 
+The first time Studio opens, a short guide shows you around. The **?** button brings it back.
+
 **Just want to look around?** Open one of the sample models without Claude:
 
 ```bash
