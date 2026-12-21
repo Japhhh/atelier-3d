@@ -1,0 +1,44 @@
+{
+  "id": "std_lego_2x4_brick",
+  "object": "LEGO 2x4 brick (part 3001), black, older LEGO-marked studs",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Lego_2x4_brick.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Lego_2x4_brick.jpg",
+  "license": "CC0 1.0 (public domain dedication)",
+  "author": "Ziongarage (Wikimedia Commons user), own work, 2024-05-01",
+  "image": "image.jpg",
+  "scale": {
+    "key": "block.length",
+    "value_mm": 31.8,
+    "description": "the brick is 31.8 mm long (the 4-stud direction, body only, not counting studs)"
+  },
+  "targets": [
+    {
+      "key": "block.width",
+      "description": "body width across the 2-stud direction"
+    },
+    {
+      "key": "block.height",
+      "description": "body height from bottom edge to top face, not counting studs"
+    },
+    {
+      "key": "stud.pitch",
+      "description": "centre-to-centre spacing between adjacent studs"
+    },
+    {
+      "key": "stud.diameter",
+      "description": "outer diameter of one stud"
+    },
+    {
+      "key": "stud.height",
+      "description": "height of a stud above the top face"
+    },
+    {
+      "key": "overall.height",
+      "description": "total height including studs"
+    },
+    {
+      "key": "tube.outer_diameter",
+      "description": "outer diameter of the hollow tubes on the underside"
+    }
+  ]
+}

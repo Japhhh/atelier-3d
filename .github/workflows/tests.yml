@@ -1,0 +1,52 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false        # a Windows failure shouldn't hide the Linux result, or the reverse
+      matrix:
+        # No macOS: its runners are billed at a much higher rate, and the tests are run on a Mac locally.
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Install the viewer's packages
+        working-directory: studio
+        run: npm ci
+
+      # Tests skip themselves when node, a package or Chrome is missing. Here that must fail the job.
+      # This also runs Sculta once, so its download doesn't count against the first test's time limit.
+      - name: Check Chrome is here and fetch Sculta
+        run: python tests/support.py
+
+      # The Blender tests skip: Blender isn't on these machines.
+      - name: Run the tests
+        run: python -m unittest discover tests

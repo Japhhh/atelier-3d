@@ -1,0 +1,103 @@
+{
+  "id": "skt_studio_rack",
+  "object": "Hand-built studio equipment rack (double 19-inch column, 2 x 18 U) with plinth, front view sketch",
+  "image_path": "tests/image_cases/skt_studio_rack/image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f0/1_Vorderansicht.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:1_Vorderansicht.jpg",
+  "license": "Public domain",
+  "author": "MarkoC.-SAE (German Wikibooks user), for the Wikibook 'Tonstudiomöbel'",
+  "image_kind": "dimensioned_sketch",
+  "closest_view": "front",
+  "image_notes": "Hand-drawn pencil front elevation (scanned), labels in cm with decimal comma (106,6cm). Cabinet with a hatched centre divider labelled 'Zwischenteil Breite: 5cm' sitting on a narrower plinth. 1128x973 px JPEG, no EXIF orientation. Below the 1500 px target but the Commons original is this size; thin clean lines, edges measurable. Drawing is not exactly to scale (98 cm height spans ~0.86 px/mm, 106.6 cm width ~0.79 px/mm). Source wikitext with the plan/cut list stored as _truth/skt_studio_rack.source.wiki.",
+  "scale": {
+    "key": "overall.width",
+    "value_mm": 1066,
+    "description": "the rack is 106.6 cm wide"
+  },
+  "targets": [
+    {
+      "key": "overall.height",
+      "description": "overall height from floor to top of the cabinet, including plinth",
+      "truth_mm": 980,
+      "truth_source": "Drawing label '98cm'; de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'gesamte Höhe: 98cm'",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "cabinet.height",
+      "description": "height of the cabinet body above the plinth",
+      "truth_mm": 880,
+      "truth_source": "Drawing label '88cm'; consistent with 98 cm total minus 10 cm plinth",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "plinth.height",
+      "description": "height of the plinth (Sockel)",
+      "truth_mm": 100,
+      "truth_source": "Drawing label '10cm'; de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'mit Sockel: Höhe: 10cm'",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "plinth.width",
+      "description": "width of the plinth",
+      "truth_mm": 1030,
+      "truth_source": "Drawing label '103cm'; de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'Sockel ... Breite: 103cm'",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "divider.width",
+      "description": "width of the centre divider between the two rack columns",
+      "truth_mm": 50,
+      "truth_source": "Drawing label 'Zwischenteil Breite: 5cm'; de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): '2x Zwischenteile verleimt mit 1cm Hartholz Verstärkung' with 2 cm plywood = 2+1+2 = 5 cm",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "plinth.side_inset",
+      "description": "how far each end of the plinth is set in from the side of the cabinet above it",
+      "truth_mm": 18,
+      "truth_source": "Derived from the stated widths: (1066 - 1030) / 2 = 18 mm, assuming the plinth is centred as drawn (drawn insets ~25 mm left / ~21 mm right at the drawing's own scale). Not written on the drawing.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.depth_top",
+      "description": "depth of the cabinet at the top (front-to-back)",
+      "truth_mm": 470,
+      "truth_source": "de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'gesamte Tiefe: Oben: 47cm'; also 'Decke (47cm x 106,6cm)'; companion side view File:2_Seitenansicht.jpg label '47cm'",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "plinth.depth",
+      "description": "front-to-back depth of the plinth",
+      "truth_mm": 580,
+      "truth_source": "de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'Sockel: Höhe: 10cm / Breite: 103cm / Tiefe: 58cm'; side view label '58cm'",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "board.thickness",
+      "description": "thickness of the plywood boards",
+      "truth_mm": 20,
+      "truth_source": "de.wikibooks.org 'Tonstudiomöbel' (same source page as the image, public domain): 'Sperrholz mit Ahornfurnier (2cm Dicke)'. Not drawn as a separate thickness in this view.",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "cabinet",
+    "divider",
+    "plinth"
+  ],
+  "hidden_parts": [
+    "rack_rail_1",
+    "rack_rail_2",
+    "slanted front faces (depth)",
+    "power strips"
+  ],
+  "confidence": "High. All labelled values are the author's own written numbers and match the plan list on the Wikibook page the drawing illustrates. plinth.side_inset is derived (assumes centred plinth, which the drawing shows). Depths come from the same plan text and the companion side view. Note: the companion side view has an inconsistent slant label (99 cm), which is why it was not used."
+}

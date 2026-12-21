@@ -1,0 +1,36 @@
+name: bracket
+title: Wall shelf bracket
+units: mm
+reference: "L-shaped shelf bracket; back plate screws to the wall, the shelf rests on the arm"
+overall: { height: 150, width: 40, depth: 120 }
+parts:
+  # back_plate stands against the wall (its back face at y = 0); two screw holes through it along y
+  back_plate: { shape: box, width: 40, depth: 5, height: 150, hole_diameter: 5, lower_hole_height: 20, upper_hole_height: 50 }
+  # arm runs out from the plate's front face, flush with the plate's top; 115 + 5 = 120 deep overall
+  arm:        { shape: box, width: 40, depth: 115, height: 5 }
+  # gusset is a 45 degree triangle in the corner under the arm, centred across the width;
+  # checked as its bounding box: depth = leg along the arm, height = leg down the plate
+  gusset:     { shape: box, width: 5, depth: 80, height: 80 }
+contacts:
+  - { a: arm.side, b: back_plate.side }
+  - { a: gusset.top, b: arm.bottom }
+  - { a: gusset.side, b: back_plate.side }
+holes:
+  back_plate: { through: 2, axis: y }   # screw holes, front to back: checked open end to end
+tolerance: 1.0   # mm, for size checks
+sources:
+  overall.height: given
+  overall.width: given
+  overall.depth: given
+  back_plate.width: given
+  back_plate.depth: given
+  back_plate.height: given
+  back_plate.hole_diameter: given
+  back_plate.lower_hole_height: assumed
+  back_plate.upper_hole_height: assumed
+  arm.width: given
+  arm.depth: derived
+  arm.height: given
+  gusset.width: given
+  gusset.depth: assumed
+  gusset.height: derived

@@ -1,0 +1,48 @@
+{
+  "id": "skt_ulm_stool",
+  "object": "Ulmer Hocker (Ulm stool), Max Bill and Hans Gugelot, 1954",
+  "image_path": "tests/image_cases/skt_ulm_stool/image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Ulmer-hocker-hfg-ulm-max-bill.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Ulmer-hocker-hfg-ulm-max-bill.jpg",
+  "license": "CC BY-SA 3.0",
+  "author": "Christos Vittoratos",
+  "image_kind": "inspiration",
+  "closest_view": "iso",
+  "image_notes": "Studio photo on grey backdrop, elevated three-quarter view from front-left: two spruce side boards finger-jointed to the seat board, beech round rod between the sides low down, beech feet strips. Worn, aged example ('Reedition of the item used at HfG Ulm'). 2073x2073 px JPEG, no EXIF orientation. Framed as 'make me something like this'; sizes beyond the user's scale are assumed. Manufacturer datasheet stored as _truth/skt_ulm_stool.source.pdf.",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 440,
+    "description": "it's about 44 cm tall"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall width along the seat between the outer faces of the two side boards",
+      "truth_mm": 395,
+      "truth_source": "wb form ag datasheet 'Ulmer Hocker 1954': 'Breite 39.5 cm'; de.wikipedia 'Ulmer Hocker': 'Der Hocker ist 395 mm breit' (cites arte)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.depth",
+      "description": "front-to-back depth of the seat board / side boards",
+      "truth_mm": 295,
+      "truth_source": "wb form ag datasheet: 'Tiefe 29.5 cm'; de.wikipedia: '295 mm tief'",
+      "visible": true,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "seat",
+    "side_1",
+    "side_2",
+    "rod",
+    "foot_strip_1",
+    "foot_strip_2"
+  ],
+  "hidden_parts": [
+    "underside of seat",
+    "inner face of the far side board"
+  ],
+  "confidence": "High for the three overall sizes (manufacturer datasheet plus Wikipedia/arte agree exactly: 44 x 39.5 x 29.5 cm). The photographed example is an aged piece, presumably to the same standard size. No source states board thickness, rod diameter or rod height, so they are not targets; there is no sourced not-visible target. This case mainly tests classification as inspiration and that unsourced sizes are marked assumed."
+}

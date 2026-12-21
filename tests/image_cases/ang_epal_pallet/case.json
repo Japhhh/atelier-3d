@@ -1,0 +1,56 @@
+{
+  "id": "ang_epal_pallet",
+  "object": "EPAL Euro pallet (wooden block pallet)",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/EPAL-Europalette.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:EPAL-Europalette.jpg",
+  "license": "CC BY-SA 4.0",
+  "author": "Oliver Eltinger",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 1200,
+    "description": "the pallet is 1200 mm long (along the side with the branded blocks)"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall pallet width, along the short end"
+    },
+    {
+      "key": "overall.height",
+      "description": "overall pallet height from floor to top of the top deck"
+    },
+    {
+      "key": "fork_opening.height",
+      "description": "clear height of the fork entry opening between the blocks on the long side"
+    },
+    {
+      "key": "block.height",
+      "description": "height of one block (between the cross board above and the bottom deck board below)"
+    },
+    {
+      "key": "corner_block.length",
+      "description": "length of a corner block measured along the long (1200 mm) side"
+    },
+    {
+      "key": "top_board.thickness",
+      "description": "thickness of a top deck board"
+    },
+    {
+      "key": "bottom_board_outer.thickness",
+      "description": "thickness of the outer bottom deck board along the long side (seen under the blocks)"
+    },
+    {
+      "key": "top_board_outer.width",
+      "description": "width of the outermost top deck board along the long side"
+    },
+    {
+      "key": "center_block.width",
+      "description": "width of the block at the very centre of the pallet (under the middle of the deck)"
+    },
+    {
+      "key": "bottom_board_middle.width",
+      "description": "width of the middle bottom deck board on the underside"
+    }
+  ]
+}

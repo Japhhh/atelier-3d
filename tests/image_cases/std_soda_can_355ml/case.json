@@ -1,0 +1,28 @@
+{
+  "id": "std_soda_can_355ml",
+  "object": "US 12 fl oz (355 ml) aluminium beverage can (Diet Sierra Mist, 2011)",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Can_of_Diet_Sierra_Mist_lemon-lime_soda%2C_2011.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Can_of_Diet_Sierra_Mist_lemon-lime_soda,_2011.jpg",
+  "license": "CC0 1.0 (public domain dedication)",
+  "author": "DimiTalen (Wikimedia Commons user)",
+  "image": "image.jpg",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 122.2,
+    "description": "it's a standard 12 oz can, 122.2 mm tall"
+  },
+  "targets": [
+    {
+      "key": "body.diameter",
+      "description": "outer diameter of the straight cylindrical body"
+    },
+    {
+      "key": "base.stand_diameter",
+      "description": "diameter of the ring the can stands on (bottom foot)"
+    },
+    {
+      "key": "base.dome_depth",
+      "description": "depth of the domed recess in the bottom"
+    }
+  ]
+}

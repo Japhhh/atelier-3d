@@ -1,0 +1,24 @@
+name: plant_pot
+title: Plant pot
+units: mm
+reference: "small plant pot for a 10-12 cm nursery pot"
+overall: { height: 100, width: 120, depth: 120 }
+parts:
+  # pot tapers from 120 mm across at the rim to 95 mm at the foot; checked as a cup by its
+  # largest size (the rim). Wall is 3 mm measured across (horizontally).
+  pot: { shape: cup, diameter: 120, height: 100, wall: 3, bottom_thickness: 3, bottom_diameter: 95, drain_diameter: 15 }
+contacts:
+  - { a: pot.bottom, b: floor }
+holes:
+  pot: 1
+tolerance: 1.0   # mm, for size checks
+sources:
+  overall.height: given
+  overall.width: given
+  overall.depth: given
+  pot.diameter: given
+  pot.height: given
+  pot.wall: given
+  pot.bottom_thickness: assumed
+  pot.bottom_diameter: assumed
+  pot.drain_diameter: assumed

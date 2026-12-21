@@ -1,0 +1,52 @@
+{
+  "id": "skt_morris_chair_1904",
+  "object": "Home-made Morris / hammock chair (1904 newspaper plan), side and front views",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/How_to_build_a_Morris_Chair_%281904%29.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:How_to_build_a_Morris_Chair_(1904).jpg",
+  "license": "Public domain (published 1904)",
+  "author": "Unknown author, Tacoma Times / NEA, 1904",
+  "scale": {
+    "key": "arm.length",
+    "value_mm": 584.1999999999999,
+    "description": "the arms are 23 inches long"
+  },
+  "targets": [
+    {
+      "key": "overall.depth_at_floor",
+      "description": "front-to-back spread of the legs at the floor (side view)"
+    },
+    {
+      "key": "seat_side_rail.length",
+      "description": "length of the side rail at seat level between back and front legs (side view)"
+    },
+    {
+      "key": "lower_side_brace.length",
+      "description": "length of the lower side brace (side view)"
+    },
+    {
+      "key": "back.length",
+      "description": "length of the reclining back frame"
+    },
+    {
+      "key": "lower_side_brace.height_front",
+      "description": "height from the floor to the underside of the lower side brace at the front leg"
+    },
+    {
+      "key": "lower_side_brace.height_back",
+      "description": "height from the floor to the underside of the lower side brace at the back leg"
+    },
+    {
+      "key": "seat.width",
+      "description": "width of the seat frame between the legs (front view)"
+    },
+    {
+      "key": "leg.width",
+      "description": "width of a leg as seen in the front view"
+    },
+    {
+      "key": "brace.projection",
+      "description": "how far the braces stand proud of the legs"
+    }
+  ]
+}

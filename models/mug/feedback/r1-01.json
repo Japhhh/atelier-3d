@@ -1,0 +1,39 @@
+{
+  "schema": "atelier.feedback/1",
+  "model": "mug",
+  "build": "c2c2871783ea",
+  "round": 1,
+  "kind": "comment",
+  "part": "handle",
+  "group": null,
+  "face": "side",
+  "point_mm": [
+    68.7,
+    -3,
+    31.6
+  ],
+  "normal": [
+    0.634,
+    -0.707,
+    -0.312
+  ],
+  "camera": {
+    "position_mm": [
+      238,
+      -555,
+      66
+    ],
+    "target_mm": [
+      18,
+      0,
+      48
+    ],
+    "fov": 30
+  },
+  "text": "Remove",
+  "edit": null,
+  "measure": null,
+  "created": "2026-12-21T03:07:30.230Z",
+  "screenshot": "r1-01.jpg",
+  "id": "r1-01"
+}

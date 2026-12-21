@@ -1,0 +1,52 @@
+{
+  "id": "drw_raspberry_pi_4",
+  "object": "Raspberry Pi 4 Model B single-board computer (PCB with connectors)",
+  "image": "image.png",
+  "image_url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
+  "page_url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
+  "license": "copyright Raspberry Pi Ltd, local test use only",
+  "author": "Raspberry Pi Ltd",
+  "scale": {
+    "key": "board.length",
+    "value_mm": 85,
+    "description": "the board is 85 mm long"
+  },
+  "targets": [
+    {
+      "key": "board.width",
+      "description": "overall PCB width (short side)"
+    },
+    {
+      "key": "board.corner_radius",
+      "description": "radius of the PCB corners"
+    },
+    {
+      "key": "mounting_holes.spacing_x",
+      "description": "centre-to-centre distance between mounting holes along the long side"
+    },
+    {
+      "key": "mounting_holes.spacing_y",
+      "description": "centre-to-centre distance between mounting holes along the short side"
+    },
+    {
+      "key": "mounting_hole.edge_offset",
+      "description": "distance from a board edge to the nearest mounting hole centre"
+    },
+    {
+      "key": "mounting_hole.diameter",
+      "description": "diameter of a mounting hole"
+    },
+    {
+      "key": "usb_ports.height",
+      "description": "height of the USB port stacks above the board top"
+    },
+    {
+      "key": "ethernet_port.height",
+      "description": "height of the Ethernet jack above the board top"
+    },
+    {
+      "key": "gpio_header.height",
+      "description": "height of the 40-pin GPIO header above the board top"
+    }
+  ]
+}

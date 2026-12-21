@@ -1,0 +1,65 @@
+{
+  "id": "prd_kallax_1x4",
+  "object": "IKEA KALLAX shelving unit, white, 42x147 cm (1 column x 4 compartments, article 002.758.48)",
+  "image_path": "/Users/japh/Documents/GitHub/atelier-3d/tests/image_cases/prd_kallax_1x4/image.jpg",
+  "image_url": "https://www.ikea.com/gb/en/images/p/58d0db05d6d01030/kallax-shelving-unit-white/PE693171.jpg",
+  "page_url": "https://www.ikea.com/gb/en/p/kallax-shelving-unit-white-00275848/",
+  "license": "copyright Inter IKEA Systems B.V., local test use only",
+  "author": "IKEA (manufacturer product photo)",
+  "image_kind": "angled_photo",
+  "closest_view": "front",
+  "image_notes": "IKEA main product image, 1400x1400 px JPEG, no EXIF orientation tag. Near-front view with a mild turn and slightly high camera: the front face is roughly in the image plane but the right side panel and the top are visible, and there is perspective (front face measures about 336x1273 px, ratio 3.79 vs spec 146.5/41.5 = 3.53, so expect ~7% vertical/horizontal disagreement). Not a true orthographic elevation; no straight-on photo of KALLAX is offered by IKEA. 1400 px is IKEA's maximum.",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 1465,
+    "description": "the shelf unit is 146.5 cm tall"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall width of the unit across the front",
+      "truth_mm": 415,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Width 41.5 cm\"; measurement illustration https://www.ikea.com/gb/en/images/products/kallax-shelving-unit-white__1215313_pe911959_s5.jpg \"41.5 cm (16 3/8\")\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "compartment.width",
+      "description": "clear inside width of one compartment, side panel to side panel",
+      "truth_mm": 335,
+      "truth_source": "IKEA measurement illustration https://www.ikea.com/gb/en/images/products/kallax-shelving-unit-white__1215313_pe911959_s5.jpg \"33.5 cm (13 1/4\")\" (horizontal, inside one compartment)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "compartment.height",
+      "description": "clear inside height of one compartment, shelf to shelf",
+      "truth_mm": 335,
+      "truth_source": "IKEA measurement illustration https://www.ikea.com/gb/en/images/products/kallax-shelving-unit-white__1215313_pe911959_s5.jpg \"33.5 cm (13 1/4\")\" (vertical, between two shelves)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.depth",
+      "description": "front-to-back depth of the unit",
+      "truth_mm": 390,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Depth 39 cm\"; illustration side view \"39 cm (15 3/8\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "top panel",
+    "bottom panel",
+    "left and right side panels (front edges)",
+    "3 fixed shelves",
+    "4 open compartments",
+    "right side panel outer face (foreshortened)"
+  ],
+  "hidden_parts": [
+    "left side outer face",
+    "back (open)",
+    "underside / feet"
+  ],
+  "confidence": "High for the truth values: width, height and depth are on IKEA's product page (gb and ie agree), and the 33.5 cm compartment size is on IKEA's own measurement illustration; the drawing's numbers are self-consistent (4x33.5 + panels = 146.5, 33.5 + panels = 41.5). Medium for measurability: the photo is a mild 3/4 perspective view, not a straight elevation, so it is filed as angled_photo. overall.depth is marked not visible because only a strongly foreshortened side face shows. Panel thicknesses are not stated by IKEA and were deliberately left out."
+}

@@ -1,0 +1,27 @@
+units("mm")
+pivot("base")  # each part's origin at its bottom centre; its real position goes in Location
+
+# Parameters (names match spec.yaml: <part>_<property>)
+seat_height = 300
+seat_diameter = 300
+seat_thickness = 25
+leg_diameter = 28
+leg_inset_from_edge = 35  # seat rim to the leg's outer face (inset_to: outer_face)
+leg_count = 3
+chord_tolerance = 0.2  # max gap between a true circle and its facets
+
+# Fewest segments within chord_tolerance, rounded up to a multiple of 4 so bounding boxes stay exact
+def _segs(r) = -(-(pi / acos(1 - chord_tolerance / r)) // 4) * 4
+
+# Derived placement: legs stand on the floor and end at the seat's underside
+_seat_bottom = seat_height - seat_thickness
+leg_length = _seat_bottom
+_leg_radius_pos = seat_diameter / 2 - leg_inset_from_edge - leg_diameter / 2
+
+seat = cyl(seat_diameter / 2, seat_thickness, segs=_segs(seat_diameter / 2), z0=_seat_bottom) | mat("seat", color=(0.72, 0.52, 0.32))
+
+def _leg_at(i) = cyl(leg_diameter / 2, leg_length, segs=_segs(leg_diameter / 2), at=(_leg_radius_pos * cos(i * 2 * pi / leg_count), _leg_radius_pos * sin(i * 2 * pi / leg_count), 0), z0=0)
+
+leg_1 = _leg_at(0) | mat("leg_1", color=(0.35, 0.25, 0.18))
+leg_2 = _leg_at(1) | mat("leg_2", color=(0.40, 0.28, 0.20))
+leg_3 = _leg_at(2) | mat("leg_3", color=(0.30, 0.22, 0.16))

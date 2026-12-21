@@ -1,0 +1,65 @@
+name: enclosure
+title: Electronics enclosure
+units: mm
+reference: "small electronics box with a USB-C connector, 100 x 60 x 35 mm outside"
+overall: { height: 35, width: 100, depth: 60 }
+parts:
+  # base is an open box (outside sizes); check_spec measures its wall and floor with sections.
+  # The USB-C opening (a rounded slot through the +X short side, centred on it) is checked
+  # under openings: (its sizes stay here, so each number has one home and one source).
+  base:   { shape: open_box, width: 100, depth: 60, height: 32, wall: 2, bottom_thickness: 2, opening_width: 9, opening_height: 3.5, opening_centre_height: 16 }
+  # lid: 4 screw holes right through (checked as holes; their diameter isn't measured)
+  lid:    { shape: box, width: 100, depth: 60, height: 3, hole_diameter: 3.2 }
+  # posts touch both walls of their corner (inset_x/inset_y 0); each has a blind pilot hole from the top
+  post_1: { shape: rod, diameter: 6, length: 30, hole_diameter: 2.5, hole_depth: 10 }
+  post_2: { same_as: post_1 }
+  post_3: { same_as: post_1 }
+  post_4: { same_as: post_1 }
+holes:
+  lid: 4
+  post_1: { blind: 1, depth: hole_depth, diameter: hole_diameter }   # post_2..4 follow same_as
+openings:
+  - { part: base, on: +x, width: opening_width, height: opening_height, centre_height: opening_centre_height }
+groups:
+  posts: { title: Screw posts, parts: post_1 post_2 post_3 post_4 }
+contacts:
+  - { a: base.bottom, b: floor }
+  - { a: lid.bottom, b: base.top }
+  # post bottoms stand on the top of the base's floor, inside
+  - { a: post_1.bottom, b: base.inner_bottom, inset_x: 0, inset_y: 0 }
+  - { a: post_2.bottom, b: base.inner_bottom, inset_x: 0, inset_y: 0 }
+  - { a: post_3.bottom, b: base.inner_bottom, inset_x: 0, inset_y: 0 }
+  - { a: post_4.bottom, b: base.inner_bottom, inset_x: 0, inset_y: 0 }
+  - { a: post_1.top, b: lid.bottom }
+  - { a: post_2.top, b: lid.bottom }
+  - { a: post_3.top, b: lid.bottom }
+  - { a: post_4.top, b: lid.bottom }
+tolerance: 1.0   # mm, for size checks
+sources:
+  overall.height: given
+  overall.width: given
+  overall.depth: given
+  base.width: given
+  base.depth: given
+  base.height: derived
+  base.wall: given
+  base.bottom_thickness: assumed
+  base.opening_width: given
+  base.opening_height: given
+  base.opening_centre_height: derived
+  lid.width: given
+  lid.depth: given
+  lid.height: given
+  lid.hole_diameter: assumed
+  post_1.diameter: given
+  post_1.length: derived
+  post_1.hole_diameter: assumed
+  post_1.hole_depth: assumed
+  post_1.inset_x: assumed
+  post_1.inset_y: assumed
+  post_2.inset_x: assumed
+  post_2.inset_y: assumed
+  post_3.inset_x: assumed
+  post_3.inset_y: assumed
+  post_4.inset_x: assumed
+  post_4.inset_y: assumed

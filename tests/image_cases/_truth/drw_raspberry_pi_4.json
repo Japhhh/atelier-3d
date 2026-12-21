@@ -1,0 +1,107 @@
+{
+  "id": "drw_raspberry_pi_4",
+  "object": "Raspberry Pi 4 Model B single-board computer (PCB with connectors)",
+  "image_path": "tests/image_cases/drw_raspberry_pi_4/image.png",
+  "image_url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
+  "page_url": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
+  "license": "copyright Raspberry Pi Ltd, local test use only",
+  "author": "Raspberry Pi Ltd",
+  "image_kind": "technical_drawing",
+  "closest_view": "top",
+  "image_notes": "Top (plan) view of the board, all dimensions in mm, written on the drawing; connector heights given as Z=... labels. PDF page 1 rendered with Quick Look at 3500x2475 and cropped to the drawing: 2520x1600 PNG, no EXIF orientation. Source PDF kept as source.pdf.",
+  "scale": {
+    "key": "board.length",
+    "value_mm": 85,
+    "description": "the board is 85 mm long"
+  },
+  "targets": [
+    {
+      "key": "board.width",
+      "description": "overall PCB width (short side)",
+      "truth_mm": 56,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"56\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "board.corner_radius",
+      "description": "radius of the PCB corners",
+      "truth_mm": 3.0,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"CORNER RADIUS = 3.0mm\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "mounting_holes.spacing_x",
+      "description": "centre-to-centre distance between mounting holes along the long side",
+      "truth_mm": 58,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"58\"; matches the Raspberry Pi HAT mechanical spec hole pattern",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "mounting_holes.spacing_y",
+      "description": "centre-to-centre distance between mounting holes along the short side",
+      "truth_mm": 49,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"49\"; matches the HAT hole pattern",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "mounting_hole.edge_offset",
+      "description": "distance from a board edge to the nearest mounting hole centre",
+      "truth_mm": 3.5,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"3.5\" (four places)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "mounting_hole.diameter",
+      "description": "diameter of a mounting hole",
+      "truth_mm": 2.7,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"2.7\" across the lower-right hole; Pi 5 drawing labels the same hole \"\u00f82.7\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "usb_ports.height",
+      "description": "height of the USB port stacks above the board top",
+      "truth_mm": 16.0,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"Z=16.0\" on both USB stacks",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "ethernet_port.height",
+      "description": "height of the Ethernet jack above the board top",
+      "truth_mm": 13.5,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"Z=13.5\"",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "gpio_header.height",
+      "description": "height of the 40-pin GPIO header above the board top",
+      "truth_mm": 8.5,
+      "truth_source": "Raspberry Pi 4 Model B mechanical drawing (datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf); identical figure is \"Figure 1: Mechanical Dimensions\" in Raspberry Pi 4 Model B Datasheet release 1.1: \"Z=8.5\"",
+      "visible": true,
+      "labelled_in_image": true
+    }
+  ],
+  "visible_parts": [
+    "pcb outline",
+    "4 mounting holes",
+    "40-pin GPIO header",
+    "2 USB stacks",
+    "Ethernet jack",
+    "USB-C power",
+    "2 micro-HDMI",
+    "audio jack",
+    "camera and display connectors",
+    "SoC and RAM"
+  ],
+  "hidden_parts": [
+    "underside (microSD slot, PCB thickness)"
+  ],
+  "confidence": "High. Every truth value is printed on Raspberry Pi Ltd's own drawing and the same figure appears in the official datasheet; hole pattern 58x49 and 3.5 mm offsets also match the HAT spec, hole diameter 2.7 also given on the Pi 5 drawing. No visible:false target: the only unseen dimension (PCB thickness) has no official published value, so it was left out rather than guessed."
+}

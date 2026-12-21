@@ -1,0 +1,20 @@
+{
+  "locked": {
+    "strand_diameter": 7,
+    "strand_press": 1,
+    "handle_turns": 3,
+    "handle_reach": 36,
+    "handle_lower_join_height": 12,
+    "handle_upper_join_height": 82
+  },
+  "history": [
+    {
+      "round": 1,
+      "edits": [
+        "handle: plain C replaced by two twisted 7 mm strands, 3 turns (r1-01, r1-02)"
+      ],
+      "accepted": true,
+      "build": "e01668336154"
+    }
+  ]
+}

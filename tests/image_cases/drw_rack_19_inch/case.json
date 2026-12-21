@@ -1,0 +1,52 @@
+{
+  "id": "drw_rack_19_inch",
+  "object": "19-inch equipment rack front (EIA-310 mounting rails), 3U section, with a 10-inch rack overlaid for comparison",
+  "image": "image.png",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/19_inch_vs_10_inch_correct_rack_dimensions.svg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:19_inch_vs_10_inch_correct_rack_dimensions.svg",
+  "license": "CC BY-SA 4.0",
+  "author": "TomVocke and Cvdr (Wikimedia Commons)",
+  "scale": {
+    "key": "rack19.panel_width",
+    "value_mm": 482.6,
+    "description": "a 19-inch rack panel is 482.6 mm wide"
+  },
+  "targets": [
+    {
+      "key": "rack19.hole_spacing",
+      "description": "centre-to-centre distance between the left and right mounting holes of the 19-inch rack"
+    },
+    {
+      "key": "rack19.opening_width",
+      "description": "clear opening between the 19-inch rack rails"
+    },
+    {
+      "key": "rail.width",
+      "description": "width of one mounting rail (post)"
+    },
+    {
+      "key": "rack_unit.height",
+      "description": "height of one rack unit (1U)"
+    },
+    {
+      "key": "hole_pitch.long",
+      "description": "larger centre-to-centre hole spacing within a rack unit"
+    },
+    {
+      "key": "hole_pitch.short",
+      "description": "hole spacing across the boundary between two rack units"
+    },
+    {
+      "key": "hole.offset_from_unit_boundary",
+      "description": "distance from a rack-unit boundary to the nearest hole centre"
+    },
+    {
+      "key": "rack10.panel_width",
+      "description": "overall panel width of the 10-inch rack"
+    },
+    {
+      "key": "panel_1u.height",
+      "description": "front-panel height of a piece of 1U equipment"
+    }
+  ]
+}

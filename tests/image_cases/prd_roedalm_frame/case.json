@@ -1,0 +1,36 @@
+{
+  "id": "prd_roedalm_frame",
+  "object": "IKEA RÖDALM picture frame, black, with white mount (portrait)",
+  "image_url": "https://www.ikea.com/gb/en/images/p/5f4112fc862331fa/roedalm-frame-black/PE924229.jpg",
+  "page_url": "https://www.ikea.com/gb/en/p/roedalm-frame-black-30548932/",
+  "license": "copyright Inter IKEA Systems B.V., local test use only",
+  "author": "IKEA (manufacturer product photo)",
+  "image": "image.jpg",
+  "scale": {
+    "key": "frame.width",
+    "value_mm": 630,
+    "description": "the frame is 63 cm wide (outer edge, left to right)"
+  },
+  "targets": [
+    {
+      "key": "frame.height",
+      "description": "overall outer height of the frame, top edge to bottom edge"
+    },
+    {
+      "key": "mount_opening.width",
+      "description": "width of the window cut in the mount (the grey area)"
+    },
+    {
+      "key": "mount_opening.height",
+      "description": "height of the window cut in the mount (the grey area)"
+    },
+    {
+      "key": "frame.depth",
+      "description": "front-to-back depth of the frame"
+    },
+    {
+      "key": "picture_with_mount.width",
+      "description": "width of the picture that sits behind the mount (the sheet whose edges are hidden under the mount)"
+    }
+  ]
+}

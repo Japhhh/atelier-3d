@@ -1,0 +1,48 @@
+name: mug
+title: Coffee mug
+units: mm
+reference: "classic coffee mug; holds about 350 ml (given) when filled to 10 mm below the rim (347 ml built; 391 ml to the brim)"
+overall: { height: 95, width: 122.1, depth: 82 }
+parts:
+  # body is a cup: check_spec measures its wall and floor with sections; edge_fillet (the rounded rim) isn't checked
+  body:   { shape: cup, diameter: 82, height: 95, wall: 3.5, bottom_thickness: 6, edge_fillet: 1.75 }
+  # the handle: two strands wound round each other (r1-02), each checked as its bounding box
+  strand_1: { shape: box, width: 43, depth: 13, height: 78.2, diameter: 7 }
+  strand_2: { same_as: strand_1 }
+groups:
+  handle: { title: Handle, parts: strand_1 strand_2 }
+contacts:
+  - { a: body.bottom, b: floor }
+  # both ends of each strand run into the middle of the wall, never reaching the inside of the cup
+  - { a: strand_1.side, b: body.side, overlap: true, max_depth: 3.2 }
+  - { a: strand_2.side, b: body.side, overlap: true, max_depth: 3.2 }
+  # the strands press 1 mm into each other all along, so they hold together
+  - { a: strand_1.side, b: strand_2.side, overlap: true }
+# capacity is checked from the built cavity (inside volume up to fill_below_rim under the rim)
+checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }
+tolerance: 1.0   # mm, for size checks
+# the photo's mug has a handle; ours was replaced on request by a twisted one (r1-01, r1-02).
+# a public-domain photo (reference/SOURCE.md says where it's from and how it was measured)
+image: reference/mug.jpg
+image_kind: angled_photo
+image_view: front
+image_box: { left: 0.282, top: 0.102, right: 0.922, bottom: 0.928 }
+scale_from: "the usual height of an 11 oz mug, 95 mm (this mug wasn't measured)"
+sources:
+  overall.height: given
+  overall.width: derived
+  overall.depth: given
+  body.diameter: given
+  body.height: given
+  body.wall: given
+  body.bottom_thickness: given
+  body.edge_fillet: assumed
+  strand_1.width: derived
+  strand_1.depth: derived
+  strand_1.height: derived
+  strand_1.diameter: assumed
+  strand_1.max_depth: assumed
+  strand_2.max_depth: assumed
+  checks.capacity_ml: given
+  checks.capacity_tolerance_ml: assumed
+  checks.fill_below_rim: assumed

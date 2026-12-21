@@ -1,0 +1,116 @@
+{
+  "id": "ang_epal_pallet",
+  "object": "EPAL Euro pallet (EUR 1, 800 x 1200 mm flat wooden block pallet)",
+  "image_path": "tests/image_cases/ang_epal_pallet/image.jpg",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/EPAL-Europalette.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:EPAL-Europalette.jpg",
+  "license": "CC BY-SA 4.0",
+  "author": "Oliver Eltinger",
+  "image_kind": "angled_photo",
+  "closest_view": "iso",
+  "image_notes": "Studio photo on white, 3000x1325 px JPEG, EXIF orientation 1 (normal). New EPAL pallet seen from a low corner angle: long 1200 mm side runs front-right with three blocks (EPAL-branded corner blocks, IPPC-marked centre block), 800 mm short end runs front-left. Top deck of 5 boards visible from slightly above; bottom deck and underside not visible. Strong foreshortening along both horizontal axes.",
+  "scale": {
+    "key": "overall.length",
+    "value_mm": 1200,
+    "description": "the pallet is 1200 mm long (along the side with the branded blocks)"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall pallet width, along the short end",
+      "truth_mm": 800,
+      "truth_source": "EPAL product datasheet EPAL 1 (PB 05/2016 GB): 'Length 800 mm, Width 1,200 mm, Height 144 mm'; drawing '800mm ±3mm'. Also en.wikipedia EUR-pallet: '800 mm × 1,200 mm × 144 mm'.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.height",
+      "description": "overall pallet height from floor to top of the top deck",
+      "truth_mm": 144,
+      "truth_source": "EPAL datasheet: 'Height 144 mm', drawing '144mm +7mm/-0mm'; en.wikipedia EUR-pallet: '144 mm'.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "fork_opening.height",
+      "description": "clear height of the fork entry opening between the blocks on the long side",
+      "truth_mm": 100,
+      "truth_source": "EPAL datasheet drawing, 1,200 mm side: '100mm +5mm/-0mm' (also 100 mm on the 800 mm side).",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "block.height",
+      "description": "height of one block (between the cross board above and the bottom deck board below)",
+      "truth_mm": 78,
+      "truth_source": "UIC 435-2 / EN 13698-1 component table as reproduced by ECR Baltic Pallet Assessment Card v5 (2013): outer block '145 x 100 x 78', middle block '145 x 145 x 78'; Mecalux EUR-pallet table: 'Block 6 145 x 100 x 78'; Pfeifer Euroblock: standard height 78 mm. Consistent with 22+22+78+22=144.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "corner_block.length",
+      "description": "length of a corner block measured along the long (1200 mm) side",
+      "truth_mm": 145,
+      "truth_source": "Outer block 145 x 100 x 78 (ECR card citing UIC 435-2; Mecalux). Orientation (145 along the 1200 mm side, 100 along the 800 mm side) read from the scaled EPAL datasheet side-view drawings (corner blocks ~142 mm on the 1200 side view, ~94 mm on the 800 side view).",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "top_board.thickness",
+      "description": "thickness of a top deck board",
+      "truth_mm": 22,
+      "truth_source": "Component table: all deck boards 22 mm thick ('1200 x 145 x 22', '1200 x 100 x 22') - ECR card citing UIC 435-2; Mecalux.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "bottom_board_outer.thickness",
+      "description": "thickness of the outer bottom deck board along the long side (seen under the blocks)",
+      "truth_mm": 22,
+      "truth_source": "Component table: outer bottom boards '1200 x 100 x 22' (Mecalux 'Lower opening 2 1,200 x 100 x 22'; ECR card).",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "top_board_outer.width",
+      "description": "width of the outermost top deck board along the long side",
+      "truth_mm": 145,
+      "truth_source": "Component table: outer and middle top boards '1200 x 145 x 22', intermediate top boards '1200 x 100 x 22' (ECR card citing UIC 435-2; Mecalux 'Upper opening 2 1,200 x 145 x 22').",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "center_block.width",
+      "description": "width of the block at the very centre of the pallet (under the middle of the deck)",
+      "truth_mm": 145,
+      "truth_source": "Middle blocks (3) '145 x 145 x 78' per ECR Baltic Pallet Assessment Card v5 (citing UIC 435-2, EN 13698-1) and Pfeifer EUR block range (145 x 145, 78 mm high). Mecalux's table lists the 3 middle blocks as 145 x 100 x 78, which conflicts with ECR/Pfeifer and appears to be a typo; ECR/Pfeifer value used.",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "bottom_board_middle.width",
+      "description": "width of the middle bottom deck board on the underside",
+      "truth_mm": 145,
+      "truth_source": "Component table: middle bottom board '1200 x 145 x 22' (ECR card; Mecalux 'Central board 1 1,200 x 145 x 22').",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "top deck boards (5)",
+    "corner blocks",
+    "centre block of long side",
+    "short-end blocks",
+    "cross board ends",
+    "outer bottom deck board (long side)"
+  ],
+  "hidden_parts": [
+    "central block (pallet centre)",
+    "middle bottom deck board",
+    "underside",
+    "far long side",
+    "nails"
+  ],
+  "confidence": "High for overall 1200/800/144 and fork opening 100 (official EPAL datasheet, cross-checked with Wikipedia). High for 22 mm boards and 78 mm block height (component table from UIC 435-2 via ECR card, Mecalux and Pfeifer agree; sums to 144). Medium-high for corner_block.length orientation (inferred from scaled EPAL drawing) and center_block.width (Mecalux lists 145x100, ECR and Pfeifer 145x145; 145 is correct in at least one horizontal axis either way). Tolerances: overall +-3 mm, height +7/-0, boards 145 +5/-3, 22 +2/-0."
+}

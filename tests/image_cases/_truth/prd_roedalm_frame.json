@@ -1,0 +1,70 @@
+{
+  "id": "prd_roedalm_frame",
+  "object": "IKEA RÖDALM picture frame, black, 61x91 cm (article 305.489.32), with white mount",
+  "image_path": "/Users/japh/Documents/GitHub/atelier-3d/tests/image_cases/prd_roedalm_frame/image.jpg",
+  "image_url": "https://www.ikea.com/gb/en/images/p/5f4112fc862331fa/roedalm-frame-black/PE924229.jpg",
+  "page_url": "https://www.ikea.com/gb/en/p/roedalm-frame-black-30548932/",
+  "license": "copyright Inter IKEA Systems B.V., local test use only",
+  "author": "IKEA (manufacturer product photo)",
+  "image_kind": "straight_photos",
+  "closest_view": "front",
+  "image_notes": "Straight-on front elevation on white, 1400x1400 px JPEG, no EXIF orientation tag. Portrait black frame with thin flat moulding, white mount, grey placeholder in the mount opening. 1400 px is IKEA's maximum. Pixel check: frame outer 805x1197 px (ratio 1.487 vs spec 93/63 = 1.476); mount opening 623x879 px = 48.8x68.8 cm at the spec scale.",
+  "scale": {
+    "key": "frame.width",
+    "value_mm": 630,
+    "description": "the frame is 63 cm wide (outer edge, left to right)"
+  },
+  "targets": [
+    {
+      "key": "frame.height",
+      "description": "overall outer height of the frame, top edge to bottom edge",
+      "truth_mm": 930,
+      "truth_source": "IKEA measurement illustration https://www.ikea.com/gb/en/images/products/roedalm-frame-black__1330549_pe945721_s5.jpg labels the vertical outer size \"93 cm (36 1/2\")\" and the horizontal \"63 cm (24 3/4\")\". The product page rows list \"Frame height 63 cm / Frame width 93 cm\", i.e. the labels are swapped; the drawing, the product name (61x91 portrait picture) and the photo aspect (1.49) all confirm 930 mm is the vertical size of this portrait frame.",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "mount_opening.width",
+      "description": "width of the window cut in the mount (the grey area)",
+      "truth_mm": 490,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Mount opening, width 49 cm\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "mount_opening.height",
+      "description": "height of the window cut in the mount (the grey area)",
+      "truth_mm": 690,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Mount opening, height 69 cm\"",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "frame.depth",
+      "description": "front-to-back depth of the frame",
+      "truth_mm": 30,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Frame, depth 3 cm\"; illustration side view \"3 cm (1 1/4\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    },
+    {
+      "key": "picture_with_mount.width",
+      "description": "width of the picture that sits behind the mount (the sheet whose edges are hidden under the mount)",
+      "truth_mm": 500,
+      "truth_source": "IKEA product page (gb and ie pages agree): \"Picture with mount, width 50 cm\"; illustration \"50 cm (19 3/4\")\"",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "frame moulding (front face)",
+    "mount",
+    "mount opening"
+  ],
+  "hidden_parts": [
+    "frame depth / side",
+    "backing board",
+    "picture behind the mount"
+  ],
+  "confidence": "High for all values; the one wrinkle is that IKEA's product page rows swap the frame height/width labels (63 listed as height, 93 as width). The IKEA drawing and the photo resolve it unambiguously (portrait, 63 wide x 93 tall). Other values agree between page rows (gb, ie) and the drawing. Nominal catalogue sizes; image is 1400 px."
+}

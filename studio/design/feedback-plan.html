@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atelier Studio: feedback plan</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :where(.grid, .flex) > * { min-width: 0; }
+  :where(p, h1, h2, h3, li, td, th, .badge) { overflow-wrap: anywhere; }
+  html, body { background: var(--color-base-100); color: var(--color-base-content); }
+  #viewer { height: 480px; border-radius: var(--radius-box); overflow: hidden; cursor: crosshair; background: #eef0f3; }
+  #viewer canvas { display: block; }
+  .mermaid svg { max-width: 100%; height: auto; }
+  pre.json { white-space: pre-wrap; font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="mx-auto max-w-6xl p-5 lg:p-10 space-y-12">
+
+<header class="space-y-4">
+  <p class="text-sm uppercase tracking-widest opacity-60">atelier-3d · roadmap stages 3 + 5 · plan, nothing built yet · decided: own local server</p>
+  <h1 class="text-4xl font-bold">Atelier Studio: how people give feedback on a model</h1>
+  <p class="text-lg max-w-3xl opacity-90">Click the part you mean, say what you'd like, press Send. Claude gets exactly which part
+  and where, answers in plain words, and shows the changed model after you say yes.</p>
+  <div class="grid md:grid-cols-3 gap-4">
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Who it's for</h3>
+      <p class="text-sm">People who aren't 3D or CAD experts. No codes, no file formats, no coordinates on screen.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Today</h3>
+      <p class="text-sm">Feedback is chat text or screenshots, with no scale and no part names, so Claude has to guess which part "that leg" is.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Success</h3>
+      <p class="text-sm">2–3 rounds to accept a model, agreed sizes never broken by accident, no "which part did you mean?" questions.</p></div></div>
+  </div>
+</header>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">1 · Try it: what a person sees</h2>
+  <p class="opacity-80 max-w-3xl">The real stool, round 2. Drag to turn it, scroll to zoom, click a part. In this plan page, Send goes to me
+  through Lavish; in Studio it will go to our own server (section 4).</p>
+  <div class="grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-5">
+    <div class="space-y-2">
+      <div class="join">
+        <button class="btn btn-sm join-item btn-active" data-mode="comment">Point at a part</button>
+        <button class="btn btn-sm join-item" data-mode="measure">Measure</button>
+      </div>
+      <div id="viewer"></div>
+      <p id="status" class="text-sm opacity-70">Loading the stool…</p>
+    </div>
+    <div class="space-y-3">
+      <div class="card bg-base-200"><div class="card-body p-4 space-y-1">
+        <p class="text-xs uppercase opacity-60">You picked</p>
+        <h3 class="text-xl font-bold" id="part-title">Nothing yet</h3>
+        <p id="part-where" class="text-sm opacity-80">Click a part of the stool.</p>
+        <div id="part-info" class="text-sm"></div>
+      </div></div>
+      <form id="fb" class="card bg-base-200"><div class="card-body p-4 space-y-3">
+        <div class="join w-full">
+          <input class="join-item btn btn-sm grow" type="radio" name="kind" value="comment" aria-label="Comment" checked>
+          <input class="join-item btn btn-sm grow" type="radio" name="kind" value="change" aria-label="Change a size">
+          <input class="join-item btn btn-sm grow" type="radio" name="kind" value="keep" aria-label="This is right">
+        </div>
+        <div id="size-row" class="hidden space-y-1">
+          <label class="text-sm" id="size-label">Which size?</label>
+          <div class="flex gap-2 items-center">
+            <select name="param" class="select select-sm grow"></select>
+            <span id="to-wrap" class="flex gap-1 items-center text-sm">to <input name="to" type="number" step="0.5" class="input input-sm w-20"> mm</span>
+          </div>
+          <p id="size-note" class="text-xs opacity-80"></p>
+        </div>
+        <textarea name="text" class="textarea textarea-sm w-full" rows="2" placeholder="In your own words, e.g. the legs look a bit thin"></textarea>
+        <div class="flex gap-2 items-center flex-wrap">
+          <button type="submit" class="btn btn-sm btn-primary">Send to Claude</button>
+          <span id="queued" class="text-xs opacity-80"></span>
+        </div>
+      </div></form>
+      <details class="collapse collapse-arrow bg-base-300 text-sm">
+        <summary class="collapse-title text-sm opacity-70">For developers: what Claude receives</summary>
+        <div class="collapse-content"><pre id="record" class="json max-h-64 overflow-auto"></pre></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">2 · What comes back</h2>
+  <p class="opacity-80 max-w-3xl">Claude answers in the same window, in plain words, and never changes anything until the person says yes.</p>
+  <div class="card bg-base-200"><div class="card-body p-5">
+    <div class="chat chat-end"><div class="chat-header text-xs opacity-60">You · on Leg 2</div>
+      <div class="chat-bubble">The legs look a bit thin.</div></div>
+    <div class="chat chat-start"><div class="chat-header text-xs opacity-60">Claude</div>
+      <div class="chat-bubble chat-bubble-neutral">I can make all three legs thicker, from 28 mm to 32 mm across. You agreed 28 mm
+      in round 2, so I'm checking first. Their height and where they sit under the seat stay the same.
+      <div class="mt-2 flex gap-2"><span class="btn btn-xs btn-primary">Yes, do it</span><span class="btn btn-xs">Only Leg 2</span><span class="btn btn-xs btn-ghost">No</span></div></div></div>
+    <div class="chat chat-start"><div class="chat-header text-xs opacity-60">Claude · after you said yes</div>
+      <div class="chat-bubble chat-bubble-neutral">Done. Legs are now 32 mm. Checked: everything still touches, nothing floats.
+      The previous version is shown faded so you can compare.</div></div>
+  </div></div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">3 · Plain-language rules</h2>
+  <p class="opacity-80 max-w-3xl">Studio keeps the precise data for Claude, but never shows it to the person. Every screen and every reply
+  uses the right-hand column.</p>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm"><thead><tr><th>Inside (Claude and files)</th><th>What the person sees</th></tr></thead>
+  <tbody><tr><td><code class='text-xs'>leg_2</code></td><td class='text-sm'>Leg 2</td></tr>
+<tr><td><code class='text-xs'>leg_2.diameter</code></td><td class='text-sm'>Leg 2 · Diameter</td></tr>
+<tr><td><code class='text-xs'>locked value</code></td><td class='text-sm'>Agreed size (Claude asks before changing it)</td></tr>
+<tr><td><code class='text-xs'>source: image / assumed</code></td><td class='text-sm'>Measured from your photo / Claude's guess, please check</td></tr>
+<tr><td><code class='text-xs'>face: side, point_mm [104, -60, 140]</code></td><td class='text-sm'>You clicked the side of Leg 2, 140 mm up</td></tr>
+<tr><td><code class='text-xs'>kind: change, edit 28 → 32</code></td><td class='text-sm'>Change a size: Diameter from 28 mm to 32 mm</td></tr>
+<tr><td><code class='text-xs'>kind: lock</code></td><td class='text-sm'>This is right, keep it</td></tr>
+<tr><td><code class='text-xs'>stale build</code></td><td class='text-sm'>This comment was on an older version. Claude will check it still applies</td></tr>
+<tr><td><code class='text-xs'>check_spec PASS</code></td><td class='text-sm'>Checked: all parts touch, nothing floats or overlaps</td></tr></tbody></table></div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">4 · How it works: our own local server</h2>
+  <div role="alert" class="alert alert-soft alert-success text-sm"><span><strong>Decided:</strong> option B, our own server in <code>studio/server/</code>, no Lavish dependency.
+  Comments are saved as files first, so nothing is lost if Claude isn't running.</span></div>
+  <div class="card bg-base-200"><div class="card-body">
+  <pre class="mermaid">
+sequenceDiagram
+  actor P as Person
+  participant V as Studio (browser)
+  participant S as Studio server
+  participant C as Claude
+  C->>S: studio serve stool (opens the browser)
+  C->>S: studio wait stool (runs in background, blocks)
+  P->>V: click part, write, Send
+  V->>S: POST the comment
+  S->>S: save models/stool/feedback/r3-01.json
+  S-->>C: wait returns the new comments
+  C->>C: old version? agreed size? unclear?
+  C->>S: studio reply "Legs 28 to 32 mm. OK?"
+  S-->>V: reply appears with Yes / No
+  P->>V: Yes
+  V->>S: POST the answer
+  S-->>C: wait returns the answer
+  C->>C: edit script, rebuild, check
+  C->>S: rebuilt files in exports/stool/
+  S-->>V: reload, previous version faded
+  </pre>
+  </div></div>
+  <div class="grid md:grid-cols-3 gap-4">
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold"><code>studio serve &lt;model&gt;</code></h3>
+      <p class="text-sm">Python, standard library only (like the other scripts). Serves the viewer plus the model's GLB, spec and decisions,
+      on 127.0.0.1 only. Saves posted comments into <code>models/&lt;model&gt;/feedback/</code>. Watches <code>exports/&lt;model&gt;/</code> and tells the page to reload.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold"><code>studio wait &lt;model&gt;</code></h3>
+      <p class="text-sm">Claude can't be "pushed" a message, so Claude runs this in the background. It blocks until new comments or answers
+      arrive, prints them, and exits; Claude handles them and runs it again. Same idea as Lavish's poll.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold"><code>studio reply &lt;model&gt; "…"</code></h3>
+      <p class="text-sm">Shows Claude's answer in the viewer, with Yes / No buttons when Claude is asking to confirm an edit.
+      The answer comes back through <code>wait</code>.</p></div></div>
+  </div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">5 · What Claude does with each comment</h2>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="card bg-base-200"><div class="card-body p-4"><span class="badge badge-ghost">1</span><h3 class="font-bold">Right version?</h3>
+      <p class="text-sm">If the comment was made on an older version, Claude says so and checks it still applies.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><span class="badge badge-ghost">2</span><h3 class="font-bold">Turn it into edits</h3>
+      <p class="text-sm">The person's words plus the clicked part become precise edits (<code>leg_1.diameter 28 → 32</code>), shown to the person in plain words.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><span class="badge badge-ghost">3</span><h3 class="font-bold">Agreed sizes</h3>
+      <p class="text-sm">Anything that would change an agreed size, directly or as a knock-on, is named and asked about.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><span class="badge badge-ghost">4</span><h3 class="font-bold">Only after yes</h3>
+      <p class="text-sm">Rebuild, check, reload, and record the round in <code>decisions.json</code>.</p></div></div>
+  </div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">6 · For developers: the comment record</h2>
+  <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-5">
+    <pre class="json bg-base-300 rounded-box p-4" id="record-spec"></pre>
+    <div class="overflow-x-auto rounded-box border border-base-content/10">
+    <table class="table table-sm"><thead><tr><th>Field</th><th>Why</th></tr></thead><tbody><tr><td><code class='text-xs'>schema</code></td><td class='text-sm'>Version tag, so the format can change later without breaking old files</td></tr>
+<tr><td><code class='text-xs'>model, build, round</code></td><td class='text-sm'>Which model and which exact version. A comment made on an old version is flagged, not applied</td></tr>
+<tr><td><code class='text-xs'>kind</code></td><td class='text-sm'>comment · measure · change (a new size) · keep (this size is right, don't change it) · compare (against the photo)</td></tr>
+<tr><td><code class='text-xs'>part, face, point_mm, normal</code></td><td class='text-sm'>What was clicked: the part's name, which side of it, and the exact point</td></tr>
+<tr><td><code class='text-xs'>camera</code></td><td class='text-sm'>So Claude can see exactly what the person saw</td></tr>
+<tr><td><code class='text-xs'>text</code></td><td class='text-sm'>The person's own words, untouched</td></tr>
+<tr><td><code class='text-xs'>edit</code></td><td class='text-sm'>For change / keep: which size, from what, to what. Claude still confirms it</td></tr>
+<tr><td><code class='text-xs'>measure, screenshot</code></td><td class='text-sm'>Two-point measurements; a picture with the pin drawn on</td></tr></tbody></table></div>
+  </div>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm">
+    <thead><tr><th>Already in the repo (checked)</th><th>What it gives Studio</th></tr></thead>
+    <tbody>
+      <tr><td class="text-sm">Each object and material in the exported GLB is named after its spec part (<code>leg_1</code>…<code>seat</code>)</td><td class="text-sm">A click maps straight to a part</td></tr>
+      <tr><td class="text-sm">Each object carries its size and pivot; the file says it's in mm</td><td class="text-sm">Sizes without re-measuring</td></tr>
+      <tr><td class="text-sm">No face names are exported</td><td class="text-sm">Sides come from the surface direction (section 8)</td></tr>
+      <tr><td class="text-sm">SKILL.md step 5 already expects comments in <code>feedback/</code> with part, face, point, comment</td><td class="text-sm">This record extends it</td></tr>
+      <tr><td class="text-sm"><code>decisions.json</code> holds agreed sizes; <code>spec.yaml sources</code> marks photo / guessed values</td><td class="text-sm">"Agreed" and "please check" labels</td></tr>
+      <tr><td class="text-sm"><code>studio/</code> is empty</td><td class="text-sm">Nothing to migrate</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">7 · Milestones</h2>
+  <ul class="steps steps-vertical lg:steps-horizontal w-full">
+    <li class="step step-primary">M1 Comment record</li><li class="step step-primary">M2 Viewer</li><li class="step step-primary">M3 Server</li>
+    <li class="step">M4 Photo compare</li><li class="step">Stage 4 Live edit</li>
+  </ul>
+  <div class="overflow-x-auto rounded-box border border-base-content/10">
+  <table class="table table-sm">
+    <thead><tr><th>Milestone</th><th>Delivers</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td class="font-semibold">M1 Comment record</td><td class="text-sm"><code>skill/scripts/feedback.py</code>: check a record (format, part exists, version, agreed-size warning) and save it. SKILL.md step 5 uses it</td><td class="text-sm">Tests: good record, unknown part, old version, change to an agreed size</td></tr>
+      <tr><td class="font-semibold">M2 Viewer</td><td class="text-sm"><code>studio/viewer/</code>: this prototype grown up. Plain-language panel, measure, pins, picture of the view, parts list</td><td class="text-sm">Stool and mug: every part clickable, measurements within 0.1 mm of the script</td></tr>
+      <tr><td class="font-semibold">M3 Server</td><td class="text-sm"><code>studio/server/</code>: serve, wait, reply as in section 4; SKILL.md loop uses them</td><td class="text-sm">One full round on the stool without leaving the viewer</td></tr>
+      <tr><td class="font-semibold">M4 Photo compare</td><td class="text-sm">The source photo beside the matching view, then faded over it</td><td class="text-sm">The mug's photo and model side by side in Studio</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">8 · Risks and how they're handled</h2>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Naming sides of complex parts</h3>
+      <p class="text-sm"><strong>Decided:</strong> Studio says top, bottom or side, and always records the exact point, which is enough for Claude.
+      Naming every surface (a mug's inside wall) would need a Sculta change; revisit only if comments get misread.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Claude not running</h3>
+      <p class="text-sm">Comments are saved as files the moment they're sent. A later session picks them up; the viewer says "saved, Claude will reply when it's back".</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Old comments</h3>
+      <p class="text-sm">Each comment remembers which version it was made on, so one made before a change is checked, not blindly applied.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Server safety</h3>
+      <p class="text-sm">Listens on this computer only, writes only into the model's <code>feedback/</code> folder, never serves files outside the project.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Axis and unit mix-ups</h3>
+      <p class="text-sm">The GLB is in metres with Y up; the model is mm with Z up. One conversion, tested against the checker's own reader.</p></div></div>
+    <div class="card bg-base-200"><div class="card-body p-4"><h3 class="font-bold">Personal photos</h3>
+      <p class="text-sm">Studio pages can include photos like the mug. Local only; nothing is shared or uploaded.</p></div></div>
+  </div>
+</section>
+
+<section class="space-y-4">
+  <h2 class="text-2xl font-bold">9 · Decisions</h2>
+  <div class="grid lg:grid-cols-2 gap-4">
+    <div class="card bg-base-200 border border-success/40"><div class="card-body p-4 space-y-2"><h3 class="font-bold">Keeping comments in the project's history</h3>
+        <p class="text-sm"><span class="badge badge-success badge-sm">Decided</span> Comments go into git with each accepted round; pictures stay on this computer (git-ignored).</p></div></div>
+    <div class="card bg-base-200 border border-success/40"><div class="card-body p-4 space-y-2"><h3 class="font-bold">What to build first</h3>
+        <p class="text-sm"><span class="badge badge-success badge-sm">Decided</span> M1: the comment record and <code>feedback.py</code> with tests. In progress.</p></div></div>
+  </div>
+</section>
+
+</main>
+
+<script type="application/json" id="payload">{"model": {"name": "stool", "build": "287cfa20b297", "round": 3, "parts": {"seat": {"shape": "disc", "diameter": 300, "thickness": 25, "edge_fillet": 0}, "leg_1": {"shape": "rod", "diameter": 28, "length": 275}, "leg_2": {"same_as": "leg_1"}, "leg_3": {"same_as": "leg_1"}}, "locked": {"seat_height": 300, "seat.diameter": 300, "seat.thickness": 25, "leg_1.diameter": 28, "leg_1.length": 275, "leg_1.inset_from_edge": 35, "leg_1.inset_to": "outer_face", "pivot": "base", "chord_tolerance": 0.2}, "sources": {}}, "record": "{\n  \"schema\": \"atelier.feedback/1\",\n  \"model\": \"stool\",\n  \"build\": \"287cfa20b297\",           // which version of the model the person was looking at\n  \"round\": 3,\n  \"id\": \"r3-01\",\n  \"kind\": \"change\",                  // comment | measure | change | keep | compare\n  \"part\": \"leg_2\",\n  \"face\": \"side\",                    // top | bottom | side\n  \"point_mm\": [104.2, -60.1, 140.0], // where they clicked, in mm (Z up)\n  \"normal\": [0.87, -0.5, 0.0],\n  \"camera\": { \"position_mm\": [620, -910, 540], \"target_mm\": [0, 0, 150], \"fov\": 35 },\n  \"text\": \"this leg looks thinner than the others\",\n  \"edit\": { \"param\": \"leg_2.diameter\", \"from\": 28, \"to\": 32 },\n  \"measure\": null,\n  \"screenshot\": \"feedback/r3-01.png\",\n  \"created\": \"2026-12-21T01:10:00Z\"\n}\n", "glb": "Z2xURgIAAAB0SgAAmBAAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgwLCJtYXgiOlswLjAxNDAwMDAwMDQzMjEzMzY3NiwwLjI3NTAwMDAwNTk2MDQ2NDUsMC4wMTQwMDAwMDA0MzIxMzM2NzZdLCJtaW4iOlstMC4wMTQwMDAwMDA0MzIxMzM2NzYsMC4wLC0wLjAxNDAwMDAwMDQzMjEzMzY3Nl0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6ODAsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoyLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MjI4LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6ODAsIm1heCI6WzAuMDE0MDAwMDAwNDMyMTMzNjc2LDAuMjc1MDAwMDA1OTYwNDY0NSwwLjAxNDAwMDAwMDQzMjEzMzY3Nl0sIm1pbiI6Wy0wLjAxNDAwMDAwMDQzMjEzMzY3NiwwLjAsLTAuMDE0MDAwMDAwNDMyMTMzNjc2XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjQsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo4MCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjUsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50IjoyMjgsInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo4MCwibWF4IjpbMC4wMTQwMDAwMDA0MzIxMzM2NzYsMC4yNzUwMDAwMDU5NjA0NjQ1LDAuMDE0MDAwMDAwNDMyMTMzNjc2XSwibWluIjpbLTAuMDE0MDAwMDAwNDMyMTMzNjc2LDAuMCwtMC4wMTQwMDAwMDA0MzIxMzM2NzZdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgwLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6OCwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjIyOCwidHlwZSI6IlNDQUxBUiJ9LHsiYnVmZmVyVmlldyI6OSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI1NiwibWF4IjpbMC4xNTAwMDAwMDU5NjA0NjQ0OCwwLjAyNTAwMDAwMDM3MjUyOTAzLDAuMTUwMDAwMDA1OTYwNDY0NDhdLCJtaW4iOlstMC4xNTAwMDAwMDU5NjA0NjQ0OCwwLjAsLTAuMTUwMDAwMDA1OTYwNDY0NDhdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTAsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNTYsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMSwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjc1NiwidHlwZSI6IlNDQUxBUiJ9XSwiYXNzZXQiOnsiZXh0cmFzIjp7InNjdWx0YV91bml0IjoibW0iLCJzY3VsdGFfdmVyc2lvbiI6IjAuNC43Iiwic2N1bHRhX3l1cCI6dHJ1ZX0sImdlbmVyYXRvciI6InNjdWx0YS1jb3JlIDAuNC43IiwidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo5NjAsImJ5dGVPZmZzZXQiOjAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo5NjAsImJ5dGVPZmZzZXQiOjk2MCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6MTkyMCwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6MjM3NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6MzMzNiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6NDI5NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6NDc1MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjk2MCwiYnl0ZU9mZnNldCI6NTcxMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ1NiwiYnl0ZU9mZnNldCI6NjY3MiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjMwNzIsImJ5dGVPZmZzZXQiOjcxMjgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjozMDcyLCJieXRlT2Zmc2V0IjoxMDIwMCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjE1MTIsImJ5dGVPZmZzZXQiOjEzMjcyLCJ0YXJnZXQiOjM0OTYzfV0sImJ1ZmZlcnMiOlt7ImJ5dGVMZW5ndGgiOjE0Nzg0fV0sIm1hdGVyaWFscyI6W3sibmFtZSI6ImxlZ18xIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4xMDA0ODE1MTAxNjIzNTM1MiwwLjA1MDg3NjA4ODQ0MDQxODI0LDAuMDI3MjExNzg1MzE2NDY3Mjg1LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoibGVnXzIiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JGYWN0b3IiOlswLjEzMjg2ODMzNDY1MDk5MzM1LDAuMDYzNzIzODAyNTY2NTI4MzIsMC4wMzMxMDQ3NjI0MzQ5NTk0MSwxLjBdLCJtZXRhbGxpY0ZhY3RvciI6MC4wLCJyb3VnaG5lc3NGYWN0b3IiOjAuNX19LHsibmFtZSI6ImxlZ18zIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC4wNzMyMzg5Njg4NDkxODIxMywwLjAzOTY4MTkxNTE5Mzc5NjE2LDAuMDIxOTgwOTQ4NzQ2MjA0Mzc2LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoic2VhdCIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuNDc2OTk5ODQ5MDgxMDM5NDMsMC4yMzMwMjIwMzQxNjgyNDM0LDAuMDgzNTM1MTE5ODkxMTY2NjksMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fV0sIm1lc2hlcyI6W3sibmFtZSI6ImxlZ18xIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjEsIlBPU0lUSU9OIjowfSwiaW5kaWNlcyI6MiwibWF0ZXJpYWwiOjAsIm1vZGUiOjR9XX0seyJuYW1lIjoibGVnXzIiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6NCwiUE9TSVRJT04iOjN9LCJpbmRpY2VzIjo1LCJtYXRlcmlhbCI6MSwibW9kZSI6NH1dfSx7Im5hbWUiOiJsZWdfMyIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjo3LCJQT1NJVElPTiI6Nn0sImluZGljZXMiOjgsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19LHsibmFtZSI6InNlYXQiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTAsIlBPU0lUSU9OIjo5fSwiaW5kaWNlcyI6MTEsIm1hdGVyaWFsIjozLCJtb2RlIjo0fV19XSwibm9kZXMiOlt7ImV4dHJhcyI6eyJzY3VsdGEiOnsiY29tcG9uZW50cyI6MSwibm9uX21hbmlmb2xkX2VkZ2VzIjowLCJwaXZvdCI6ImJhc2UiLCJzaXplIjpbMjguMCwyOC4wLDI3NS4wXSwidHJpcyI6NzYsIndhdGVydGlnaHQiOnRydWV9fSwibWVzaCI6MCwibmFtZSI6ImxlZ18xIiwidHJhbnNsYXRpb24iOlswLjEwMTAwMDAwMzUxNjY3NDA0LDAuMCwtMC4wXX0seyJleHRyYXMiOnsic2N1bHRhIjp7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AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIC/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAQACAAAAAgADAAEABAAFAAEABQACAAQABgAHAAQABwAFAAYACAAJAAYACQAHAAgACgALAAgACwAJAAoADAANAAoADQALAAwADgAPAAwADwANAA4AEAARAA4AEQAPABAAEgATABAAEwARABIAFAAVABIAFQATABQAFgAXABQAFwAVABYAGAAZABYAGQAXABgAGgAbABgAGwAZABoAHAAdABoAHQAbABwAHgAfABwAHwAdAB4AIAAhAB4AIQAfACAAIgAjACAAIwAhACIAJAAlACIAJQAjACQAJgAnACQAJwAlACYAKAApACYAKQAnACgAKgArACgAKwApACoALAAtACoALQArACwALgAvACwALwAtAC4AMAAxAC4AMQAvADAAMgAzADAAMwAxADIANAA1ADIANQAzADQANgA3ADQANwA1ADYAOAA5ADYAOQA3ADgAOgA7ADgAOwA5ADoAPAA9ADoAPQA7ADwAPgA/ADwAPwA9AD4AQABBAD4AQQA/AEAAQgBDAEAAQwBBAEIARABFAEIARQBDAEQARgBHAEQARwBFAEYASABJAEYASQBHAEgASgBLAEgASwBJAEoATABNAEoATQBLAEwATgBPAEwATwBNAE4AUABRAE4AUQBPAFAAUgBTAFAAUwBRAFIAVABVAFIAVQBTAFQAVgBXAFQAVwBVAFYAWABZAFYAWQBXAFgAWgBbAFgAWwBZAFoAXABdAFoAXQBbAFwAXgBfAFwAXwBdAF4AYABhAF4AYQBfAGAAYgBjAGAAYwBhAGIAZABlAGIAZQBjAGQAZgBnAGQAZwBlAGYAaABpAGYAaQBnAGgAagBrAGgAawBpAGoAbABtAGoAbQBrAGwAbgBvAGwAbwBtAG4AcABxAG4AcQBvAHAAcgBzAHAAcwBxAHIAdAB1AHIAdQBzAHQAdgB3AHQAdwB1AHYAeAB5AHYAeQB3AHgAegB7AHgAewB5AHoAfAB9AHoAfQB7AHwAfgB/AHwAfwB9AH4AAAADAH4AAwB/AIAAgQCCAIAAggCDAIAAgwCEAIAAhACFAIAAhQCGAIAAhgCHAIAAhwCIAIAAiACJAIAAiQCKAIAAigCLAIAAiwCMAIAAjACNAIAAjQCOAIAAjgCPAIAAjwCQAIAAkACRAIAAkQCSAIAAkgCTAIAAkwCUAIAAlACVAIAAlQCWAIAAlgCXAIAAlwCYAIAAmACZAIAAmQCaAIAAmgCbAIAAmwCcAIAAnACdAIAAnQCeAIAAngCfAIAAnwCgAIAAoAChAIAAoQCiAIAAogCjAIAAowCkAIAApAClAIAApQCmAIAApgCnAIAApwCoAIAAqACpAIAAqQCqAIAAqgCrAIAAqwCsAIAArACtAIAArQCuAIAArgCvAIAArwCwAIAAsACxAIAAsQCyAIAAsgCzAIAAswC0AIAAtAC1AIAAtQC2AIAAtgC3AIAAtwC4AIAAuAC5AIAAuQC6AIAAugC7AIAAuwC8AIAAvAC9AIAAvQC+AL4AvwCAAMAAwQDCAMAAwgDDAMAAwwDEAMAAxADFAMAAxQDGAMAAxgDHAMAAxwDIAMAAyADJAMAAyQDKAMAAygDLAMAAywDMAMAAzADNAMAAzQDOAMAAzgDPAMAAzwDQAMAA0ADRAMAA0QDSAMAA0gDTAMAA0wDUAMAA1ADVAMAA1QDWAMAA1gDXAMAA1wDYAMAA2ADZAMAA2QDaAMAA2gDbAMAA2wDcAMAA3ADdAMAA3QDeAMAA3gDfAMAA3wDgAMAA4ADhAMAA4QDiAMAA4gDjAMAA4wDkAMAA5ADlAMAA5QDmAMAA5gDnAMAA5wDoAMAA6ADpAMAA6QDqAMAA6gDrAMAA6wDsAMAA7ADtAMAA7QDuAMAA7gDvAMAA7wDwAMAA8ADxAMAA8QDyAMAA8gDzAMAA8wD0AMAA9AD1AMAA9QD2AMAA9gD3AMAA9wD4AMAA+AD5AMAA+QD6AMAA+gD7AMAA+wD8AMAA/AD9AMAA/QD+AP4A/wDAAA=="}</script>
+<script type="module">
+  import * as THREE from "three";
+  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+  import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+  const data = JSON.parse(document.getElementById("payload").textContent);
+  const M = data.model;
+  document.getElementById("record-spec").textContent = data.record;
+
+  // ---- plain-language helpers ----
+  const partName = (n) => n.replace(/_(\d+)$/, " $1").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const sizeName = (k) => ({ edge_fillet: "Edge rounding", diameter: "Diameter", thickness: "Thickness", length: "Length",
+    width: "Width", depth: "Depth", height: "Height" }[k] || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+  const sideName = { top: "the top", bottom: "the underside", side: "the side" };
+
+  const el = document.getElementById("viewer");
+  const statusEl = document.getElementById("status");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  el.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xeef0f3);
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.005, 50);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 2.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1, 2, 1.4); scene.add(sun);
+  scene.add(new THREE.GridHelper(1, 20, 0xb8bcc4, 0xd5d8de));
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  function resize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(el); resize();
+
+  // GLB: metres, Y up. Model and record: millimetres, Z up.
+  const toMM = (v) => [v.x * 1000, -v.z * 1000, v.y * 1000].map((n) => Math.round(n * 10) / 10);
+  const toDir = (v) => [v.x, -v.z, v.y].map((n) => Math.round(n * 100) / 100);
+  const faceOf = (n) => (n.y > 0.9 ? "top" : n.y < -0.9 ? "bottom" : "side");
+
+  const meshes = [];
+  // The model is embedded: Lavish's sandboxed frame blocks fetching files.
+  const glb = Uint8Array.from(atob(data.glb), (c) => c.charCodeAt(0)).buffer;
+  new GLTFLoader().parse(glb, "", (g) => {
+    scene.add(g.scene);
+    g.scene.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.userData.part = o.name || o.parent.name; meshes.push(o); } });
+    const box = new THREE.Box3().setFromObject(g.scene), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()).length();
+    controls.target.copy(c);
+    camera.position.copy(c).add(new THREE.Vector3(0.75, 0.55, 1.05).multiplyScalar(s));
+    controls.update();
+    statusEl.textContent = "Click a part of the stool.";
+    refresh();
+  }, (e) => { statusEl.textContent = "Couldn't load the model: " + (e.message || e); });
+
+  let mode = "comment", selected = null, hit = null, measureA = null, measureLine = null, measureRec = null;
+  const pin = new THREE.Mesh(new THREE.SphereGeometry(0.004, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe4572e }));
+  pin.visible = false; scene.add(pin);
+  const pinB = pin.clone(); pinB.material = pin.material.clone(); pinB.material.color.set(0x2e86e4); scene.add(pinB);
+
+  document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+    mode = b.dataset.mode; measureA = null; pinB.visible = false;
+    document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("btn-active", x === b));
+    statusEl.textContent = mode === "measure" ? "Click two points to measure between them." : "Click a part of the stool.";
+  }));
+
+  function partSpec(name) {
+    const own = M.parts[name] || {}, via = own.same_as;
+    return { p: via ? { ...M.parts[via], ...own } : own, via };
+  }
+  function agreed(name, key) {
+    const { via } = partSpec(name);
+    return [name + "." + key, via ? via + "." + key : null].find((k) => k && k in M.locked);
+  }
+  function sizes(name) { return Object.entries(partSpec(name).p).filter(([k, v]) => typeof v === "number"); }
+
+  function showPart(name) {
+    document.getElementById("part-title").textContent = partName(name);
+    const { via } = partSpec(name);
+    document.getElementById("part-info").innerHTML = (via ? `<p class="opacity-70 mb-1">Same as ${partName(via)}</p>` : "") +
+      '<table class="table table-xs">' + sizes(name).map(([k, v]) => {
+        const src = M.sources[name + "." + k];
+        const tag = agreed(name, k) ? '<span class="badge badge-success badge-soft badge-xs">agreed</span>'
+          : src === "assumed" ? '<span class="badge badge-warning badge-soft badge-xs">a guess, please check</span>'
+          : src === "image" ? '<span class="badge badge-info badge-soft badge-xs">from your photo</span>' : "";
+        return `<tr><td>${sizeName(k)}</td><td class="text-right">${v} mm</td><td>${tag}</td></tr>`;
+      }).join("") + "</table>";
+    document.querySelector("#fb [name=param]").innerHTML = sizes(name)
+      .map(([k, v]) => `<option value="${name}.${k}" data-key="${k}" data-from="${v}">${sizeName(k)} (now ${v} mm)</option>`).join("");
+    updateForm();
+  }
+
+  function updateForm() {
+    const kind = new FormData(document.getElementById("fb")).get("kind");
+    const row = document.getElementById("size-row"), note = document.getElementById("size-note");
+    row.classList.toggle("hidden", kind === "comment" || !hit);
+    document.getElementById("to-wrap").classList.toggle("hidden", kind !== "change");
+    document.getElementById("size-label").textContent = kind === "keep" ? "Which size is right?" : "Which size?";
+    const opt = document.querySelector("#fb [name=param]").selectedOptions[0];
+    note.textContent = "";
+    if (hit && opt) {
+      if (kind === "change" && agreed(hit.part, opt.dataset.key)) note.textContent = "You agreed this size earlier. Claude will check with you before changing it.";
+      if (kind === "keep") note.textContent = "Claude will treat this size as agreed and won't change it without asking.";
+    }
+    refresh();
+  }
+
+  function record() {
+    const f = new FormData(document.getElementById("fb"));
+    const kind = measureRec ? "measure" : f.get("kind");
+    const opt = document.querySelector("#fb [name=param]").selectedOptions[0];
+    const edit = hit && opt && (kind === "change" || kind === "keep")
+      ? { param: opt.value, from: Number(opt.dataset.from), to: kind === "keep" ? Number(opt.dataset.from) : (Number(f.get("to")) || null) } : null;
+    return { schema: "atelier.feedback/1", model: M.name, build: M.build, round: M.round, kind,
+      part: hit ? hit.part : null, face: hit ? hit.face : null, point_mm: hit ? hit.point_mm : null, normal: hit ? hit.normal : null,
+      camera: { position_mm: toMM(camera.position).map(Math.round), target_mm: toMM(controls.target).map(Math.round), fov: camera.fov },
+      text: f.get("text"), edit, measure: measureRec, screenshot: null };
+  }
+  function refresh() { document.getElementById("record").textContent = JSON.stringify(record(), null, 2); }
+  document.getElementById("fb").addEventListener("input", updateForm);
+  document.getElementById("fb").addEventListener("change", updateForm);
+  controls.addEventListener("end", refresh);
+
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;   // a drag, not a click
+    const r = renderer.domElement.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const h = ray.intersectObjects(meshes, false)[0];
+    if (!h) return;
+    const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+    if (mode === "measure") {
+      if (!measureA) { measureA = h.point.clone(); pin.position.copy(h.point); pin.visible = true; pinB.visible = false; statusEl.textContent = "Now click the second point."; return; }
+      pinB.position.copy(h.point); pinB.visible = true;
+      if (measureLine) scene.remove(measureLine);
+      measureLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([measureA, h.point]), new THREE.LineBasicMaterial({ color: 0x2e86e4 }));
+      scene.add(measureLine);
+      const d = Math.round(measureA.distanceTo(h.point) * 10000) / 10;
+      measureRec = { a_mm: toMM(measureA), b_mm: toMM(h.point), distance_mm: d };
+      statusEl.textContent = `Distance: ${d} mm. You can send it with a note.`;
+      measureA = null; refresh(); return;
+    }
+    measureRec = null; if (measureLine) { scene.remove(measureLine); measureLine = null; } pinB.visible = false;
+    if (selected) selected.material.emissive.set(0x000000);
+    selected = h.object; selected.material.emissive.set(0x553300);
+    pin.position.copy(h.point); pin.visible = true;
+    hit = { part: h.object.userData.part, face: faceOf(n), point_mm: toMM(h.point), normal: toDir(n) };
+    document.getElementById("part-where").textContent = `You clicked ${sideName[hit.face]}, ${Math.round(hit.point_mm[2])} mm up from the floor.`;
+    showPart(hit.part);
+    statusEl.textContent = "Say what you'd like below, then Send.";
+  });
+
+  document.getElementById("fb").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const rec = record(), out = document.getElementById("queued");
+    if (!rec.part && !rec.measure) { out.textContent = "Click a part first."; return; }
+    if (rec.kind === "change" && rec.edit && !rec.edit.to) { out.textContent = "Type the new size first."; return; }
+    const where = rec.part ? partName(rec.part) : "the stool";
+    const opt = document.querySelector("#fb [name=param]").selectedOptions[0];
+    const summary = rec.measure ? `measured ${rec.measure.distance_mm} mm`
+      : rec.kind === "change" ? `${where}: ${sizeName(opt.dataset.key)} ${rec.edit.from} → ${rec.edit.to} mm`
+      : rec.kind === "keep" ? `${where}: ${sizeName(opt.dataset.key)} ${rec.edit.from} mm is right`
+      : `comment on ${where}`;
+    if (window.lavish && window.lavish.queuePrompt) {
+      window.lavish.queuePrompt("Studio prototype comment record: " + JSON.stringify(rec), { tag: "studio-feedback", text: "Studio demo: " + summary, element: e.currentTarget, data: rec });
+      out.textContent = "Ready to send: " + summary + ". Press Send to Agent at the top to deliver it.";
+    } else {
+      out.textContent = "Saved here only (not running inside Lavish): " + summary;
+    }
+  });
+
+  (function loop() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(loop); })();
+  refresh();
+</script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs";
+
+  // Render Mermaid in a theme that matches the artifact page, and re-render when
+  // the viewer flips the page theme - Mermaid never restyles an already-rendered
+  // SVG on its own, so a fixed theme clashes in either light or dark mode.
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+  // Normalize any CSS color the browser produces (rgb, oklch, hsl, named, ...)
+  // to [r, g, b, a] bytes via a 1x1 canvas, so parsing never breaks on modern
+  // color syntaxes like DaisyUI's oklch() values.
+  const paint = document.createElement("canvas").getContext("2d");
+  function toRgba(color) {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = "#000";
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, 1, 1);
+    return paint.getImageData(0, 0, 1, 1).data;
+  }
+
+  function compositeRgba(foreground, background) {
+    const foregroundAlpha = foreground[3] / 255;
+    const backgroundAlpha = background[3] / 255;
+    const alpha = foregroundAlpha + backgroundAlpha * (1 - foregroundAlpha);
+    if (alpha === 0) return [0, 0, 0, 0];
+    return [
+      (foreground[0] * foregroundAlpha + background[0] * backgroundAlpha * (1 - foregroundAlpha)) / alpha,
+      (foreground[1] * foregroundAlpha + background[1] * backgroundAlpha * (1 - foregroundAlpha)) / alpha,
+      (foreground[2] * foregroundAlpha + background[2] * backgroundAlpha * (1 - foregroundAlpha)) / alpha,
+      alpha * 255,
+    ];
+  }
+
+  function pageIsDark() {
+    // Trust the actually-rendered page background so this works with any theming
+    // mechanism: prefers-color-scheme, a data-theme attribute, or plain CSS.
+    const root = document.documentElement;
+    const rootBackground = toRgba(getComputedStyle(root).backgroundColor);
+    const bodyBackground = document.body ? toRgba(getComputedStyle(document.body).backgroundColor) : [0, 0, 0, 0];
+    const [r, g, b, a] = compositeRgba(bodyBackground, rootBackground);
+    if (a > 0) {
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+    }
+    const colorScheme = getComputedStyle(root).colorScheme;
+    if (colorScheme.includes("dark") && !colorScheme.includes("light")) return true;
+    if (colorScheme.includes("light") && !colorScheme.includes("dark")) return false;
+    return darkQuery.matches;
+  }
+
+  const diagrams = [...document.querySelectorAll(".mermaid")].map((el) => ({ el, src: el.innerHTML }));
+  let applied;
+  let rendering = false;
+  let queued = false;
+  function queueRender() {
+    queued = true;
+    if (rendering) return;
+    void render();
+  }
+  async function render() {
+    rendering = true;
+    try {
+      while (queued) {
+        queued = false;
+        const theme = pageIsDark() ? "dark" : "default";
+        if (theme === applied) continue;
+        mermaid.initialize({ startOnLoad: false, theme, securityLevel: "strict" });
+        for (const { el, src } of diagrams) {
+          el.removeAttribute("data-processed");
+          el.innerHTML = src;
+        }
+        try {
+          await mermaid.run({ nodes: diagrams.map((d) => d.el) });
+        } catch (error) {
+          console.error("Mermaid diagram render failed:", error);
+          return;
+        }
+        applied = theme;
+      }
+    } finally {
+      rendering = false;
+      if (queued) queueRender();
+    }
+  }
+
+  // First render once stylesheets are applied (no wrong-theme flash), then keep
+  // the diagrams in sync with page-theme toggles and OS light/dark changes.
+  if (document.readyState === "complete") queueRender();
+  else window.addEventListener("load", queueRender, { once: true });
+  const themeObserver = new MutationObserver(queueRender);
+  for (const el of [document.documentElement, document.body]) {
+    if (!el) continue;
+    themeObserver.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-theme", "class", "style"],
+    });
+  }
+  document.addEventListener("change", queueRender, true);
+  document.addEventListener(
+    "transitionend",
+    ({ propertyName }) => {
+      if (propertyName === "background-color") queueRender();
+    },
+    true,
+  );
+  darkQuery.addEventListener("change", queueRender);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,86 @@
+{
+  "id": "std_lego_2x4_brick",
+  "object": "LEGO 2x4 brick (part 3001), black, older LEGO-marked studs",
+  "image_path": "tests/image_cases/std_lego_2x4_brick/image.jpg",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Lego_2x4_brick.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Lego_2x4_brick.jpg",
+  "license": "CC0 1.0 (public domain dedication)",
+  "author": "Ziongarage (Wikimedia Commons user), own work, 2024-05-01",
+  "image_kind": "angled_photo",
+  "closest_view": "iso",
+  "image_notes": "1856x1558 JPEG, no EXIF orientation tag. Close-up from above and one end, strong perspective: top face with all 8 studs, one long side face and one short end face visible. Brick sits on textured leather.",
+  "scale": {
+    "key": "block.length",
+    "value_mm": 31.8,
+    "description": "the brick is 31.8 mm long (the 4-stud direction, body only, not counting studs)"
+  },
+  "targets": [
+    {
+      "key": "block.width",
+      "description": "body width across the 2-stud direction",
+      "truth_mm": 15.8,
+      "truth_source": "brickfact.com dimension table: '2 x 4 brick | 31.8 x 15.8 x 9.6 mm | Without studs'; consistent with 2 x 8 mm pitch minus 0.1 mm clearance per side (Wikipedia LDraw units table: brick width P-0.2 mm)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "block.height",
+      "description": "body height from bottom edge to top face, not counting studs",
+      "truth_mm": 9.6,
+      "truth_source": "LUGNET FAQ (Jef Poskanzer): 'Height of block: 9.6'; LDraw spec: brick height 24 LDU x 0.4 mm; brickfact '31.8 x 15.8 x 9.6 mm'; Brick Architect '9.6mm tall (excluding the height of the stud)'",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "stud.pitch",
+      "description": "centre-to-centre spacing between adjacent studs",
+      "truth_mm": 8.0,
+      "truth_source": "LUGNET FAQ: 'Spacing of stud centers: 8' (Munafo measured 7.986); LDraw 20 LDU; Brick Architect '8mm wide (per stud)'",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "stud.diameter",
+      "description": "outer diameter of one stud",
+      "truth_mm": 4.8,
+      "truth_source": "LDraw spec: stud diameter 12 LDU = 4.8 mm; brickfact 'Stud diameter | 4.8 mm' (measured about 4.9). LUGNET/Poskanzer gives an approximate 5",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "stud.height",
+      "description": "height of a stud above the top face",
+      "truth_mm": 1.7,
+      "truth_source": "LUGNET FAQ (Poskanzer): 'Height of studs: 1.7'; brickfact 'about 1.7 mm ... references give 1.6 to 1.8 mm'; LDraw models it as 4 LDU = 1.6",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "overall.height",
+      "description": "total height including studs",
+      "truth_mm": 11.3,
+      "truth_source": "block.height 9.6 + stud.height 1.7 (derived from the two sourced values above)",
+      "visible": true,
+      "labelled_in_image": false
+    },
+    {
+      "key": "tube.outer_diameter",
+      "description": "outer diameter of the hollow tubes on the underside",
+      "truth_mm": 6.51,
+      "truth_source": "Geometric: tube fits between 4 studs on the diagonal, 8*sqrt(2) - 4.8 = 6.51 mm (widely used CAD value). LUGNET/Poskanzer lists 6.31 (approx). Tolerance: treat +-0.2 mm",
+      "visible": false,
+      "labelled_in_image": false
+    }
+  ],
+  "visible_parts": [
+    "block (top face, one long side, one short end)",
+    "stud_1..stud_8"
+  ],
+  "hidden_parts": [
+    "underside tubes (3)",
+    "underside cavity / wall thickness",
+    "far long side and far end"
+  ],
+  "confidence": "High for body 31.8 x 15.8 x 9.6, pitch 8.0: stated identically by LUGNET FAQ, LDraw unit spec, Brick Architect and brickfact, and stable since 1958. Medium-high for stud diameter 4.8 (LDraw + brickfact; one older list says approx 5) and stud height 1.7 (sources 1.6-1.8). Tube outer diameter is derived geometry, used only as a not-visible target. No official LEGO Group spec sheet was found; these are the de-facto community/CAD standard values."
+}

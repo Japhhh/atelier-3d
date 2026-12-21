@@ -1,0 +1,24 @@
+{
+  "id": "skt_ulm_stool",
+  "object": "Ulmer Hocker (Ulm stool), Max Bill and Hans Gugelot, 1954",
+  "image_file": "image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/47/Ulmer-hocker-hfg-ulm-max-bill.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:Ulmer-hocker-hfg-ulm-max-bill.jpg",
+  "license": "CC BY-SA 3.0",
+  "author": "Christos Vittoratos",
+  "scale": {
+    "key": "overall.height",
+    "value_mm": 440,
+    "description": "it's about 44 cm tall"
+  },
+  "targets": [
+    {
+      "key": "overall.width",
+      "description": "overall width along the seat between the outer faces of the two side boards"
+    },
+    {
+      "key": "overall.depth",
+      "description": "front-to-back depth of the seat board / side boards"
+    }
+  ]
+}

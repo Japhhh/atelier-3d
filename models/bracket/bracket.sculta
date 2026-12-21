@@ -1,0 +1,38 @@
+units("mm")
+pivot("base")
+# all parts 5 mm stock; the wall is the plane y = 0, the bracket reaches out towards -y
+back_plate_width = 40
+back_plate_depth = 5
+back_plate_height = 150
+back_plate_hole_diameter = 5
+back_plate_lower_hole_height = 20
+back_plate_upper_hole_height = 50
+arm_width = back_plate_width
+arm_depth = 115
+arm_height = 5
+gusset_width = 5
+gusset_depth = 80
+gusset_height = gusset_depth          # 45 degree gusset: equal legs
+chord_tolerance = 0.2
+def _segs(r) = -(-(pi / acos(1 - chord_tolerance / r)) // 4) * 4
+
+_hole_r = back_plate_hole_diameter / 2
+def _hole(z) = cyl(_hole_r, back_plate_depth * 3, segs=_segs(_hole_r), axis=y, at=(0, -back_plate_depth / 2, z))
+back_plate = box(back_plate_width, back_plate_depth, back_plate_height, z0=0, at=(0, -back_plate_depth / 2, 0))
+  | cut(_hole(back_plate_lower_hole_height))
+  | cut(_hole(back_plate_upper_hole_height))
+  | mat("back_plate", color=(0.55, 0.57, 0.60))
+
+# arm: back end on the plate's front face, top flush with the plate's top
+_front = -back_plate_depth
+_arm_top = back_plate_height
+arm = box(arm_width, arm_depth, arm_height, z0=_arm_top - arm_height, at=(0, _front - arm_depth / 2, 0))
+  | mat("arm", color=(0.42, 0.45, 0.50))
+
+# gusset: right triangle in the y-z plane, legs on the plate's front face and the arm's bottom
+_under_arm = _arm_top - arm_height
+# profile (a, b) with a = -z, b = y; rot(0, 90, 0) maps (a, b, h) -> (h, b, -a)
+_tri = [(-_under_arm, _front), (-_under_arm, _front - gusset_depth), (-(_under_arm - gusset_height), _front)]
+gusset = extrude2d(_tri, -gusset_width / 2, gusset_width / 2)
+  | rot(0, 90, 0)
+  | mat("gusset", color=(0.70, 0.50, 0.30))

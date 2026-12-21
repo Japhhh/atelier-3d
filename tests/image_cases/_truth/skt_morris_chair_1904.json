@@ -1,0 +1,107 @@
+{
+  "id": "skt_morris_chair_1904",
+  "object": "Home-made Morris / hammock chair (1904 newspaper plan), side and front views",
+  "image_path": "tests/image_cases/skt_morris_chair_1904/image.jpg",
+  "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0a/How_to_build_a_Morris_Chair_%281904%29.jpg",
+  "page_url": "https://commons.wikimedia.org/wiki/File:How_to_build_a_Morris_Chair_(1904).jpg",
+  "license": "Public domain (published 1904)",
+  "author": "Unknown author, Tacoma Times / NEA, 1904",
+  "image_kind": "dimensioned_sketch",
+  "closest_view": "left",
+  "image_notes": "Scanned newspaper page 'Designs for Home-Made Cottage Furniture': side view (left, Fig. 1) and front view (right) of a canvas-seat Morris chair, hand-lettered dimensions in inches (23\", 20\", 24\", 26\", 30\", 14\", 15\", 5\", 4\", 22\", 2\"), plus two columns of instruction text below. 1404x1634 px JPEG, no EXIF orientation. Sketch is not to scale; values in inches.",
+  "scale": {
+    "key": "arm.length",
+    "value_mm": 584.1999999999999,
+    "description": "the arms are 23 inches long"
+  },
+  "targets": [
+    {
+      "key": "overall.depth_at_floor",
+      "description": "front-to-back spread of the legs at the floor (side view)",
+      "truth_mm": 660.4,
+      "truth_source": "Side-view label '26\"' on the dotted line along the floor",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "seat_side_rail.length",
+      "description": "length of the side rail at seat level between back and front legs (side view)",
+      "truth_mm": 508.0,
+      "truth_source": "Side-view label '20\"' on the dotted line at seat level",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "lower_side_brace.length",
+      "description": "length of the lower side brace (side view)",
+      "truth_mm": 609.5999999999999,
+      "truth_source": "Side-view label '24\"' on the lower side brace",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "back.length",
+      "description": "length of the reclining back frame",
+      "truth_mm": 762.0,
+      "truth_source": "Side-view label '30\"' on the dotted line beside the back",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "lower_side_brace.height_front",
+      "description": "height from the floor to the underside of the lower side brace at the front leg",
+      "truth_mm": 381.0,
+      "truth_source": "Side-view label '15\"'",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "lower_side_brace.height_back",
+      "description": "height from the floor to the underside of the lower side brace at the back leg",
+      "truth_mm": 355.59999999999997,
+      "truth_source": "Side-view label '14\"'",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "seat.width",
+      "description": "width of the seat frame between the legs (front view)",
+      "truth_mm": 558.8,
+      "truth_source": "Front-view label '22\"' on the dotted line between the legs",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "leg.width",
+      "description": "width of a leg as seen in the front view",
+      "truth_mm": 50.8,
+      "truth_source": "Front-view label '2\"' at the right leg; text: 'The legs look best made of 2-inch or 2½-inch pieces' (the drawing uses 2 in)",
+      "visible": true,
+      "labelled_in_image": true
+    },
+    {
+      "key": "brace.projection",
+      "description": "how far the braces stand proud of the legs",
+      "truth_mm": 3.175,
+      "truth_source": "Text in image: 'braces ... set in to nearly their full thickness, projecting only an eighth of an inch'. Too small to be drawn.",
+      "visible": false,
+      "labelled_in_image": true
+    }
+  ],
+  "visible_parts": [
+    "front_leg_1",
+    "back_leg_1",
+    "arm_1",
+    "seat_side_rail_1",
+    "lower_side_brace_1",
+    "back_frame",
+    "back_tilt_brace",
+    "front_seat_rail",
+    "canvas_seat"
+  ],
+  "hidden_parts": [
+    "second side (mirror)",
+    "pegs/bolts"
+  ],
+  "confidence": "Medium. Truth is simply the hand-lettered numbers, which are authoritative for this plan, but the sketch is crude, not to scale, and some labels (the upper '20\"', '16\"', '25\"', '4\"') have unclear referents, so they were left out. Only labels with clear arrow endpoints are used. No cut list exists, so there is no unlabelled-but-drawn target with sourced truth; the not-visible target comes from the printed text."
+}

@@ -1,0 +1,45 @@
+units("mm")
+pivot("base")  # each part's origin at its bottom centre; its real position goes in Location
+
+# Parameters (names match spec.yaml: <part>_<property>)
+body_diameter = 82
+body_height = 95
+body_wall = 3.5
+body_bottom_thickness = 6
+body_edge_fillet = 1.75       # full round on the rim: half the wall
+strand_diameter = 7          # each of the handle's two strands
+strand_press = 1             # how far the strands press into each other, so they hold together
+handle_turns = 3             # times the strands wind round each other
+handle_reach = 36            # from the wall to the far side of the C's centreline
+handle_lower_join_height = 12    # height of the lower attachment's centre above the floor
+handle_upper_join_height = 82    # height of the upper attachment's centre above the floor
+chord_tolerance = 0.2        # max gap between a true circle and its facets
+
+# Fewest segments within chord_tolerance, rounded up to a multiple of 4 so bounding boxes stay exact
+def _segs(r) = -(-(pi / acos(1 - chord_tolerance / r)) // 4) * 4
+
+# Derived
+_r_out = body_diameter / 2
+_r_in = _r_out - body_wall
+_fr = body_edge_fillet
+
+# Body: one revolved profile (outer wall, rounded rim, inner wall, floor)
+_rim = [(_r_out - _fr + _fr * cos(pi * k / 6), body_height - _fr + _fr * sin(pi * k / 6)) for k in range(7)]
+body = revolve([(0, 0), (_r_out, 0)] + _rim + [(_r_in, body_bottom_thickness), (0, body_bottom_thickness)], segs=_segs(_r_out)) | mat("body", color=(0.93, 0.91, 0.86))
+
+# Handle: two strands wound round each other along a C on +X. They press into each other all the way
+# round, and both ends of each run into the middle of the wall (never reaching the inside).
+_rs = strand_diameter / 2
+_wind = _rs - strand_press / 2      # how far each strand's centre sits from the C's centreline
+_root_x = _r_out - body_wall / 2
+_mid_z = (handle_lower_join_height + handle_upper_join_height) / 2
+_half_span = (handle_upper_join_height - handle_lower_join_height) / 2
+# _strand_at: a point on a strand. t is the angle along the C (an ellipse, from -90 to 90 degrees), w how
+# far round the other strand it has wound, n the length of the ellipse's outward direction at t.
+def _strand_at(t, w, n) = (_root_x + cos(t) * (handle_reach + _wind * cos(w) * _half_span / n), _wind * sin(w), _mid_z + sin(t) * (_half_span + _wind * cos(w) * handle_reach / n))
+def _out(t) = sqrt(_half_span * _half_span * cos(t) * cos(t) + handle_reach * handle_reach * sin(t) * sin(t))
+# The winding starts and stops gently, so the strands' ends meet the wall square-on
+def _wound(u) = 2 * pi * handle_turns * (u - 0.35 * sin(2 * pi * u) / (2 * pi))
+_steps = 120
+strand_1 = tube([_strand_at(pi * (k / _steps - 0.5), _wound(k / _steps) + pi / 2, _out(pi * (k / _steps - 0.5))) for k in range(_steps + 1)], r=_rs, segs=20) | mat("strand_1", color=(0.20, 0.42, 0.62))
+strand_2 = tube([_strand_at(pi * (k / _steps - 0.5), _wound(k / _steps) - pi / 2, _out(pi * (k / _steps - 0.5))) for k in range(_steps + 1)], r=_rs, segs=20) | mat("strand_2", color=(0.45, 0.66, 0.82))
