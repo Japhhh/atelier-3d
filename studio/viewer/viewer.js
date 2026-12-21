@@ -69,7 +69,10 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-let smooth = true;                  // false once turning the model isn't: no frosted glass from then on
+// No frosted glass where it would cost too much: without a graphics chip (the browser then draws with
+// the processor, and the blur starved Claude's rebuild), or once turning the model isn't smooth.
+const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
+let smooth = !/swiftshader|llvmpipe|softpipe|basic render|software/i.test(chip);
 const view = initDraw({ renderer, scene, camera, sun, onUneven: () => { smooth = false; document.documentElement.classList.add("plain"); },
   onSlow: () => renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())) });
 document.addEventListener("visibilitychange", view.rest);     // a hidden page's frames stop: not a slow computer

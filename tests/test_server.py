@@ -8,6 +8,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -258,6 +259,8 @@ class FullRoundTest(unittest.TestCase):
             proc = run_node(LOOP, f"http://127.0.0.1:{port}/", timeout=600)
             box["httpd"].shutdown()
             claude.join(5)
+            if os.environ.get("CI"):
+                print(f"rebuilt in {box.get('rebuild_seconds', -1):.1f} s with the page open", flush=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             r = last_json(proc)
             self.assertEqual((r["errors"], box.get("errors", [])), ([], []), proc.stderr)      # the page, Claude
@@ -309,7 +312,9 @@ class FullRoundTest(unittest.TestCase):
                 relocked = decisions.main(["lock", str(spec), "leg_1.diameter", "32", "--change"])
             if relocked != 0:
                 errors.append("lock --change refused")
+            started = time.monotonic()
             data = studio.rebuild(model)
+            box["rebuild_seconds"] = time.monotonic() - started
             if not data["check"]["pass"]:
                 errors.append(f"rebuild: {data['check']['problems']}")
             studio.reply(model, "Done. Legs are now 32 mm. Checked: everything still touches, nothing floats.")

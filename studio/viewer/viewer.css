@@ -128,7 +128,7 @@
   .pill { border: 0; border-radius: 14px; padding: 4px 12px; font-size: 12px; font-weight: 600; background: var(--window); color: var(--accent); }
   .pill.main { background: var(--accent); color: #fff; }
   .chose { font-size: 11px; color: var(--text2); margin-top: 6px; }
-  .spinner { display: inline-block; width: 11px; height: 11px; border: 1.6px solid var(--text3); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+  .spinner { display: inline-block; width: 11px; height: 11px; border: 1.6px solid var(--text3); border-top-color: transparent; border-radius: 50%; animation: spin 1s steps(8) infinite;  /* ticks: a smooth turn repaints the frosted panels 60 times a second */ vertical-align: -1px; margin-right: 6px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pop { from { transform: scale(.96); opacity: 0; } }
   .switch { position: relative; width: 30px; height: 18px; display: inline-block; }
