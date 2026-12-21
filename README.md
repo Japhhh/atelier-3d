@@ -78,28 +78,25 @@ with the old one in blue so you can see what moved:
       <br><strong>Size.</strong> Put a coin, phone, hand, sheet of A4 or person beside the model to see how big it really is.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/studio-photo.jpg" alt="A photo of a white mug beside its 3D model, which has a blue twisted handle in place of the original.">
-      <br><strong>Photo.</strong> Compare the model with the picture it came from. This mug's twisted handle was a change asked for in Studio.
+      <img src="docs/images/studio-measure.jpg" alt="The stool in Studio with a line across its seat labelled 296 mm.">
+      <br><strong>Measure.</strong> Click two points to see how far apart they are, in millimetres.
     </td>
   </tr>
 </table>
 
-You can also measure between two points, look back at earlier rounds, and switch to dark mode.
+You can also compare a model with the photo it was made from, look back at earlier rounds, and switch
+between light and dark.
 
 ## Made with Atelier
 
-These five models are in the repo. Each one is a short script plus a list of agreed sizes.
+Each of these is in the repo, as a short script plus a list of agreed sizes.
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="models/stool"><img src="docs/images/model-stool.jpg" alt="Round wooden stool with three dark legs"></a><br><strong>Low stool</strong><br>300 mm high, 4 parts</td>
-    <td align="center" width="33%"><a href="models/mug"><img src="docs/images/model-mug.jpg" alt="Pale mug with a handle of two twisted blue strands"></a><br><strong>Coffee mug</strong><br>holds about 350 ml, 3 parts</td>
-    <td align="center" width="33%"><a href="models/enclosure"><img src="docs/images/model-enclosure.jpg" alt="Dark box with a light grey lid, four screw holes and a cable opening"></a><br><strong>Electronics box</strong><br>100 × 60 × 35 mm, 6 parts</td>
-  </tr>
-  <tr>
-    <td align="center" width="33%"><a href="models/bracket"><img src="docs/images/model-bracket.jpg" alt="L-shaped shelf bracket with an orange triangular brace and two screw holes"></a><br><strong>Shelf bracket</strong><br>150 mm high, 3 parts</td>
-    <td align="center" width="33%"><a href="models/plant_pot"><img src="docs/images/model-plant_pot.jpg" alt="Tapered terracotta-coloured plant pot"></a><br><strong>Plant pot</strong><br>120 mm across, 1 part</td>
-    <td align="center" width="33%"><strong>Yours next?</strong><br><a href="#try-it">Try it</a></td>
+    <td align="center" width="25%"><a href="models/stool"><img src="docs/images/model-stool.jpg" width="100%" alt="Round wooden stool with three dark legs"></a><br><strong>Low stool</strong><br>300 mm high, 4 parts</td>
+    <td align="center" width="25%"><a href="models/enclosure"><img src="docs/images/model-enclosure.jpg" width="100%" alt="Dark box with a light grey lid, four screw holes and a cable opening"></a><br><strong>Electronics box</strong><br>100 × 60 × 35 mm, 6 parts</td>
+    <td align="center" width="25%"><a href="models/bracket"><img src="docs/images/model-bracket.jpg" width="100%" alt="L-shaped shelf bracket with an orange triangular brace and two screw holes"></a><br><strong>Shelf bracket</strong><br>150 mm high, 3 parts</td>
+    <td align="center" width="25%"><a href="models/plant_pot"><img src="docs/images/model-plant_pot.jpg" width="100%" alt="Tapered terracotta-coloured plant pot"></a><br><strong>Plant pot</strong><br>120 mm across, 1 part</td>
   </tr>
 </table>
 
@@ -109,38 +106,31 @@ You need:
 
 - a Windows, Mac or Linux computer
 - [Claude Code](https://claude.com/claude-code)
-- [Node.js](https://nodejs.org) 18 or newer, and Python 3
+- [Node.js](https://nodejs.org) 18 or newer, and [Python](https://www.python.org/downloads/) 3.9 or newer
 - [Git](https://git-scm.com)
-- an internet connection
+- an internet connection to set it up and to talk to Claude (Studio itself opens without one)
 - [Blender](https://www.blender.org), only if you want `.blend` files
 
-On Windows, follow [the Windows steps](#on-windows) instead of steps 1 and 2.
+**1. Get Atelier and open it.** The same on Windows, Mac and Linux:
 
-**1. Get Atelier**
-
-```bash
+```
 git clone https://github.com/Japhhh/atelier-3d.git
 cd atelier-3d
-(cd studio && npm install)    # needed for Try sizes and for downloads in Studio
+claude
 ```
 
-**2. Add the skill to Claude Code**
+If Claude Code asks whether you trust this folder, say yes. In the Claude desktop app, choose the
+`atelier-3d` folder instead of typing `claude`.
 
-```bash
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skill" ~/.claude/skills/atelier
-```
-
-**3. Ask for something**
-
-Start Claude Code in the `atelier-3d` folder with `claude`, then type:
+**2. Ask for something:**
 
 ```
 /atelier a desk tidy for pens, 100 mm tall
 ```
 
-Claude agrees the sizes with you, builds the model, and offers to open Studio. Press **End session**
-in Studio when you're finished.
+There's nothing to install. The first time, Claude gets Studio ready for you, which takes about a
+minute. After that it agrees the sizes with you, builds the model, and offers to open Studio. Press
+**End session** in Studio when you're finished.
 
 **Just want to look around?** Open one of the sample models without Claude:
 
@@ -149,53 +139,19 @@ python3 studio/bundle.py models/stool/spec.yaml --serve
 ```
 
 Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won't reach Claude in
-this preview.
+this preview, and Try sizes appears once Claude has done the first-time setup.
 
-The skill works in any folder, but Studio only works inside this one for now.
+Always start Claude Code in the `atelier-3d` folder: that's where the skill, Studio and your models are.
 
 ### On Windows
 
-Use PowerShell. Get Atelier:
-
-```powershell
-git clone https://github.com/Japhhh/atelier-3d.git
-cd atelier-3d
-cd studio
-npm.cmd install
-cd ..
-```
-
-Then add the skill to Claude Code. This makes a link, so keep the `atelier-3d` folder where it is:
-
-```powershell
-mkdir -Force "$env:USERPROFILE\.claude\skills" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.claude\skills\atelier" -Target "$PWD\skill"
-```
-
-Check that it works. This should print `PASS stool: 4 parts`:
+The steps above work in PowerShell. For the other commands on this page, type `python` instead of
+`python3` (or `py`, if `python` isn't found or opens the Microsoft Store):
 
 ```powershell
 python skill/scripts/check_spec.py models/stool/spec.yaml
-```
-
-If `python` isn't found or opens the Microsoft Store, type `py` instead. To look around without
-Claude:
-
-```powershell
 python studio/bundle.py models/stool/spec.yaml --serve
 ```
-
-Now carry on from step 3 above.
-
-### In regular Claude chat
-
-You can also try the skill without Claude Code. This hasn't been tested yet, and Studio won't work
-there: you'll get pictures and files, and describe changes in words.
-
-1. Download this project (**Code > Download ZIP** on GitHub) and unzip it.
-2. Copy the `skill` folder out, rename the copy to `atelier`, and zip it.
-3. In Claude, turn on code execution in **Settings > Capabilities**, then upload the ZIP under
-   **Customize > Skills**.
 
 ## Files you can take away
 
@@ -262,9 +218,11 @@ Atelier's own code is under the [MIT License](LICENSE).
 
 Atelier builds its models with [Sculta](https://github.com/wrong-nebula/sculta), a separate project
 under the GNU General Public License v3.0 or later (GPL-3.0-or-later). Sculta's code is not in this
-repository: npm downloads it.
+repository: npm downloads it. Studio draws with [three.js](https://threejs.org) (MIT), which npm
+downloads too.
 
 A built Studio folder (`exports/<model>/studio/`) does contain a copy of Sculta's engine, in
 `vendor/sculta/`, with its licence and a link to its source. If you give that folder to someone or
 host it on a website, follow the GPL for the package as a whole: keep those files in it, and make
-the matching source code available.
+the matching source code available. `vendor/three/` holds the parts of three.js Studio uses, with their
+licence.

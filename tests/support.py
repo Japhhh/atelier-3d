@@ -1,7 +1,8 @@
 """What the tests share: which Chrome to drive, running node, and clearing temporary folders.
 
 `python tests/support.py` checks that nothing will be skipped for want of node, the npm packages or
-Chrome, and runs Sculta once so npx has it ready; CI runs it before the tests.
+Chrome, and runs Sculta once each way (Studio's copy, and npx, which downloads it) so both are ready;
+CI runs it before the tests.
 """
 import json
 import os
@@ -18,7 +19,7 @@ sys.path.insert(0, str(STUDIO))
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 import bundle  # noqa: E402
 from check_spec import SCULTA  # noqa: E402
-from portable import utf8_output  # noqa: E402
+from portable import sculta, utf8_output  # noqa: E402
 
 utf8_output()              # what the tests print holds "→" too
 
@@ -91,8 +92,12 @@ def main():
     if missing:
         return 1
     print(f"Chrome: {CHROME}", flush=True)
-    print(f"Sculta: {' '.join(SCULTA)}", flush=True)
-    return subprocess.run([*SCULTA, "spec"], stdout=subprocess.DEVNULL, timeout=600).returncode
+    for command in (SCULTA, sculta(STUDIO / "not-installed")):
+        print(f"Sculta: {' '.join(command)}", flush=True)
+        code = subprocess.run([*command, "spec"], stdout=subprocess.DEVNULL, timeout=600).returncode
+        if code:
+            return code
+    return 0
 
 
 if __name__ == "__main__":

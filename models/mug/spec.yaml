@@ -21,13 +21,7 @@ contacts:
 # capacity is checked from the built cavity (inside volume up to fill_below_rim under the rim)
 checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }
 tolerance: 1.0   # mm, for size checks
-# the photo's mug has a handle; ours was replaced on request by a twisted one (r1-01, r1-02).
-# a public-domain photo (reference/SOURCE.md says where it's from and how it was measured)
-image: reference/mug.jpg
-image_kind: angled_photo
-image_view: front
-image_box: { left: 0.282, top: 0.102, right: 0.922, bottom: 0.928 }
-scale_from: "the usual height of an 11 oz mug, 95 mm (this mug wasn't measured)"
+# the plain handle was replaced on request by a twisted one (r1-01, r1-02)
 sources:
   overall.height: given
   overall.width: derived

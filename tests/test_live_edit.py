@@ -19,6 +19,7 @@ from decisions import script_settings  # noqa: E402
 import studio  # noqa: E402
 from check_spec import load_spec  # noqa: E402
 from feedback import check_record  # noqa: E402
+from portable import SCULTA_VERSION  # noqa: E402
 from support import HAVE_BROWSER, HAVE_ENGINE, last_json, remove_tree, run_node  # noqa: E402
 from test_studio import copy_stool  # noqa: E402
 
@@ -66,7 +67,7 @@ class LiveBundleTest(unittest.TestCase):
         self.assertEqual((vendor / "LICENSE").read_bytes(), (bundle.SCULTA_PKG / "LICENSE").read_bytes())
         source = (vendor / "SOURCE.txt").read_text(encoding="utf-8")
         self.assertIn(self.data["live"]["version"], source)
-        self.assertIn("https://github.com/wrong-nebula/sculta", source)
+        self.assertIn(f"https://github.com/wrong-nebula/sculta/archive/{bundle.SCULTA_COMMITS[SCULTA_VERSION]}", source)
 
     def test_live_checks_against_the_engine(self):
         proc = run_node("tests/live-engine.mjs", self.out, timeout=60)

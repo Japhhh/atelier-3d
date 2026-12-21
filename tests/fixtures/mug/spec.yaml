@@ -17,12 +17,6 @@ contacts:
 # capacity is checked from the built cavity (inside volume up to fill_below_rim under the rim)
 checks: { capacity_ml: 350, capacity_tolerance_ml: 30, fill_below_rim: 10 }
 tolerance: 1.0   # mm, for size checks
-# a public-domain photo (reference/SOURCE.md says where it's from and how it was measured)
-image: reference/mug.jpg
-image_kind: angled_photo
-image_view: front
-image_box: { left: 0.282, top: 0.102, right: 0.922, bottom: 0.928 }
-scale_from: "the usual height of an 11 oz mug, 95 mm (this mug wasn't measured)"
 sources:
   overall.height: given
   overall.width: derived
@@ -35,14 +29,11 @@ sources:
   handle.width: derived
   handle.depth: derived
   handle.height: derived
-  handle.tube_diameter: image
-  handle.reach: image
+  handle.tube_diameter: assumed
+  handle.reach: assumed
   handle.lower_join_height: assumed
   handle.upper_join_height: assumed
   handle.max_depth: assumed
   checks.capacity_ml: given
   checks.capacity_tolerance_ml: assumed
   checks.fill_below_rim: assumed
-uncertainty:
-  handle.tube_diameter: 15
-  handle.reach: 5

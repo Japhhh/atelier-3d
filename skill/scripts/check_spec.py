@@ -70,9 +70,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from portable import npx, temp_folder, utf8_output  # noqa: E402
+from portable import sculta, temp_folder, utf8_output  # noqa: E402
 
-SCULTA = [*npx(), "-y", "-p", "sculta-3d@0.4.7", "sculta"]
+SCULTA = sculta()
 FLUSH = 0.01  # mm: how far apart two faces may be and still count as touching
 CHORD_DEFAULT = 0.2   # mm: chord_tolerance when the script sets none
 TOLERANCE = 1.0       # mm: size tolerance when the spec sets none

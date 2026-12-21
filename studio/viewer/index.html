@@ -6,8 +6,8 @@
 <title>Atelier Studio</title>
 <link rel="stylesheet" href="viewer.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230071e3' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/%3E%3Cpath d='M12 12l8-4.5M12 12v9M12 12L4 7.5'/%3E%3C/svg%3E">
-<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports": {"three": "./vendor/three/build/three.module.min.js",
+  "three/addons/": "./vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
 <!-- Atelier Studio viewer (milestone M2). Built from studio/design/viewer-draft-2.3.html.
@@ -123,13 +123,17 @@
   </div>
 
 <script>
-  // One script that didn't arrive (a dropped connection, no internet) would leave the page blank for
-  // good: try again a few times, then say so. viewer.js clears the count once Studio is ready.
+  // One script that didn't arrive (a dropped connection) would leave the page blank for good: try
+  // again a few times, then say so. viewer.js clears the count once Studio is ready. Everything comes
+  // from this computer, unless bundle.py found no three.js to copy: then that comes from the internet.
   function didNotLoad() {
     const tries = Number(sessionStorage.getItem("atelier.tries") || 0);
     if (tries < 3) { sessionStorage.setItem("atelier.tries", tries + 1); setTimeout(() => location.reload(), 400 * (tries + 1)); return; }
     sessionStorage.removeItem("atelier.tries");
-    document.getElementById("hint").textContent = "Studio couldn't load completely. Check your internet connection, then refresh this page.";
+    const online = document.querySelector("script[type=importmap]").textContent.includes("https:");
+    document.getElementById("hint").textContent = "Studio couldn't load completely. " + (online
+      ? "Check your internet connection, then refresh this page."
+      : "Try to refresh this page. If that doesn't help, ask Claude to open Studio again.");
   }
 </script>
 <script type="module" src="viewer.js" onerror="didNotLoad()"></script>

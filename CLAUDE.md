@@ -55,6 +55,10 @@ python3 studio/server/studio.py rebuild <model>                  # rebuild + che
 The commands and output formats in `skill/SKILL.md` were checked against sculta 0.4.7 on
 2026-12-18. Re-check if the version changes, and update the skill when they differ.
 
+The Python scripts run the copy in `studio/node_modules` when it is exactly the pinned version
+(`portable.sculta()`, about 0.2 s quicker per Sculta run, works offline), and `npx` otherwise. The
+version is in `portable.SCULTA_VERSION`, `studio/package.json` and the `npx` commands in the skill.
+
 Known Sculta facts that matter here:
 - `units("mm")` at the top of every script.
 - Always pass `--scene` (CLI) / `scene: true` (MCP) or only the last-modified part exports.
@@ -93,7 +97,8 @@ Known Sculta facts that matter here:
 ## Repo layout
 
 ```
-skill/            the installable skill (folder name = skill name "atelier")
+.claude/skills/atelier/SKILL.md   how Claude Code finds the skill in this folder: a pointer to skill/
+skill/            the skill itself
   SKILL.md        the workflow Claude follows
   reference/      sculta.md: Sculta language cheat sheet, pitfalls and recipes (checked on 0.4.7)
   scripts/        check_spec.py (spec checker), make_blend.py (OBJ -> .blend, run in Blender),
@@ -105,9 +110,14 @@ studio/           Atelier Studio, the 3D feedback viewer
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
                   (draw.js: draws only when the scene or view changes, drops shadows on slow computers)
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
-                  previous build, for Before) to exports/<model>/studio/; --serve opens it
-  tests/          viewer.e2e.mjs, loop.e2e.mjs and compare.e2e.mjs, headless-Chrome tests run
-                  by tests/test_studio.py, tests/test_server.py and tests/test_compare.py
+                  previous build, for Before) to exports/<model>/studio/; --serve opens it. Copies
+                  three.js (pinned: THREE_VERSION, package.json) and Sculta's engine, each with its
+                  licence, into vendor/, so the page needs no internet; without npm install the page
+                  gets three.js from a CDN and has no Try sizes. New imports from three: add them
+                  to THREE_FILES (tests/test_offline.py checks)
+  tests/          viewer.e2e.mjs, loop.e2e.mjs, compare.e2e.mjs and offline.e2e.mjs, headless-Chrome
+                  tests run by tests/test_studio.py, test_server.py, test_compare.py and
+                  test_offline.py
                   (cd studio && npm install once; skipped without node/Chrome)
   server/         studio.py: serve / wait / reply / rebuild / status (milestone M3); End session in
                   the viewer stops it and tells Claude through wait; the
@@ -119,8 +129,12 @@ tests/            checker and make_blend tests: python3 -m unittest discover tes
                   (Blender tests skip when Blender is not installed)
 ```
 
-To use the skill in Claude Code while developing, symlink it once:
-`ln -s "$PWD/skill" ~/.claude/skills/atelier`
+Nothing to install: Claude Code started in this folder finds `.claude/skills/atelier/SKILL.md`, a
+short pointer that has Claude run `npm ci` in `studio/` the first time and then follow
+`skill/SKILL.md`. Its frontmatter must match `skill/SKILL.md`'s (`tests/test_install.py`); put
+instructions in `skill/SKILL.md`, never in the pointer. A personal link
+(`~/.claude/skills/atelier`) wins over the pointer when both exist. That is only a problem if it
+leads to another copy of the project. For the browser tests, run `npm install` in `studio/`.
 
 ## Roadmap
 

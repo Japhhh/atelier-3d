@@ -132,7 +132,7 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(build_id(a), build_id(b))
 
     def test_a_burst_of_connections_is_never_dropped(self):
-        """Opening Studio asks for about 14 files at once; a dropped one leaves the page blank."""
+        """Opening Studio asks for about 20 files at once; a dropped one leaves the page blank."""
         import functools
         import socket
         import bundle

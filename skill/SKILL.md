@@ -27,6 +27,8 @@ instructions say `python3`, and run the multi-line commands in Git Bash. `sips` 
 
 Before writing your first script in a session, read the language reference:
 `npx -y -p sculta-3d@0.4.7 sculta spec` (plus `--topic scene` for multi-part work).
+Without internet, type `node studio/node_modules/sculta-3d/bin/sculta.mjs` where these instructions say
+`npx -y -p sculta-3d@0.4.7 sculta` (in the Atelier project, once Studio is set up).
 
 ## The loop
 
