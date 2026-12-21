@@ -69,7 +69,9 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMat
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
-const view = initDraw({ renderer, scene, camera, sun, onSlow: () => { renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())); document.documentElement.classList.add("plain"); } });
+let smooth = true;                  // false once turning the model isn't: no frosted glass from then on
+const view = initDraw({ renderer, scene, camera, sun, onUneven: () => { smooth = false; document.documentElement.classList.add("plain"); },
+  onSlow: () => renderer.setPixelRatio(Math.min(1, renderer.getPixelRatio())) });
 document.addEventListener("visibilitychange", view.rest);     // a hidden page's frames stop: not a slow computer
 function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h); view.again(); camera.aspect = w / h; applyOffset(); view.draw(true);
   if (cmp?.mode === "over" && !cmp.moving) requestAnimationFrame(lineUp); }
@@ -923,7 +925,7 @@ async function main() {
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
   pollLoop();
-  if (sun.castShadow) document.documentElement.classList.remove("plain");      // still a fast enough computer
+  if (smooth) document.documentElement.classList.remove("plain");      // still a fast enough computer
   window.atelierReady = true;
   // Hooks for studio/tests/viewer.e2e.mjs: where a model point (mm, Z up) appears on screen, and what's loaded.
   window.atelierTest = {

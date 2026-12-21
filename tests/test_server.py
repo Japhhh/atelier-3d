@@ -11,6 +11,7 @@ import json
 import sys
 import tempfile
 import threading
+import traceback
 import time
 import unittest
 from pathlib import Path
@@ -259,8 +260,7 @@ class FullRoundTest(unittest.TestCase):
             claude.join(5)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             r = last_json(proc)
-            self.assertEqual(r["errors"], [])
-            self.assertEqual(box.get("errors", []), [])
+            self.assertEqual((r["errors"], box.get("errors", [])), ([], []), proc.stderr)      # the page, Claude
             self.assertEqual(r["connection"], "Connected to Claude")
             self.assertEqual(r["youBubbles"], 1)
             self.assertIn("32 mm", r["question"])
@@ -314,7 +314,7 @@ class FullRoundTest(unittest.TestCase):
                 errors.append(f"rebuild: {data['check']['problems']}")
             studio.reply(model, "Done. Legs are now 32 mm. Checked: everything still touches, nothing floats.")
         except Exception as e:  # noqa: BLE001 - reported to the test
-            errors.append(repr(e))
+            errors.append(repr(e) + "\n" + traceback.format_exc())
 
 
 if __name__ == "__main__":

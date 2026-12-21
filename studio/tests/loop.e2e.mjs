@@ -7,12 +7,19 @@ import { launch, open, ready } from "./browser.mjs";
 const [url] = process.argv.slice(2);
 const out = { errors: [] };
 const browser = await launch();
+let explain = async () => {};
 const thread = (page) => page.locator("#thread").innerText();
 
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });   // two tabs share it
   const page = await context.newPage();
   page.on("pageerror", (e) => out.errors.push(String(e)));
+  const said = [];                 // told only when the round fails
+  page.on("console", (m) => said.push(m.text().slice(0, 200)));
+  page.on("requestfailed", (r) => said.push(`${r.url()} ${r.failure()?.errorText}`));
+  explain = async () => console.error("the page: " + JSON.stringify({ said: said.slice(-20), url: page.url(), ...await page.evaluate(() => ({
+    connection: document.querySelector("#conn-text")?.textContent, thread: document.querySelector("#thread")?.innerText, build: window.atelierTest?.build(),
+    state: document.readyState, requests: performance.getEntriesByType("resource").slice(-6).map((e) => [e.name.split("/").pop(), Math.round(e.startTime), Math.round(e.duration)]), now: Math.round(performance.now()) })).catch((e) => ({ gone: String(e) })) }));
   await open(page, url);
   await page.evaluate(() => localStorage.clear());
   await page.waitForFunction(() => document.querySelector("#conn-text").textContent === "Connected to Claude");
@@ -78,6 +85,7 @@ try {
   await page.close();
 } catch (e) {
   out.errors.push(String(e));
+  await explain();
 } finally {
   await browser.close();
   console.log(JSON.stringify(out));

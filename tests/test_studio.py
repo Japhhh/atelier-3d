@@ -89,7 +89,7 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(last_json(proc), {
             "first": True, "again": False, "camera": True, "refreshAfterCamera": 1, "material": True,
             "refreshAfterMaterial": 2, "tiny": False, "cleared": True,
-            "fast": [True, 0], "slow": [False, 1], "redrawnAtSwitch": 1, "nowAndThen": [True, 0]})
+            "fast": [True, 0], "uneven": [1, True, 0], "slow": [False, 1], "redrawnAtSwitch": 1, "nowAndThen": [True, 0]})
 
     @unittest.skipUnless(HAVE_BROWSER, "needs node, studio/node_modules and Chrome")
     def test_viewer_in_browser(self):

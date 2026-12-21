@@ -2,7 +2,7 @@
 // included, on every frame even with nobody touching it: heat and lag on a laptop without a strong
 // graphics chip. Each frame now compares what's about to be drawn with what was drawn last, so
 // nothing that changes the scene has to remember to ask for a redraw.
-const SLOW = 50, RUN = 15;                // ms between frames (20 a second), over this many in a row
+const UNEVEN = 21, SLOW = 50, RUN = 15;   // ms between frames (48 and 20 a second), over this many in a row
 const NEAR = 1e-7;                        // smaller moves can't be seen (the end of a damped turn)
 const same = (a, b) => a === b || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < NEAR);
 const changed = (a, b) => a.length !== b.length || a.some((v, i) => !same(v, b[i]));
@@ -21,15 +21,17 @@ function describe(scene, sun) {
   return out;
 }
 
-// onSlow() is called once, when this computer can't turn the model smoothly with shadows on.
-export function initDraw({ renderer, scene, camera, sun, onSlow = () => {} }) {
-  let lastScene = [], lastView = [], force = true, drawn = 0, lastAt = null, gaps = [];
+// When turning the model isn't smooth, onUneven() is called once (viewer.js drops the frosted glass);
+// if it's still slow after that, shadows go and onSlow() is called once.
+export function initDraw({ renderer, scene, camera, sun, onUneven = () => {}, onSlow = () => {} }) {
+  let lastScene = [], lastView = [], force = true, drawn = 0, lastAt = null, gaps = [], uneven = false;
   function pace(now) {                    // only frames drawn one straight after another say anything
     if (!sun.castShadow) return;
     if (lastAt !== null) gaps.push(now - lastAt);
     lastAt = now;
     if (gaps.length < RUN) return;
     const middle = [...gaps].sort((a, b) => a - b)[RUN >> 1]; gaps = [];
+    if (middle > UNEVEN && !uneven) { uneven = true; onUneven(); return; }
     if (middle > SLOW) { sun.castShadow = false; force = true; onSlow(); }
   }
   const rest = () => { lastAt = null; gaps = []; };
