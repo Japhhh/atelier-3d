@@ -43,9 +43,14 @@ the result. You find the floating leg. You send a screenshot. The fix breaks som
 4. **Point and say.** Click a part in Studio and write what you'd like, in your own words.
 5. **Take the file.** Download it for a 3D printer, CAD or Blender.
 
-Step 4 is the one you'll use most. In the picture at the top, someone picked the stool's legs and said
-they look a bit thin. Claude suggests a size, and waits for a yes. (We scripted that example for this
-page and ran it through the real Studio.)
+Step 4 is the one you'll use most. The picture above shows an example conversation, scripted for this page
+and run through the real Studio:
+
+> **You**, with the legs selected: The legs look a bit thin
+>
+> **Claude:** The legs are 28 mm, a size you agreed. I'd make all three 32 mm. Go ahead?
+>
+> **You:** Yes
 
 Claude changes that one size, rebuilds and checks again. The new stool appears in the same window,
 with the old one in blue so you can see what moved:
@@ -178,16 +183,6 @@ python studio/bundle.py models/stool/spec.yaml --serve
 ```
 
 Now carry on from step 3 above.
-
-### In regular Claude chat
-
-You can also try the skill without Claude Code. This hasn't been tested yet, and Studio won't work
-there: you'll get pictures and files, and describe changes in words.
-
-1. Download this project (**Code > Download ZIP** on GitHub) and unzip it.
-2. Copy the `skill` folder out, rename the copy to `atelier`, and zip it.
-3. In Claude, turn on code execution in **Settings > Capabilities**, then upload the ZIP under
-   **Customize > Skills**.
 
 ## Files you can take away
 

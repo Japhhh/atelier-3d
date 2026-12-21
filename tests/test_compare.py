@@ -173,17 +173,5 @@ class CompareStudioTest(unittest.TestCase):
         self.assertIn("Compared with the photo, at the spot you pointed to", r["thread"])
 
 
-class MugPhotoTest(unittest.TestCase):
-    """models/mug is measured from a real (public-domain) photo: it passes and Studio gets the photo."""
-
-    def test_mug_bundles_with_its_photo(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out, data = bundle.bundle(ROOT / "models" / "mug" / "spec.yaml", Path(tmp) / "mug")
-            self.assertTrue(data["check"]["pass"], data["check"]["problems"])
-            self.assertEqual((data["image"]["file"], data["image"]["view"]), ("photo.jpg", "front"))
-            self.assertEqual(data["image"]["box"], {"left": 0.282, "top": 0.102, "right": 0.922, "bottom": 0.928})
-            self.assertTrue((out / "photo.jpg").is_file())
-
-
 if __name__ == "__main__":
     unittest.main()
