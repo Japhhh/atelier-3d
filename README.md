@@ -108,7 +108,7 @@ You need:
 - [Claude Code](https://claude.com/claude-code)
 - [Node.js](https://nodejs.org) 18 or newer, and [Python](https://www.python.org/downloads/) 3.9 or newer
 - [Git](https://git-scm.com)
-- an internet connection
+- an internet connection to set it up and to talk to Claude (Studio itself opens without one)
 - [Blender](https://www.blender.org), only if you want `.blend` files
 
 **1. Get Atelier and open it.** The same on Windows, Mac and Linux:
@@ -218,9 +218,11 @@ Atelier's own code is under the [MIT License](LICENSE).
 
 Atelier builds its models with [Sculta](https://github.com/wrong-nebula/sculta), a separate project
 under the GNU General Public License v3.0 or later (GPL-3.0-or-later). Sculta's code is not in this
-repository: npm downloads it.
+repository: npm downloads it. Studio draws with [three.js](https://threejs.org) (MIT), which npm
+downloads too.
 
 A built Studio folder (`exports/<model>/studio/`) does contain a copy of Sculta's engine, in
 `vendor/sculta/`, with its licence and a link to its source. If you give that folder to someone or
 host it on a website, follow the GPL for the package as a whole: keep those files in it, and make
-the matching source code available.
+the matching source code available. `vendor/three/` holds the parts of three.js Studio uses, with their
+licence.

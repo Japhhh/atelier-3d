@@ -19,7 +19,7 @@ Where the instructions say `<skill dir>`, they mean `skill`: `skill/scripts/chec
 
 ## First time on this computer
 
-Skip this if `studio/node_modules/sculta-3d` exists. The person may never have used a terminal: do
+Skip this if both `studio/node_modules/sculta-3d` and `studio/node_modules/three` exist. The person may never have used a terminal: do
 this for them, and tell them what's happening in plain words ("I'm getting Atelier ready. This
 happens once and takes about a minute.").
 

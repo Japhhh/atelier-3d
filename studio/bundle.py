@@ -198,6 +198,11 @@ def add_three(out):
     return True
 
 
+# The GPL asks for the source of the very version handed over: add the release's commit when the pin
+# in portable.py changes (tests/test_live_edit.py fails until then).
+SCULTA_COMMITS = {"0.4.7": "72f85d57e766fcaab7cf7d23e638c77cd653566a"}
+
+
 def add_live(script, out, locked):
     """Copy the Sculta engine and the script into the bundle, for live edits in the page.
     Returns model.json's "live" entry, or None without the engine (cd studio && npm install)."""
@@ -205,14 +210,20 @@ def add_live(script, out, locked):
     licence = SCULTA_PKG / "LICENSE"             # GPL: the engine never goes into a bundle without it
     if not (edge.is_file() and wasm.is_file() and licence.is_file()):
         return None
+    version = package_version(SCULTA_PKG)
+    if version not in SCULTA_COMMITS:            # nor without a link to its exact source
+        return None
     vendor = out / "vendor" / "sculta"
     for f in (edge, wasm, licence):
         put(f.read_bytes(), vendor / f.name)
     put(script.read_bytes(), out / "model.sculta")
-    version = package_version(SCULTA_PKG)
     put((f"Sculta {version} (npm package sculta-3d), unmodified.\n"
          "Licence: GNU General Public License v3.0 or later, see LICENSE in this folder.\n"
-         "Source code: https://github.com/wrong-nebula/sculta\n").encode(), vendor / "SOURCE.txt")
+         "\nSource code for exactly this version, free to download:\n"
+         f"https://github.com/wrong-nebula/sculta/archive/{SCULTA_COMMITS[version]}.tar.gz\n"
+         f"(tag v{version}, commit {SCULTA_COMMITS[version]})\n"
+         "The Rust libraries it uses are listed, with checksums, in its Cargo.lock: https://crates.io\n").encode(),
+        vendor / "SOURCE.txt")
     params = []
     for name, value in script_settings(script.read_text(encoding="utf-8")).items():
         if isinstance(value, (int, float)) and not isinstance(value, bool) and name not in NOT_LIVE:
