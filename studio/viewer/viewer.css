@@ -283,3 +283,4 @@
   /* While Studio loads, and on slow computers: no frosted glass. Blurring costs a processor more
      than drawing the page does. */
   .plain * { backdrop-filter: none !important; }
+  .plain .spinner { display: none; }        /* any movement redraws the whole window there; the words are enough */
