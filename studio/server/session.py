@@ -134,10 +134,10 @@ def assistant_state(model, root=ROOT):
 
 
 def check_name(name):
-    """The name as Studio shows it. Plain characters only: it goes into the page."""
+    """The name as Studio shows it. Plain characters only, and short: it goes into the page's buttons."""
     name = (name or "").strip()
-    if name and not re.fullmatch(r"\w[\w .+-]{0,29}", name):
-        raise ValueError("the assistant's name must be 1-30 letters, digits, spaces or . + -")
+    if name and not re.fullmatch(r"\w[\w .+-]{0,19}", name):
+        raise ValueError("the assistant's name must be 1-20 letters, digits, spaces or . + -")
     return name
 
 

@@ -91,7 +91,7 @@ class Names(unittest.TestCase):
         self.assertRegex(session.assistant("stool", self.tmp), r"^(Codex|Claude)[01]$")
 
     def test_nothing_that_could_change_the_page_is_a_name(self):
-        for bad in ("<b>x</b>", 'a" onclick="x', "a\nb", "x" * 31, "{ai}"):
+        for bad in ("<b>x</b>", 'a" onclick="x', "a\nb", "x" * 21, "{ai}"):
             with self.assertRaises(ValueError, msg=bad):
                 session.set_assistant("stool", bad, self.tmp)
         out = io.StringIO()
@@ -122,7 +122,7 @@ class OnScreen(unittest.TestCase):
             self.assertNotRegex(text, r"(?i)claude", name)
 
 
-LONG = "Assistant With A Long Name 3.5"       # 30 characters, the most a name can have
+LONG = "Long Assistant Mk 10"       # 20 characters, the most a name can have
 
 
 @unittest.skipUnless(HAVE_BROWSER and HAVE_ENGINE, "needs node, studio/node_modules and Chrome")

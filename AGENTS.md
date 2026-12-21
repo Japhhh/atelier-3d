@@ -24,7 +24,7 @@ The build check (`check_spec.py`) needs no pictures.
 
 ## Working in Studio
 
-**Say who you are**, so Studio's buttons and messages use your name ("Send to Codex"):
+**Say who you are**, so Studio's buttons and messages use your name ("Send to Codex"). Keep it to 20 characters:
 
 ```bash
 python3 studio/server/studio.py serve <name> --as "Codex"
