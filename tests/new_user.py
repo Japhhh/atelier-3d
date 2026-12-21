@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Do what somebody new to Atelier does, with the commands the README prints, and check each one works.
 
-  python tests/new_user.py journey             install, link the skill, check the sample models, preview one,
-                                               a whole feedback round with the live server, export
+  python tests/new_user.py journey             get Atelier, the skill's first-time setup, check the sample
+                                               models, preview one, a whole feedback round with the live
+                                               server, export
   python tests/new_user.py blender             SKILL.md's "For Blender" block, then test_make_blend.py
                                                (needs $BLENDER, the path of the Blender program)
   python tests/new_user.py get-blender --to D  download the pinned Blender (Windows and Linux) into D, check
@@ -48,16 +49,22 @@ JS_TYPES = ("text/javascript", "application/javascript")      # what a browser a
 JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=="
 
 # ---------- the commands the README gives a new user ----------
-# npm.cmd, because plain npm is a script (npm.ps1) that a new Windows PC refuses to run in PowerShell.
+# The same on Windows, Mac and Linux. Claude Code finds .claude/skills/atelier in the folder it's started in,
+# so there is nothing to install. `claude` itself isn't run here: it needs somebody to sign in.
+URL = "https://github.com/Japhhh/atelier-3d.git"
+GET = f"git clone {URL}\ncd atelier-3d"
+START = "claude"
+CHECK = PYTHON + " skill/scripts/check_spec.py models/{}/spec.yaml"
+PREVIEW = PYTHON + " studio/bundle.py models/stool/spec.yaml --serve"
+
+# ---------- the older way in ----------
+# The README used to have people link the skill into their home folder. Those links must keep working.
 # USERPROFILE, because that is where Claude Code looks; PowerShell's own $HOME can be a network drive.
 # A junction, because a symbolic link needs admin rights or Developer Mode on Windows.
-INSTALL = "cd studio\nnpm.cmd install\ncd .." if WINDOWS else "(cd studio && npm install)"
 LINK = ('mkdir -Force "$env:USERPROFILE\\.claude\\skills" | Out-Null\n'
         'New-Item -ItemType Junction -Path "$env:USERPROFILE\\.claude\\skills\\atelier" -Target "$PWD\\skill"'
         if WINDOWS else
         'mkdir -p ~/.claude/skills\nln -s "$PWD/skill" ~/.claude/skills/atelier')
-CHECK = PYTHON + " skill/scripts/check_spec.py models/{}/spec.yaml"
-PREVIEW = PYTHON + " studio/bundle.py models/stool/spec.yaml --serve"
 
 # ---------- Blender ----------
 BLENDER_VERSION = "5.2.6"         # the LTS release; hashes from blender-5.2.6.sha256 beside the downloads
@@ -99,7 +106,7 @@ class Command:
     when a grandchild outlives the shell)."""
     count = 0
 
-    def __init__(self, ctx, text, claude=False, env=None):
+    def __init__(self, ctx, text, claude=False, env=None, cwd=None):
         Command.count += 1
         self.log = ctx.work / f"log-{Command.count}.txt"
         if WINDOWS and not claude:
@@ -117,7 +124,7 @@ class Command:
         if WINDOWS:           # GitHub starts us from PowerShell 7, whose module list breaks Windows' own PowerShell
             full = {k: v for k, v in full.items() if k.upper() != "PSMODULEPATH"}
         with open(self.log, "wb") as out:
-            self.proc = subprocess.Popen(args, cwd=ctx.project, stdin=subprocess.DEVNULL, stdout=out,
+            self.proc = subprocess.Popen(args, cwd=cwd or ctx.project, stdin=subprocess.DEVNULL, stdout=out,
                                          stderr=subprocess.STDOUT, env=full,
                                          **({} if WINDOWS else {"start_new_session": True}))
         ctx.running.append(self)
@@ -157,12 +164,13 @@ class Context:
         self.work, self.port = work, port
         self.project = work / "Atelier é test" / "atelier-3d"
         self.home = work / "Zoë Home"
+        self.pointer = self.project / ".claude" / "skills" / "atelier" / "SKILL.md"
         self.link = self.home / ".claude" / "skills" / "atelier"
         self.running = []
 
-    def run(self, text, seconds=300, claude=False, env=None, code=0):
+    def run(self, text, seconds=300, claude=False, env=None, code=0, cwd=None):
         """Run a command to its end and return its output; the wrong exit code fails, showing the output."""
-        cmd = Command(self, text, claude, env)
+        cmd = Command(self, text, claude, env, cwd)
         got = cmd.finish(seconds)
         out = cmd.output()
         if got != code:
@@ -192,25 +200,48 @@ def copy_project(ctx):
 def compare_readme(ctx):
     """Warn when the README words a command differently from what is run here."""
     readme = (ctx.project / "README.md").read_text(encoding="utf-8")
-    missing = [line for text in (INSTALL, LINK, CHECK.format("stool"), PREVIEW) for line in text.split("\n")
-               if line not in readme]
+    missing = [line for text in (GET, START, CHECK.format("stool"), PREVIEW) for line in text.split("\n")
+               if line not in readme.splitlines()]
     for line in missing:
         print(f"{'::warning::' if os.environ.get('GITHUB_ACTIONS') else 'WARNING '}not in README.md: {line}", flush=True)
     if not missing:
         print("  ok: README.md gives these same commands", flush=True)
 
 
-def install(ctx):
+def get_atelier(ctx):
+    """The README's own commands, in a folder of their own. Git is told to fetch this checkout when it's
+    asked for the GitHub address, so what's tested is this version, not the published one."""
     compare_readme(ctx)
     if WINDOWS:
         policy = ctx.run("Get-ExecutionPolicy").strip()
         check(policy == "Restricted", f"PowerShell refuses scripts, as on a new Windows PC ({policy})")
-    ctx.run(INSTALL, 600)
+    folder = ctx.work / "Téléchargements new"
+    folder.mkdir()
+    ctx.run(f"{GET}\ngit status --short", cwd=folder, env={
+        "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{REPO.as_posix()}.insteadOf", "GIT_CONFIG_VALUE_0": URL})
+    pointer = folder / "atelier-3d" / ".claude" / "skills" / "atelier" / "SKILL.md"
+    check(pointer.is_file() and not pointer.is_symlink(), "the download has the skill where Claude Code looks for it")
+    check(pointer.read_bytes().startswith(b"---\nname: atelier\n"), "and it reads as a skill called atelier")
+
+
+def first_time(ctx):
+    """What Claude does the first time: follow .claude/skills/atelier/SKILL.md."""
+    text = ctx.pointer.read_text(encoding="utf-8")
+    target = re.search(r"\$\{CLAUDE_SKILL_DIR\}/([^`\s]+)", text)
+    check(target and os.path.samefile(ctx.pointer.parent / target.group(1), ctx.project / "skill" / "SKILL.md"),
+          "it leads to skill/SKILL.md")
+    blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
+    check(len(blocks) == 1, "it has one block of commands")
+    lock = ctx.project / "studio" / "package-lock.json"
+    before = lock.read_bytes()
+    ctx.run(blocks[0].strip(), 600, claude=True)
     for f in ("lib/edge.mjs", "wasm/sculta.wasm", "LICENSE"):
         check((ctx.project / "studio" / "node_modules" / "sculta-3d" / f).is_file(), f"installed sculta-3d/{f}")
+    check(lock.read_bytes() == before, "it changed none of the project's own files, so updating with git still works")
 
 
 def link_skill(ctx):
+    """Somebody who linked the skill the older way: Claude Code then uses the link, which is the same skill."""
     skill = ctx.project / "skill"
     ctx.run(LINK, 60, env={"USERPROFILE": str(ctx.home)} if WINDOWS else {"HOME": str(ctx.home)})
     check(ctx.link.is_dir(), f"{ctx.link} is there")
@@ -444,14 +475,12 @@ def blender_program():
 
 
 def skill_blend_block(ctx):
-    """SKILL.md's own "For Blender" block, filled in for the stool, with the skill found through the link."""
+    """SKILL.md's own "For Blender" block, filled in for the stool."""
     blender = blender_program()
-    ctx.run(LINK, 60, env={"USERPROFILE": str(ctx.home)} if WINDOWS else {"HOME": str(ctx.home)})
     text = (ctx.project / "skill" / "SKILL.md").read_text(encoding="utf-8")
     block = re.search(r"\*\*For Blender\*\*.*?```bash\n(.*?)```", text, re.S)
     check(block and "make_blend.py" in block.group(1), "found the block in SKILL.md")
-    make_blend = shlex.quote((ctx.link / "scripts" / "make_blend.py").as_posix())
-    command = (block.group(1).strip().replace("<name>", "stool").replace("<skill dir>/scripts/make_blend.py", make_blend)
+    command = (block.group(1).strip().replace("<name>", "stool").replace("<skill dir>", "skill")
                .replace("<blender>", shlex.quote(Path(blender).as_posix())))
     check("<" not in command, "every blank in it is filled in", command)
     out = ctx.run(command, 600, claude=True)
@@ -526,7 +555,8 @@ def get_blender(to):
 
 
 # ---------- running the steps ----------
-JOURNEY = [("Install the viewer's packages", install), ("Link the skill", link_skill),
+JOURNEY = [("Get Atelier", get_atelier), ("The skill's first-time setup", first_time),
+           ("A skill linked the older way still works", link_skill),
            ("Check the five sample models", check_models), ("Preview the stool without Claude", preview),
            ("A feedback round with the live server", live_round), ("Export GLB, STEP, 3MF and OBJ", exports)]
 BLENDER = [("Make a .blend as SKILL.md says", skill_blend_block), ("test_make_blend.py", blend_tests)]
