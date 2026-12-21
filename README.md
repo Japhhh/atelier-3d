@@ -43,14 +43,9 @@ the result. You find the floating leg. You send a screenshot. The fix breaks som
 4. **Point and say.** Click a part in Studio and write what you'd like, in your own words.
 5. **Take the file.** Download it for a 3D printer, CAD or Blender.
 
-Step 4 is the one you'll use most. The picture above shows an example conversation, scripted for this page
-and run through the real Studio:
-
-> **You**, with the legs selected: The legs look a bit thin
->
-> **Claude:** The legs are 28 mm, a size you agreed. I'd make all three 32 mm. Go ahead?
->
-> **You:** Yes
+Step 4 is the one you'll use most. In the picture at the top, someone picked the stool's legs and said
+they look a bit thin. Claude suggests a size, and waits for a yes. (We scripted that example for this
+page and ran it through the real Studio.)
 
 Claude changes that one size, rebuilds and checks again. The new stool appears in the same window,
 with the old one in blue so you can see what moved:
@@ -78,28 +73,25 @@ with the old one in blue so you can see what moved:
       <br><strong>Size.</strong> Put a coin, phone, hand, sheet of A4 or person beside the model to see how big it really is.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/studio-photo.jpg" alt="A photo of a white mug beside its 3D model, which has a blue twisted handle in place of the original.">
-      <br><strong>Photo.</strong> Compare the model with the picture it came from. This mug's twisted handle was a change asked for in Studio.
+      <img src="docs/images/studio-measure.jpg" alt="The stool in Studio with a line across its seat labelled 296 mm.">
+      <br><strong>Measure.</strong> Click two points to see how far apart they are, in millimetres.
     </td>
   </tr>
 </table>
 
-You can also measure between two points, look back at earlier rounds, and switch to dark mode.
+You can also compare a model with the photo it was made from, look back at earlier rounds, and switch
+between light and dark.
 
 ## Made with Atelier
 
-These five models are in the repo. Each one is a short script plus a list of agreed sizes.
+Each of these is in the repo, as a short script plus a list of agreed sizes.
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="models/stool"><img src="docs/images/model-stool.jpg" alt="Round wooden stool with three dark legs"></a><br><strong>Low stool</strong><br>300 mm high, 4 parts</td>
-    <td align="center" width="33%"><a href="models/mug"><img src="docs/images/model-mug.jpg" alt="Pale mug with a handle of two twisted blue strands"></a><br><strong>Coffee mug</strong><br>holds about 350 ml, 3 parts</td>
-    <td align="center" width="33%"><a href="models/enclosure"><img src="docs/images/model-enclosure.jpg" alt="Dark box with a light grey lid, four screw holes and a cable opening"></a><br><strong>Electronics box</strong><br>100 × 60 × 35 mm, 6 parts</td>
-  </tr>
-  <tr>
-    <td align="center" width="33%"><a href="models/bracket"><img src="docs/images/model-bracket.jpg" alt="L-shaped shelf bracket with an orange triangular brace and two screw holes"></a><br><strong>Shelf bracket</strong><br>150 mm high, 3 parts</td>
-    <td align="center" width="33%"><a href="models/plant_pot"><img src="docs/images/model-plant_pot.jpg" alt="Tapered terracotta-coloured plant pot"></a><br><strong>Plant pot</strong><br>120 mm across, 1 part</td>
-    <td align="center" width="33%"><strong>Yours next?</strong><br><a href="#try-it">Try it</a></td>
+    <td align="center" width="25%"><a href="models/stool"><img src="docs/images/model-stool.jpg" width="100%" alt="Round wooden stool with three dark legs"></a><br><strong>Low stool</strong><br>300 mm high, 4 parts</td>
+    <td align="center" width="25%"><a href="models/enclosure"><img src="docs/images/model-enclosure.jpg" width="100%" alt="Dark box with a light grey lid, four screw holes and a cable opening"></a><br><strong>Electronics box</strong><br>100 × 60 × 35 mm, 6 parts</td>
+    <td align="center" width="25%"><a href="models/bracket"><img src="docs/images/model-bracket.jpg" width="100%" alt="L-shaped shelf bracket with an orange triangular brace and two screw holes"></a><br><strong>Shelf bracket</strong><br>150 mm high, 3 parts</td>
+    <td align="center" width="25%"><a href="models/plant_pot"><img src="docs/images/model-plant_pot.jpg" width="100%" alt="Tapered terracotta-coloured plant pot"></a><br><strong>Plant pot</strong><br>120 mm across, 1 part</td>
   </tr>
 </table>
 
