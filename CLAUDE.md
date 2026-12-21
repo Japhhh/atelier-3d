@@ -1,6 +1,6 @@
 # Atelier 3D
 
-Atelier is a Claude skill plus a browser viewer ("Atelier Studio") for making 3D models that are
+Atelier is a skill for Claude Code (usable by other AI assistants through `AGENTS.md`) plus a browser viewer ("Atelier Studio") for making 3D models that are
 built from named parts, measured and checked before a person sees them, and changed through
 precise, part-addressed feedback instead of screenshots and guesswork.
 
@@ -97,6 +97,8 @@ Known Sculta facts that matter here:
 ## Repo layout
 
 ```
+AGENTS.md         the way in for every other assistant: points to skill/SKILL.md, and says how to use
+                  Studio when a finished background command doesn't wake you (`wait --timeout`, `--as`)
 .claude/skills/atelier/SKILL.md   how Claude Code finds the skill in this folder: a pointer to skill/
 skill/            the skill itself
   SKILL.md        the workflow Claude follows
@@ -108,7 +110,9 @@ skill/            the skill itself
 studio/           Atelier Studio, the 3D feedback viewer
   design/         approved design pages: viewer-draft-2.3.html (the agreed viewer), feedback-plan.html
   viewer/         the viewer (index.html, viewer.css, viewer.js); reads model.json + model.glb
-                  (draw.js: draws only when the scene or view changes, drops shadows on slow computers; guide.js: the first-run guide)
+                  (draw.js: draws only when the scene or view changes, drops shadows on slow computers; guide.js: the first-run guide;
+                  assistant.js: the assistant's name. Never write "Claude" in on-screen text: use
+                  ai("Ask {ai}"), or data-ai in HTML)
   bundle.py       builds a model, runs the checks, writes viewer + model.json + model.glb (+ the
                   previous build, for Before) to exports/<model>/studio/; --serve opens it. Copies
                   three.js (pinned: THREE_VERSION, package.json) and Sculta's engine, each with its

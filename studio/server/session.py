@@ -1,24 +1,27 @@
-"""The conversation between a person in Atelier Studio and Claude, kept as files.
+"""The conversation between a person in Atelier Studio and the AI assistant, kept as files.
 
 Everything goes through exports/<model>/session/ (git-ignored), so the server, `wait` and
 `reply` can each run on their own, and nothing is lost when one of them isn't running:
 
   events.jsonl   one JSON event per line, numbered by `seq` (1, 2, ...). Never rewritten.
-  claude.cursor  the last seq that `wait` handed to Claude
+  claude.cursor  the last seq that `wait` handed over (named before other assistants were supported)
+  assistant      what the assistant is called ("Claude", "Codex"); empty when nobody said
   waiting        the pid of the running `wait` (locked while it runs)
-  last_wait      when the last `wait` ended, so Studio can say whether Claude is around
+  last_wait      when the last `wait` ended, so Studio can say whether the assistant is around
   server.json    {"port", "pid"} of the running server
 
 Events:
   {"who": "person", "type": "feedback", "id": "r3-01", "file": ..., "record": {...}, "warnings": [...]}
   {"who": "person", "type": "answer", "to": "c7", "choice": "Yes"}
-  {"who": "claude", "type": "reply", "id": "c7", "text": ..., "options": ["Yes", "Not now"], "about": "r3-01"}
+  {"who": "assistant", "by": "Codex", "type": "reply", "id": "c7", "text": ..., "options": ["Yes", "Not now"], "about": "r3-01"}
+         (by: null when it has no name; older sessions say "who": "claude" and have no by)
   {"who": "person", "type": "end"}                       (pressed End session; the server then stops)
   {"who": "studio", "type": "started"}                   (a server started: an earlier end is history)
   {"who": "studio", "type": "rebuilt", "build": ..., "round": ..., "check": {"pass": ..., "problems": [...]}}
 Each also carries "seq" and "at" (UTC, ISO 8601).
 """
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -28,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "skill" / "scripts"))
 from portable import alive, lock, read_text, replace, unlock  # noqa: E402
 
-BUSY_SECONDS = 15 * 60        # after a wait ends, Claude counts as "here" this long (it's working)
+BUSY_SECONDS = 15 * 60        # after a wait ends, the assistant counts as "here" this long (it's working)
 
 
 def folder(model, root=ROOT):
@@ -118,7 +121,7 @@ def clear_stale_wait(model, root=ROOT):
             unlock(f)
 
 
-def claude_state(model, root=ROOT):
+def assistant_state(model, root=ROOT):
     """'listening' (a wait is running), 'busy' (one ended recently) or 'away'."""
     if waiting_pid(model, root):
         return "listening"
@@ -127,6 +130,29 @@ def claude_state(model, root=ROOT):
     except (OSError, ValueError):
         return "away"
     return "busy" if time.time() - last < BUSY_SECONDS else "away"
+
+
+def check_name(name):
+    """The name as Studio shows it. Plain characters only: it goes into the page."""
+    name = (name or "").strip()
+    if name and not re.fullmatch(r"\w[\w .+-]{0,29}", name):
+        raise ValueError("the assistant's name must be 1-30 letters, digits, spaces or . + -")
+    return name
+
+
+def assistant(model, root=ROOT):
+    """What the assistant is called, or None."""
+    try:
+        return check_name(read_text(folder(model, root) / "assistant")) or None
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def set_assistant(model, name, root=ROOT):
+    p = folder(model, root) / "assistant"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(check_name(name), encoding="utf-8")
+    replace(tmp, p)
 
 
 def mark_wait_ended(model, root=ROOT):

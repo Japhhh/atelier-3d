@@ -1,8 +1,9 @@
 // "Try sizes": the live-edit panel of Atelier Studio (roadmap stage 4). The person changes a size,
 // the Sculta engine in the page rebuilds the model in a few milliseconds and live.js checks it;
-// the try is a draft shown in place of the model until "Back to the real model". "Ask Claude for
-// this" sends an ordinary change record (with what was tried under `live`), so Claude still
+// the try is a draft shown in place of the model until "Back to the real model". "Ask ... for
+// this" sends an ordinary change record (with what was tried under `live`), so the assistant still
 // confirms, edits the real script and runs the real checks. Nothing here saves anything.
+import { ai } from "./assistant.js";
 import { loadEngine, rebuild } from "./live.js";
 
 const plural = (w) => (w.endsWith("s") ? w : w + "s");
@@ -25,14 +26,14 @@ export function initLive(ctx) {
   card.innerHTML = `<button type="button" class="live-head" id="live-toggle" aria-expanded="false">
       <span class="chev">${ctx.icons.chev}</span><span>Try sizes</span><span class="muted live-sub">see a change straight away</span></button>
     <div class="live-body" id="live-body" hidden>
-      <div class="muted live-intro">Change a size to see it at once. Nothing is saved: send it to Claude if you like it.</div>
+      <div class="muted live-intro">Change a size to see it at once. Nothing is saved until you ask for it.</div>
       <div class="live-scroll"><table class="sizes live-rows">${M.live.params.map((p) => `<tr data-row="${esc(p.name)}">
         <td>${esc(settingLabel(p.name))}</td>
         <td class="v"><span class="stepper"><button type="button" data-step="-1" aria-label="Less">−</button><input type="number" class="input" data-param="${esc(p.name)}" value="${p.value}" step="${p.step}" aria-label="${esc(settingLabel(p.name))}"><button type="button" data-step="1" aria-label="More">+</button></span> ${unitOf(p.name)}</td>
         <td class="live-tag" data-tag="${esc(p.name)}"></td></tr>`).join("")}</table></div>
       <div class="live-status" id="live-status"></div>
       <textarea class="textarea" id="live-note" rows="2" placeholder="Add a note (optional)"></textarea>
-      <div class="live-actions"><button type="button" class="primary" id="live-send" disabled>Ask Claude for this</button>
+      <div class="live-actions"><button type="button" class="primary" id="live-send" data-ai="Ask {ai} for this" disabled>${esc(ai("Ask {ai} for this"))}</button>
         <button type="button" class="secondary" id="live-reset" disabled>Back to the real model</button></div>
     </div>`;
   $("#picked").after(card);
@@ -52,7 +53,7 @@ export function initLive(ctx) {
     for (const p of M.live.params) {
       let agreed = p.locked;
       if (!agreed) { try { agreed = (await rebuild(M, src, { [p.name]: p.value + p.step })).changed.some((c) => c.agreed); } catch { /* not probeable */ } }
-      if (agreed) card.querySelector(`[data-tag="${CSS.escape(p.name)}"]`).innerHTML = '<span class="tag agreed" title="Changing this changes a size you agreed. Claude will check with you first.">Agreed</span>';
+      if (agreed) card.querySelector(`[data-tag="${CSS.escape(p.name)}"]`).innerHTML = '<span class="tag agreed" title="Changing this changes a size you agreed. You\'ll be asked first.">Agreed</span>';
     }
   }
 
@@ -89,7 +90,7 @@ export function initLive(ctx) {
         ? `<b>This doesn't hold together:</b><ul>${r.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
         : `Rebuilt in ${Math.max(1, Math.round(r.ms))} ms. Checked: everything still touches, nothing floats.`)
         + (lines.length ? `<div class="live-changes">${lines.map((l) => esc(l.text)).join("<br>")}</div>` : "")
-        + (lines.some((l) => l.agreed) ? '<div class="note" style="display:block">This changes a size you agreed. Claude will check with you before making it.</div>' : "");
+        + (lines.some((l) => l.agreed) ? `<div class="note" style="display:block">${esc(ai("This changes a size you agreed. {Ai} will check with you before making it."))}</div>` : "");
       $("#live-send").disabled = false;
     } catch (e) {
       if (mine !== seq) return;

@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Atelier Studio server (milestone M3): the person's comments reach Claude, and Claude's
+"""Atelier Studio server (milestone M3): the person's comments reach the AI assistant, and its
 answers reach the person, without leaving the viewer.
 
 Usage (<model> is a model name under models/, or the path to its spec.yaml):
-  studio.py serve   <model> [--port N] [--no-open]   bundle the model, serve Studio, open it
-  studio.py wait    <model> [--timeout S] [--json]   block until the person sends something
+  studio.py serve   <model> [--port N] [--no-open] [--as NAME]   bundle the model, serve Studio, open it
+  studio.py wait    <model> [--timeout S] [--json] [--as NAME]   block until the person sends something
   studio.py reply   <model> "text" [--ask] [--option LABEL ...] [--about ID]
   studio.py rebuild <model>                          rebuild the bundle; open viewers reload
   studio.py status  <model>
 
-Claude runs `serve` once, then `wait` in the background. `wait` prints what arrived (comments,
-size changes, agreed sizes, answers to Claude's questions, and End session) and exits; Claude handles it,
+The assistant runs `serve` once, then `wait` in the background (or, if nothing wakes it when a
+background command ends, `wait --timeout` again and again: see AGENTS.md). `wait` prints what arrived (comments,
+size changes, agreed sizes, answers to its questions, and End session) and exits; the assistant handles it,
 answers with `reply` (with --ask to show Yes / Not now buttons, or --option for each button),
 and runs `wait` again. Nothing is edited until the person answers yes.
+
+--as is what Studio calls the assistant ("Send to Codex"). Claude Code is recognised by itself;
+without a name Studio says "your assistant".
 
 Exit codes: wait 0 something arrived, 3 timed out, 2 error (another wait is running).
             rebuild 0 check passed, 1 check failed, 2 error. Others 0 ok, 2 error.
@@ -75,7 +79,7 @@ class Model:
         self.bundle_dir = self.root / "exports" / self.name / "studio"
 
     def context(self):
-        """(spec, current build id, locked values), read fresh: Claude edits these between requests."""
+        """(spec, current build id, locked values), read fresh: the assistant edits these between requests."""
         spec = load_spec(self.spec)
         script = self.dir / f"{self.name}.sculta"
         dec = self.dir / "decisions.json"
@@ -208,12 +212,13 @@ class StudioServer(bundle.LocalServer):
         while True:
             events = session.read(m.name, since, m.root)
             current = m.stamp()
-            seen = (session.claude_state(m.name, m.root), session.cursor(m.name, m.root))
+            seen = (session.assistant_state(m.name, m.root), session.cursor(m.name, m.root), session.assistant(m.name, m.root))
             first = first or seen
             if events or (stamp and current and current != stamp) or seen != first or time.time() >= end:
                 break
             time.sleep(0.25)
-        return {"events": events, "stamp": current, "build": m.build(), "claude": seen[0], "delivered": seen[1]}
+        return {"events": events, "stamp": current, "build": m.build(), "state": seen[0],
+                "delivered": seen[1], "assistant": seen[2]}
 
     def feedback(self, rec):
         """Check and save one record. The viewer may add picture: a data: URL (JPEG or PNG) of
@@ -286,7 +291,7 @@ class StudioServer(bundle.LocalServer):
 
 
     def end(self, body):
-        """The person is done: note it for Claude, let open pages hear it, then stop serving."""
+        """The person is done: note it for the assistant, let open pages hear it, then stop serving."""
         m = self.model
         if not isinstance(body, dict) or body.get("model") != m.name:
             return 400, {"error": "not this session"}
@@ -300,7 +305,7 @@ class StudioServer(bundle.LocalServer):
         return 200, {"seq": event["seq"]}
 
 
-def serve(model, port=8765, open_browser=True, ready=None, build=True):
+def serve(model, port=8765, open_browser=True, ready=None, build=True, assistant=None):
     """Bundle (unless build is False), then serve until interrupted.
     ready(server) is called once it listens (tests use it to learn the port)."""
     if build:
@@ -311,6 +316,7 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
             print(f"  - {p}")
     httpd = bundle.on_free_port(lambda p: StudioServer(model, p), port)
     real = httpd.server_address[1]
+    session.set_assistant(model.name, assistant, model.root)
     info = session.folder(model.name, model.root) / "server.json"
     info.write_text(json.dumps({"port": real, "pid": os.getpid()}), encoding="utf-8")
     session.clear_stale_wait(model.name, model.root)
@@ -335,13 +341,18 @@ def serve(model, port=8765, open_browser=True, ready=None, build=True):
             pass
 
 
-# ---------- Claude's side ----------
+# ---------- the assistant's side ----------
+def own_name(given=None):
+    """What to call the assistant running this: what it says (--as), or Claude inside Claude Code."""
+    return session.check_name(given) or ("Claude" if os.environ.get("CLAUDECODE") else None)
+
+
 def _fmt_point(p):
     return "(" + ", ".join(f"{v:g}" for v in p) + ") mm" if p else ""
 
 
 def describe(event, replies):
-    """One event as Claude should read it: precise names and numbers."""
+    """One event as the assistant should read it: precise names and numbers."""
     if event.get("type") == "answer":
         q = replies.get(event["to"], {})
         return [f"[answer to {event['to']}] {event['choice']!r}",
@@ -394,7 +405,7 @@ def describe(event, replies):
     return lines
 
 
-def wait(model, timeout=None, as_json=False, out=sys.stdout):
+def wait(model, timeout=None, as_json=False, out=sys.stdout, assistant=None):
     name, root = model.name, model.root
     lock_path = session.folder(name, root) / "waiting"
     lock = open(lock_path, "a+", encoding="utf-8")
@@ -404,6 +415,8 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
         print(f"ERROR another wait is already running (pid {session.waiting_pid(name, root)})", file=out)
         lock.close()
         return 2
+    if assistant:                              # without one, keep what serve was told
+        session.set_assistant(name, assistant, root)
     lock.seek(0)
     lock.truncate()
     lock.write(str(os.getpid()))
@@ -423,7 +436,7 @@ def wait(model, timeout=None, as_json=False, out=sys.stdout):
             mine = [e for e in events if e.get("who") == "person" and (e["type"] != "end" or over)]
             if mine:
                 break
-            if events:                         # only Claude's or Studio's own lines: skip past them
+            if events:                         # only the assistant's or Studio's own lines: skip past them
                 session.set_cursor(name, events[-1]["seq"], root)
             if end and time.time() >= end:
                 print("TIMEOUT nothing new from Studio; run wait again", file=out)
@@ -464,7 +477,7 @@ def reply(model, text, ask=False, options=None, about=None):
         raise ValueError("answer buttons must differ")
     if len(opts) > 3 or any(not o.strip() or len(o) > 32 for o in opts):
         raise ValueError("at most three answer buttons, each 1-32 characters")
-    event = {"who": "claude", "type": "reply", "text": text, "options": opts}
+    event = {"who": "assistant", "by": session.assistant(model.name, model.root), "type": "reply", "text": text, "options": opts}
     if about:
         event["about"] = about
     return session.append(model.name, event, model.root)
@@ -486,7 +499,7 @@ def status(model):
     waiting = [e for e in session.read(name, session.cursor(name, root), root) if e.get("who") == "person"]
     lines = [f"server: {'http://127.0.0.1:%d/' % info['port'] if info else 'not running'}"
              + (" (the person ended the session)" if session.ended(events) else ""),
-             f"claude: {session.claude_state(name, root)}",
+             f"assistant: {session.assistant_state(name, root)} ({session.assistant(name, root) or 'no name given'})",
              f"not yet read by wait: {len(waiting)}",
              f"open questions: {', '.join(q['id'] for q in open_qs) or 'none'}"]
     return "\n".join(lines)
@@ -504,6 +517,8 @@ def main(argv=None):
     w.add_argument("model")
     w.add_argument("--timeout", type=float)
     w.add_argument("--json", action="store_true")
+    for c in (s, w):
+        c.add_argument("--as", dest="assistant", metavar="NAME", help="what Studio calls you, e.g. Codex")
     r = sub.add_parser("reply")
     r.add_argument("model")
     r.add_argument("text")
@@ -516,9 +531,9 @@ def main(argv=None):
     try:
         model = Model(args.model)
         if args.command == "serve":
-            serve(model, args.port, not args.no_open)
+            serve(model, args.port, not args.no_open, assistant=own_name(args.assistant))
         elif args.command == "wait":
-            return wait(model, args.timeout, args.json)
+            return wait(model, args.timeout, args.json, assistant=own_name(args.assistant))
         elif args.command == "reply":
             e = reply(model, args.text, args.ask, args.option, args.about)
             note = f" asking: {' / '.join(e['options'])}" if e["options"] else ""

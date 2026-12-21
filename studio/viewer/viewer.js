@@ -2,7 +2,7 @@
 // lets a person point at parts, measure, agree sizes and ask for changes, and turns each request
 // into an atelier.feedback/1 record (checked and saved by skill/scripts/feedback.py).
 // With the Studio server (studio/server/studio.py, M3) records go to POST api/feedback and the
-// conversation with Claude comes back from GET api/session; without it records wait in this
+// conversation with the assistant comes back from GET api/session; without it records wait in this
 // browser's storage and are sent as soon as it connects.
 // Live viewing tools (roadmap stage 4): Cut slices the model with a section plane, Size puts a
 // familiar object beside it. Neither changes the feedback records.
@@ -11,6 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { initLive } from "./liveui.js";
 import { initExport } from "./export.js";
+import { ai, setAssistant } from "./assistant.js";
 import { initEnd } from "./end.js";
 import { initDraw } from "./draw.js";
 import { initGuide } from "./guide.js";
@@ -71,7 +72,7 @@ ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.maxPolarAngle = Math.PI * 0.49;
 // No frosted glass where it would cost too much: without a graphics chip (the browser then draws with
-// the processor, and the blur starved Claude's rebuild), or once turning the model isn't smooth.
+// the processor, and the blur starved the rebuild), or once turning the model isn't smooth.
 const chip = (() => { const gl = renderer.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); })();
 let smooth = !/swiftshader|llvmpipe|softpipe|basic render|software/i.test(chip);
 const view = initDraw({ renderer, scene, camera, sun, onUneven: () => { smooth = false; document.documentElement.classList.add("plain"); },
@@ -215,7 +216,7 @@ function pick(name, h) {
     const srcTag = src === "assumed" ? '<span class="tag guess">Please check</span> '
       : src === "image" ? `<span class="tag photo" title="Measured from your photo${unc ? `, ± ${unc} %` : ""}">From photo</span> ` : "";
     const status = isAgreed(name, k) ? '<span class="tag agreed">Agreed</span>'
-      : `<button type="button" class="agree" data-agree="${k}" title="Happy with this size? Agree it, and Claude won't change it without asking.">${ICON_CHECK}Agree</button>`;
+      : `<button type="button" class="agree" data-agree="${k}" title="Happy with this size? Agree it, and it won't change without asking you.">${ICON_CHECK}Agree</button>`;
     return `<tr><td>${sizeName(k)}</td><td class="v">${v} mm</td><td style="text-align:right;white-space:nowrap">${srcTag}${status}</td></tr>`;
   }).join("");
   $("#p-helper").style.display = sizes(name).some(([k]) => !isAgreed(name, k)) ? "" : "none";
@@ -233,7 +234,7 @@ function updateForm() {
   const kind = new FormData($("#fb")).get("kind"), key = $("[name=param]").value;
   $("#size-row").style.display = kind === "comment" ? "none" : "";
   $("#to-wrap").style.display = kind === "change" ? "flex" : "none";
-  const msg = picked && kind === "change" && isAgreed(picked, key) ? "You agreed this size earlier. Claude will check with you before changing it." : "";
+  const msg = picked && kind === "change" && isAgreed(picked, key) ? ai("You agreed this size earlier. {Ai} will check with you before changing it.") : "";
   $("#note").textContent = msg; $("#note").style.display = msg ? "block" : "none";
 }
 $("#fb").addEventListener("change", updateForm);
@@ -616,37 +617,37 @@ function record(kind, extra) {
     camera: camRec(), text: "", edit: null, measure: null, screenshot: null, created: new Date().toISOString(),
     ...(hit?.cutFace && cut ? { cut: { axis: { z: "across", x: "front_to_back", y: "side_to_side" }[cut.axis], at_mm: Math.round(cut.mm) } } : {}), ...extra };
 }
-function say(who, html) {
+function say(who, html, by) {
   $("#empty")?.remove();
   const t = $("#thread");
-  if (who === "studio") {                 // Studio's own notices, never shown as Claude
+  if (who === "studio") {                 // Studio's own notices, never shown as the assistant's
     const n = document.createElement("div"); n.className = "notice"; n.innerHTML = html; t.append(n); t.scrollTop = t.scrollHeight; return n;
   }
-  const w = document.createElement("div"); w.className = "who " + (who === "you" ? "you" : ""); w.textContent = who === "you" ? "You" : "Claude";
+  const w = document.createElement("div"); w.className = "who " + (who === "you" ? "you" : ""); w.textContent = who === "you" ? "You" : by || ai("{Ai}");
   const m = document.createElement("div"); m.className = "msg " + (who === "you" ? "you" : "them"); m.innerHTML = html;
   t.append(w, m); t.scrollTop = t.scrollHeight; return m;
 }
 // The conversation lives on the Studio server (studio/server/studio.py) as numbered events:
-// the person's records, Claude's replies (some with answer buttons), answers and rebuilds.
+// the person's records, the assistant's replies (some with answer buttons), answers and rebuilds.
 // The thread is drawn from those events, so it survives the reload after a rebuild.
 // Without the server, records wait in this browser's storage and are sent once it's back.
 const OUTBOX = () => `atelier.outbox.${M.name}`;
 const outbox = () => JSON.parse(localStorage.getItem(OUTBOX()) || "[]");
 function setOutbox(list) { localStorage.setItem(OUTBOX(), JSON.stringify(list)); showConnection(); }
-let server = false, claude = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastClaude = 0;
+let server = false, assistant = "away", delivered = 0, stamp = null, lastSeq = 0, lastPerson = 0, lastReply = 0;
 const localShown = new Set(), replyEls = {};
 let guide = null;                        // the first-run guide (guide.js)
 let ended = false, endApi = null;        // the person pressed End session (end.js)
 function showConnection() {
-  const n = outbox().length, here = server && claude !== "away";
+  const n = outbox().length, here = server && assistant !== "away";
   $("#conn").classList.toggle("on", here);
-  $("#conn-text").textContent = !server ? "Not connected" : here ? "Connected to Claude" : "Claude is away";
+  $("#conn-text").textContent = !server ? "Not connected" : ai(here ? "Connected to {ai}" : "{Ai} is away");
   $("#conn").title = !server ? "Studio isn't running. Comments are kept here until it is."
-    : here ? "Claude is reading what you send." : "Comments are saved. Claude will reply when it's back.";
-  $("#outbox-note").textContent = here ? "Comments go straight to Claude."
-    : server ? "Comments are saved. Claude will reply when it's back."
-    : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They go to Claude when Studio is connected.`
-    : "Comments are kept on this computer until Studio is connected to Claude.";
+    : ai(here ? "{Ai} is reading what you send." : "Comments are saved. {Ai} will reply when it's back.");
+  $("#outbox-note").textContent = here ? ai("Comments go straight to {ai}.")
+    : server ? ai("Comments are saved. {Ai} will reply when it's back.")
+    : n ? `${n} comment${n > 1 ? "s" : ""} kept on this computer. They're sent when Studio is connected.`
+    : "Comments are kept on this computer until Studio is connected.";
   guide?.connection();
 }
 class Refused extends Error {}
@@ -667,7 +668,7 @@ async function flush() {
       catch (e) {
         if (!(e instanceof Refused)) return refused;       // not connected after all: try again later
         refused += 1;
-        say("studio", `This comment couldn't go to Claude, because the model changed while Studio was away: “${esc(rec.text || summary(rec) || "")}”. Please send it again.`)
+        say("studio", `This comment couldn't be sent, because the model changed while Studio was away: “${esc(rec.text || summary(rec) || "")}”. Please send it again.`)
           .title = (e.cause?.errors || []).join("\n");
       }
       setOutbox(outbox().filter((r) => r.created !== rec.created));
@@ -702,7 +703,7 @@ function showMine(rec) {
 }
 const paragraphs = (t) => esc(t).replace(/\n/g, "<br>");
 function showReply(e) {
-  const m = say("claude", paragraphs(e.text));
+  const m = say("them", paragraphs(e.text), e.by || (e.who === "claude" ? "Claude" : null));      // "claude": sessions from before other assistants
   if (!e.options?.length) return;
   const row = document.createElement("div"); row.className = "actions";
   e.options.forEach((label, i) => {
@@ -730,25 +731,25 @@ function render(e) {
   if (e.seq <= lastSeq) return;
   lastSeq = e.seq;
   if (e.type === "end" || e.type === "started") { ended = e.type === "end"; return; }   // an end before the last start is history
-  if (e.who === "person") lastPerson = e.seq; else lastClaude = e.seq;
+  if (e.who === "person") lastPerson = e.seq; else lastReply = e.seq;
   if (e.type === "feedback") {
     if (!localShown.has(e.record?.created)) showMine(e.record || {});
-    if ((e.warnings || []).some((w) => w.startsWith("stale"))) say("studio", "This comment was made on an older version. Claude will check it still applies.");
+    if ((e.warnings || []).some((w) => w.startsWith("stale"))) say("studio", esc(ai("This comment was made on an older version. {Ai} will check it still applies.")));
   } else if (e.type === "reply") showReply(e);
   else if (e.type === "answer") markAnswer(e.to, e.choice);
   else if (e.type === "rebuilt") say("studio", e.check?.pass ? `Updated to the new version. Checked: all parts touch, nothing floats.`
-    : `Updated, but the check found ${e.check?.problems?.length || "some"} problem${e.check?.problems?.length === 1 ? "" : "s"}. Claude will look at ${e.check?.problems?.length === 1 ? "it" : "them"}.`);
+    : `Updated, but the check found ${e.check?.problems?.length || "some"} problem${e.check?.problems?.length === 1 ? "" : "s"}. ${esc(ai("{Ai}"))} will look at ${e.check?.problems?.length === 1 ? "it" : "them"}.`);
 }
 function showTyping() {
-  const on = server && claude !== "away" && lastPerson > lastClaude && delivered >= lastPerson;
+  const on = server && assistant !== "away" && lastPerson > lastReply && delivered >= lastPerson;
   let t = $("#typing");
-  if (on && !t) { t = say("claude", '<span class="spinner"></span>Reading this…'); t.id = "typing"; t.previousElementSibling.id = "typing-who"; }
+  if (on && !t) { t = say("them", '<span class="spinner"></span>Reading this…'); t.id = "typing"; t.previousElementSibling.id = "typing-who"; }
   if (!on && t) { t.remove(); $("#typing-who")?.remove(); }
   if (on && t && t !== $("#thread").lastElementChild) { const w = $("#typing-who"); $("#thread").append(w, t); }
 }
 function apply(data) {
   const wasServer = server;
-  server = true; claude = data.claude; delivered = data.delivered || 0;
+  server = true; assistant = data.state; setAssistant(data.assistant); delivered = data.delivered || 0;
   const again = `atelier.reloadedFor.${M.name}`;
   if (data.build && data.build !== M.build && sessionStorage.getItem(again) !== data.build) {
     // the bundle was rebuilt before this page asked for the first time: load the new one
@@ -794,7 +795,7 @@ async function send(rec) {
   localShown.add(rec.created); showMine(rec);
   setOutbox([...outbox(), rec]);
   if (rec.kind !== "keep") guide?.sent();
-  say("studio", "Saved on this computer. Claude isn't connected yet, so this goes to Claude as soon as Studio is.");
+  say("studio", "Saved on this computer. It's sent as soon as Studio is connected.");
 }
 
 function agree(key) {
@@ -858,7 +859,7 @@ function showDraft(root) {
   }
   if (picked) highlight(pickedGroup ? M.groups[pickedGroup].parts : [picked]);
   stage.classList.toggle("draft", !!root);
-  $("#hint").textContent = root ? "You're trying sizes. Nothing is saved until Claude makes the change." : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
+  $("#hint").textContent = root ? ai("You're trying sizes. Nothing is saved until {ai} makes the change.") : "Click a part to start. Drag to turn, pinch or scroll to zoom.";
 }
 window.atelierDraft = () => shownRoot !== realRoot;
 window.atelierViewing = () => viewing;      // read by the browser test
@@ -899,6 +900,7 @@ async function loadPrevious() {
 
 async function main() {
   M = await fetch("model.json").then((r) => r.json());
+  setAssistant(null);                    // until the server says who it is
   M.groups ??= {}; M.locked ??= {}; M.sources ??= {}; M.uncertainty ??= {}; M.versions ??= [];
   document.title = `${M.title} · Atelier Studio`;
   $("#model-title").textContent = M.title;
@@ -926,13 +928,13 @@ async function main() {
     parseGLB: (bytes) => new Promise((res, rej) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej)) });
   initExport({ M, $, esc, isTrying: () => shownRoot !== realRoot && viewing === null, viewingRound: () => viewing });
   liveApi = live;
-  endApi = initEnd({ M, $, esc, flush, postJSON, outbox, claude: () => claude, isTrying: () => shownRoot !== realRoot && viewing === null,
+  endApi = initEnd({ M, $, esc, flush, postJSON, outbox, assistant: () => assistant, isTrying: () => shownRoot !== realRoot && viewing === null,
     openQuestion: () => [...document.querySelectorAll("#thread .msg.them")].at(-1)?.querySelector(".actions") != null });
   handles = initHandles({ THREE, M, live, meshes, camera, controls, stage, state: () => ({ picked, cut: !!cut, cmp: !!cmp, tool, viewing: viewing !== null }) });
   const before = `atelier.showBefore.${M.name}`;
   if (sessionStorage.getItem(before)) { sessionStorage.removeItem(before); if (ghosts.length) $("#ghost-btn").click(); }
   try { const r = await fetch("api/session?since=0"); if (r.ok) apply(await r.json()); } catch { /* no Studio server */ }
-  guide = initGuide({ M, $, picked: () => !!picked, connected: () => server && claude !== "away" });
+  guide = initGuide({ M, $, picked: () => !!picked, connected: () => server && assistant !== "away" });
   guide.start();
   pollLoop();
   if (smooth) document.documentElement.classList.remove("plain");      // still a fast enough computer

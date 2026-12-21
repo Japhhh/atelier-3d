@@ -19,7 +19,7 @@
       <div class="right">
         <button class="iconbtn" id="theme-btn" aria-label="Switch to dark mode" title="Switch to dark mode">
           <span class="i-moon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></span><span class="i-sun"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg></span></button>
-        <span class="conn" id="conn" title="Comments are saved here and go to Claude when Studio is connected"><i></i><span id="conn-text">Not connected</span></span></div>
+        <span class="conn" id="conn" title="Comments are saved here and sent when Studio is connected"><i></i><span id="conn-text">Not connected</span></span></div>
     </div>
     <div class="body">
       <nav class="sidebar" aria-label="Parts and versions">
@@ -99,7 +99,7 @@
           <h2 id="p-title">Nothing selected</h2>
           <div class="muted" id="p-where">Click a part in the view or the sidebar.</div>
           <table class="sizes" id="p-sizes"></table>
-          <div class="helper" id="p-helper" style="display:none">Happy with a size? Click Agree, and Claude won't change it without asking you.</div>
+          <div class="helper" id="p-helper" style="display:none" data-ai="Happy with a size? Click Agree, and {ai} won't change it without asking you."></div>
           <form id="fb" style="display:none;margin-top:14px">
             <div class="seg" role="radiogroup">
               <input type="radio" name="kind" value="comment" id="k1" checked><label for="k1">Comment</label>
@@ -111,13 +111,13 @@
             </div>
             <div class="note" id="note"></div>
             <textarea name="text" class="textarea" rows="2" placeholder="Add a note (optional for a size change)"></textarea>
-            <button class="primary">Send to Claude</button>
+            <button class="primary" data-ai="Send to {ai}">Send</button>
           </form>
         </div>
         <div class="thread" id="thread">
-          <div class="empty" id="empty">Your comments will appear here, with Claude’s replies.</div>
+          <div class="empty" id="empty">Your comments will appear here, with the replies.</div>
         </div>
-        <div class="scripted" id="outbox-note">Comments are kept on this computer until Studio is connected to Claude.</div>
+        <div class="scripted" id="outbox-note">Comments are kept on this computer until Studio is connected.</div>
       </aside>
     </div>
   </div>
@@ -133,7 +133,7 @@
     const online = document.querySelector("script[type=importmap]").textContent.includes("https:");
     document.getElementById("hint").textContent = "Studio couldn't load completely. " + (online
       ? "Check your internet connection, then refresh this page."
-      : "Try to refresh this page. If that doesn't help, ask Claude to open Studio again.");
+      : "Try to refresh this page. If that doesn't help, ask your assistant to open Studio again.");
   }
 </script>
 <script type="module" src="viewer.js" onerror="didNotLoad()"></script>

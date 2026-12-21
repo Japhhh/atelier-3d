@@ -157,7 +157,7 @@
   /* full-window app */
   html, body { height: 100%; overflow: hidden; }
   .window { height: 100vh; border-radius: 0; border: 0; box-shadow: none; }
-  /* title bar, right: tools | is Claude there | End session */
+  /* title bar, right: tools | is the assistant there | End session */
   .conn { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; line-height: 16px; color: var(--text2); white-space: nowrap; }
   .conn::before { content: ""; width: 1px; height: 16px; margin: 0 5px 0 8px; background: var(--sep); }
   .conn i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text3); }

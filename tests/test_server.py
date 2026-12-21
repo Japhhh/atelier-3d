@@ -177,7 +177,7 @@ class ServerTest(unittest.TestCase):
         status, body = self.req("GET", "/api/session?since=0")
         self.assertEqual(status, 200)
         self.assertEqual([e["text"] for e in body["events"]], ["Hello"])
-        self.assertEqual(body["claude"], "away")
+        self.assertEqual(body["state"], "away")
         # a waiting poll returns as soon as something is said
         threading.Timer(0.5, lambda: studio.reply(self.model, "Again")).start()
         t = time.time()
@@ -207,15 +207,15 @@ class ServerTest(unittest.TestCase):
         self.assertIsNone(session.ended(session.read("stool", 0, self.tmp)))
         self.assertEqual(self.wait(timeout=0.5)[0], 3)          # nothing new for Claude
 
-    def test_claude_state_follows_wait(self):
-        self.assertEqual(session.claude_state("stool", self.tmp), "away")
+    def test_state_follows_wait(self):
+        self.assertEqual(session.assistant_state("stool", self.tmp), "away")
         th = threading.Thread(target=self.wait, kwargs={"timeout": 3})
         th.start()
         time.sleep(0.5)
-        self.assertEqual(session.claude_state("stool", self.tmp), "listening")
+        self.assertEqual(session.assistant_state("stool", self.tmp), "listening")
         self.assertEqual(self.wait(timeout=0.2)[0], 2)          # only one wait at a time
         th.join()
-        self.assertEqual(session.claude_state("stool", self.tmp), "busy")
+        self.assertEqual(session.assistant_state("stool", self.tmp), "busy")
 
     def test_only_this_computer(self):
         self.assertEqual(self.req("GET", "/index.html")[0], 200)
@@ -250,7 +250,7 @@ class FullRoundTest(unittest.TestCase):
                 ready.set()
             session.append("stool", {"who": "person", "type": "end"}, tmp)      # the last session's end
             session.set_cursor("stool", 1, tmp)
-            serving = threading.Thread(target=studio.serve, args=(model, 0, False, started, False), daemon=True)
+            serving = threading.Thread(target=studio.serve, args=(model, 0, False, started, False, "Claude"), daemon=True)
             serving.start()
             self.assertTrue(ready.wait(10))
             claude = threading.Thread(target=self.play_claude, args=(model, spec, box), daemon=True)

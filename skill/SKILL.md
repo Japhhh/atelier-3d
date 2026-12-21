@@ -30,6 +30,9 @@ Before writing your first script in a session, read the language reference:
 Without internet, type `node studio/node_modules/sculta-3d/bin/sculta.mjs` where these instructions say
 `npx -y -p sculta-3d@0.4.7 sculta` (in the Atelier project, once Studio is set up).
 
+If you aren't Claude Code, read `AGENTS.md` in the top folder of the Atelier project too: it says how to
+listen to Studio when nothing wakes you, and how to give Studio your name.
+
 ## The loop
 
 ### 1. Spec (new models only)
@@ -370,7 +373,7 @@ beside a hand or a phone, **Photo** for a model made from a photo, **Download** 
 When they're finished they press **End session** (top right). The first time, Studio shows a short guide of its own (click a part, say what you'd like, answer Claude,
 download), so don't repeat those steps; the ? button brings it back.
 Keep a `wait` running whenever Studio is open: the viewer says
-"Connected to Claude" while one is running (or ended recently), and "Claude is away" otherwise.
+"Connected to" you while one is running (or ended recently), and that you're away otherwise.
 
 ### 5. Feedback
 

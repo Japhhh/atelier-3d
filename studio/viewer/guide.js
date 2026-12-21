@@ -1,7 +1,8 @@
 // The first-run guide: four small cards, one at a time, beside the thing each is about. It moves on
 // when the person does the thing (or presses Next), sends nothing itself, and never covers the
 // page: everything stays usable. Shown once per browser; the ? button in the title bar brings it back.
-// The step is kept in sessionStorage, because Claude's change reloads the page halfway through.
+// The step is kept in sessionStorage, because a rebuild reloads the page halfway through.
+import { ai } from "./assistant.js";
 const DONE = "atelier.guide", STEP = "atelier.guideStep";
 const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8"/><path d="M12 16.6v.1"/></svg>';
 const CLOSE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
@@ -31,12 +32,12 @@ export function initGuide(ctx) {
     1: () => ({ title: "Click a part of the model", side: "stage",
       text: "Or pick one from the list on the left. Drag to turn the model, and scroll to zoom." }),
     2: () => ({ title: "Say what you'd like", side: "left", at: ctx.picked() ? "#fb" : "#picked",
-      text: `${ctx.picked() ? "" : "Pick a part, and a box to write in appears here. "}Use your own words, like “make this a bit thicker”. Then press Send to Claude.` }),
-    3: () => ({ title: "Claude answers here", side: "left", at: "#thread",
-      text: ctx.connected() ? "Claude asks before changing anything. Press Yes, and the new version appears in this window."
-        : "Claude isn't connected right now. What you send is kept, and Claude's answer appears here once it's back." }),
+      text: `${ctx.picked() ? "" : "Pick a part, and a box to write in appears here. "}Use your own words, like “make this a bit thicker”. Then press ${ai("Send to {ai}")}.` }),
+    3: () => ({ title: ai("{Ai} answers here"), side: "left", at: "#thread",
+      text: ctx.connected() ? ai("{Ai} asks before changing anything. Press Yes, and the new version appears in this window.")
+        : ai("{Ai} isn't connected right now. What you send is kept, and the answer appears here once it's back.") }),
     4: () => ({ title: updated ? "That's the new version" : "Take it with you", side: "below", at: $("#dl-btn") ? "#dl-btn" : "#guide-btn",
-      text: `${updated ? "Blue is how it was before. Ask for more changes, or " : "When you're happy, "}${$("#dl-btn") ? "download it here for a 3D printer, CAD or Blender." : "ask Claude for the file you need."} The ? button brings this guide back.` }),
+      text: `${updated ? "Blue is how it was before. Ask for more changes, or " : "When you're happy, "}${$("#dl-btn") ? "download it here for a 3D printer, CAD or Blender." : ai("ask {ai} for the file you need.")} The ? button brings this guide back.` }),
   };
 
   function show(n) {

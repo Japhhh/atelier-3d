@@ -1,7 +1,7 @@
 <h1 align="center">Atelier</h1>
 
 <p align="center">
-  <strong>Ask Claude for a 3D model. Get one with real sizes and named parts, checked before you see it.</strong><br>
+  <strong>Ask an AI for a 3D model. Get one with real sizes and named parts, checked before you see it.</strong><br>
   Then change it by pointing at a part and saying what's wrong.
 </p>
 
@@ -18,7 +18,8 @@
 </p>
 
 Atelier is a skill for [Claude Code](https://claude.com/claude-code), plus **Atelier Studio**, a 3D
-viewer that runs in your browser. You describe an object. Claude builds it, checks the
+viewer that runs in your browser. It can also be used with
+[other AI assistants](#with-another-ai-assistant). You describe an object. Claude builds it, checks the
 measurements, and opens it in Studio so you can turn it around and ask for changes.
 
 ## Why it's different
@@ -105,7 +106,7 @@ Each of these is in the repo, as a short script plus a list of agreed sizes.
 You need:
 
 - a Windows, Mac or Linux computer
-- [Claude Code](https://claude.com/claude-code)
+- [Claude Code](https://claude.com/claude-code), or [another AI assistant](#with-another-ai-assistant)
 - [Node.js](https://nodejs.org) 18 or newer, and [Python](https://www.python.org/downloads/) 3.9 or newer
 - [Git](https://git-scm.com)
 - an internet connection to set it up and to talk to Claude (Studio itself opens without one)
@@ -144,6 +145,32 @@ Then open the address it prints, usually <http://127.0.0.1:8765/>. Comments won'
 this preview, and Try sizes appears once Claude has done the first-time setup.
 
 Always start Claude Code in the `atelier-3d` folder: that's where the skill, Studio and your models are.
+
+### With another AI assistant
+
+Atelier isn't tied to Claude. The instructions are a text file, and the rest are ordinary commands, so
+an assistant that can **run commands and edit files on your computer** can use it: Codex, Gemini CLI,
+Cursor and others, with whichever model you choose there. Chat websites can't.
+
+**So far, only Claude Code has been used from start to finish.** The others should work but haven't
+been tried yet. If you try one, please [say how it went](https://github.com/Japhhh/atelier-3d/issues).
+
+1. Get Atelier as above, and start your assistant in the `atelier-3d` folder instead of `claude`.
+2. Ask in plain words, since `/atelier` is for Claude Code:
+
+   ```
+   Read AGENTS.md, then make me a desk tidy for pens, 100 mm tall
+   ```
+
+Many assistants read `AGENTS.md` by themselves, but saying it does no harm. Studio then uses your
+assistant's name in place of Claude's.
+
+- Your assistant may ask before running commands or opening Studio, which runs on your own computer.
+- Some assistants can't listen to Studio for long. If yours stops answering there, tell it in the chat
+  to look at Studio. What you sent is kept.
+- To start from a photo, choose a model that can see images.
+- Sizes and contacts are checked the same way whichever model you use, but a smaller model may need
+  more tries to get there.
 
 ### On Windows
 
@@ -211,8 +238,8 @@ python3 skill/scripts/check_spec.py models/stool/spec.yaml
 | [`studio/`](studio) | Atelier Studio: the viewer, its local server and browser tests |
 | [`tests/`](tests) | Tests, including the [photo accuracy results](tests/image_cases/RERUN.md) |
 
-Studio's server listens only on your own computer. Your comments go to the Claude Code session
-you're running.
+Studio's server listens only on your own computer. Your comments go to the Claude Code session, or
+other assistant, you're running.
 
 ## Licence
 
