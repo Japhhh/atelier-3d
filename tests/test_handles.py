@@ -23,6 +23,7 @@ from support import HAVE_BROWSER, HAVE_ENGINE, HAVE_NODE, last_json, remove_tree
 from test_studio import copy_stool  # noqa: E402
 
 E2E = ROOT / "studio" / "tests" / "handles.e2e.mjs"
+HEAVY = ROOT / "studio" / "tests" / "heavy.e2e.mjs"
 
 
 @unittest.skipUnless(HAVE_NODE, "needs node")
@@ -128,6 +129,30 @@ class DragHandlesInBrowserTest(unittest.TestCase):
             self.assertEqual((rec["part"], rec["edit"]), ("seat", {"param": "seat.thickness", "from": 25, "to": to}))
             self.assertEqual(rec["live"]["settings"], {"seat_thickness": to})
             self.assertEqual(rec["live"]["drag"], {"part": "seat", "face": "bottom", "from_mm": 275, "to_mm": 300 - to})
+        finally:
+            remove_tree(tmp)
+
+    def test_a_heavy_model_does_not_freeze_the_page(self):
+        """A 93-setting truck once queued 93 half-second rebuilds when a part was clicked."""
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            model = studio.Model(copy_stool(tmp / "models" / "stool"))
+            studio.do_bundle(model)
+            ready, box = threading.Event(), {}
+            threading.Thread(target=studio.serve, args=(model, 0, False, lambda h: (box.update(h=h), ready.set()), False),
+                             daemon=True).start()
+            self.assertTrue(ready.wait(10))
+            try:
+                proc = run_node(HEAVY, f"http://127.0.0.1:{box['h'].server_address[1]}/", timeout=600)
+            finally:
+                box["h"].shutdown()
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            r = last_json(proc)
+            self.assertEqual(r["errors"], [])
+            self.assertTrue(r["limitFound"])
+            self.assertEqual((r["afterClick"], r["afterSecond"], r["afterPanel"]), (1, 1, 2))   # one timing build each
+            self.assertEqual(r["grips"], 0)
+            self.assertIn("This changes a size you agreed", r["status"])       # still said, on the try itself
         finally:
             remove_tree(tmp)
 
