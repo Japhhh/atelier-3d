@@ -6,7 +6,10 @@ import { chromium } from "playwright-core";
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const LIMIT = Number(process.env.ATELIER_LIMIT || 120000);
 
-export const launch = () => chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+// 3D is drawn by the processor, the same on every machine. The page around it isn't put through that
+// slow path too (--disable-gpu-compositing), as on a real computer without a graphics chip: otherwise
+// Chrome's own loading animation takes most of a small machine and Studio's server never gets a turn.
+export const launch = () => chromium.launch({ executablePath: CHROME, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-compositing"] });
 
 export const ready = (page) => page.waitForFunction(() => window.atelierReady === true);
 

@@ -28,19 +28,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # A fresh Windows machine updates itself during the tests, taking the whole processor for a minute
-      # at a time. It's thrown away afterwards, so it needn't. (Its virus scanner stays on.)
-      - name: Pause Windows Update on this throwaway machine
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          foreach ($s in 'UsoSvc', 'wuauserv', 'BITS') {
-            Set-Service $s -StartupType Disabled -ErrorAction Continue
-            Stop-Service $s -Force -ErrorAction Continue
-          }
-          Get-Service UsoSvc, wuauserv, BITS | Format-Table Name, Status, StartType
-          exit 0
-
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
